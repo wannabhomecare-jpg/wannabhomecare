@@ -70,3 +70,7 @@
 | `tests/e2e/qa.mjs`(로컬 production 빌드) | 실패 0 |
 | 로컬 캡처: 첫 화면 3·5장(390·1280px), 서비스 6칸(1280px) | 얼굴·손이 글자에 가리지 않음, '사진 준비 중' 자리 0 |
 | `npm run check:launch` | 사진 실패 4건 사라짐. 남은 실패: 단계 preview, 카카오, 초안 35건 |
+| 배포 | `444e7ac` READY, `version.json` commit = 같은 커밋, 단계 preview |
+| 실제 주소: 메인 HTML | 컬비청소·탄성코트 사진 경로 포함, '사진 준비 중' 0건, `noindex, nofollow` 유지 |
+| 실제 주소: `/photos/service-3-kirby.webp` · `/photos/service-5-coating.webp` · `/kirby` · `/coating` | 모두 200, 카테고리 첫 화면에 같은 사진 |
+| 실제 주소 캡처: 첫 화면 3·5장(390·1280px) | 로컬과 같음 |
