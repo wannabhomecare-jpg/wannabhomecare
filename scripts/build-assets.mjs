@@ -3,7 +3,8 @@
  * 로고·사진 파일을 사이트용으로 만든다. 같은 입력이면 같은 결과(여러 번 실행해도 안전).
  *
  * - materials/logo/logo-mark.svg → public/favicon-32.png, favicon-192.png, apple-touch-icon.png, og-image.png
- * - materials/photos/*.png (README 표에서 Phase 1 에 쓰는 5장) → public/photos/*.webp (같은 크기, 품질 85)
+ * - materials/photos/*.png (README 표의 7장) → public/photos/*.webp (품질 85)
+ *   서비스 사진이 1248px 보다 넓으면 같은 비율로 1248px 로 줄인다(나머지 서비스 사진과 같은 크기).
  *   자르기·덧칠·합성 없이 형식만 바꾼다. sharp 는 기본으로 메타데이터(EXIF·위치)를 남기지 않는다.
  * - public/photos/ 에 표에 없는 파일이 남아 있으면 지운다.
  *
@@ -26,7 +27,9 @@ const PHOTOS = [
   "hero-1-window.png",
   "service-1-clean.png",
   "service-2-aircon.png",
+  "service-3-kirby.png",
   "service-4-grout.png",
+  "service-5-coating.png",
   "service-6-newhome.png",
 ];
 
@@ -60,7 +63,7 @@ async function main() {
   for (const file of PHOTOS) {
     const src = path.join(photoDir, file);
     const out = path.join(pub, "photos", file.replace(/\.png$/, ".webp"));
-    await sharp(src).webp({ quality: 85 }).toFile(out);
+    await sharp(src).resize({ width: 1248, withoutEnlargement: true }).webp({ quality: 85 }).toFile(out);
   }
 
   const keep = new Set(PHOTOS.map((f) => f.replace(/\.png$/, ".webp")));
