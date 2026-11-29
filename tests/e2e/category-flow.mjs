@@ -134,7 +134,10 @@ await check("청소 작업 영상 창: 열기 → 재생 → Esc 로 닫기", as
     await new Promise((r) => setTimeout(r, 2500));
     return { can, src: v.currentSrc, t: v.currentTime, muted: v.muted, inline: v.playsInline, err: v.error?.code ?? null };
   });
-  assert.match(info.src, /\/real\/clean\/video-entry\.mp4$/);
+  assert.match(info.src, /\/real\/clean\/video-steam\.mp4$/);
+  const list = dlg.getByRole("list", { name: "다른 영상" }).getByRole("button");
+  assert.equal(await list.count(), 4, "청소 영상 4개");
+  assert.match((await list.first().textContent()) ?? "", /창틀 스팀 청소/);
   assert.ok(info.muted && info.inline);
   let played = "브라우저에 H.264 코덱 없음 — 재생 확인 생략";
   if (info.can) {
@@ -147,7 +150,7 @@ await check("청소 작업 영상 창: 열기 → 재생 → Esc 로 닫기", as
   await dlg.waitFor({ state: "hidden" });
   const focused = await page.evaluate(() => document.activeElement?.textContent?.trim());
   assert.equal(focused, "작업 영상 보기");
-  return `${played} · 목록에서 욕실로 바꿈 · Esc 후 버튼으로 포커스`;
+  return `영상 4개, 첫 영상 창틀 스팀 청소 · ${played} · 목록에서 욕실로 바꿈 · Esc 후 버튼으로 포커스`;
 });
 
 await check("카테고리별 후기 개수", async () => {

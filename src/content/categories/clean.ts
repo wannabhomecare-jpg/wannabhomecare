@@ -36,6 +36,11 @@ export const clean: CategoryContent = {
     },
     "videos": [
       {
+        "src": "/real/clean/video-steam.mp4",
+        "poster": "/real/clean/video-steam.jpg",
+        "label": "창틀 스팀 청소"
+      },
+      {
         "src": "/real/clean/video-entry.mp4",
         "poster": "/real/clean/video-entry.jpg",
         "label": "현관·복도"

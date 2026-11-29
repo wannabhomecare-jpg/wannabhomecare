@@ -42,7 +42,7 @@ export function HeroVideos({ videos }: { videos: CategoryVideo[] }) {
             aria-label={`${v.label} 작업 영상`}
             className="mx-auto aspect-[9/16] max-h-[62vh] w-auto rounded-lg bg-black"
           />
-          <ul className="mt-3 grid grid-cols-3 gap-2" aria-label="다른 영상">
+          <ul className="mt-3 grid grid-cols-4 gap-2" aria-label="다른 영상">
             {videos.map((x, i) => (
               <li key={x.src}>
                 <button
@@ -54,7 +54,7 @@ export function HeroVideos({ videos }: { videos: CategoryVideo[] }) {
                   <span className="relative block aspect-[9/12]">
                     <Image src={x.poster} alt="" fill sizes="120px" className="object-cover" />
                   </span>
-                  <span className="block bg-brand-900 px-2 py-1 text-center text-[12px] font-bold">{x.label}</span>
+                  <span className="block bg-brand-900 px-1 py-1 text-center text-[12px] leading-tight font-bold break-keep">{x.label}</span>
                 </button>
               </li>
             ))}

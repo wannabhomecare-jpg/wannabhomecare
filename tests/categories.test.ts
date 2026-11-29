@@ -13,10 +13,14 @@ test("카테고리 6개, getCategory", () => {
   assert.equal(getCategory("abc"), null);
 });
 
+const STEAM_VIDEO = { src: "/real/clean/video-steam.mp4", poster: "/real/clean/video-steam.jpg", label: "창틀 스팀 청소" };
+
 test("문구는 묶음 JSON 과 한 글자도 다르지 않다(색 값만 토큰 이름으로)", { skip: !existsSync(RAW) && "자료 묶음이 없어 건너뜀" }, () => {
   const hexByKey = Object.fromEntries(Object.entries(COATING_SWATCHES).map(([k, v]) => [k, v]));
   for (const slug of SERVICE_KEYS) {
     const raw = JSON.parse(readFileSync(`${RAW}/${slug}.json`, "utf8"));
+    // 보완 묶음(phase2-extra, 2026-11-28)으로 더한 것: 청소 영상 맨 앞 '창틀 스팀 청소' 하나
+    if (slug === "clean") raw.hero.videos.unshift(STEAM_VIDEO);
     const ours = structuredClone(CATEGORIES[slug]) as unknown as Record<string, unknown> & {
       colors?: { swatches: { name: string; swatch: keyof typeof COATING_SWATCHES; fit: string }[] };
     };
