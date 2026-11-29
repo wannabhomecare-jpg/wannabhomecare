@@ -68,6 +68,14 @@ if (!PW) {
     return "통과";
   });
 
+  await check("전·후 사진 목록: 청소 순서 욕실 · 주방 · 베란다 · 창틀", async () => {
+    await page.goto(`${BASE}/admin/before-after`, { waitUntil: "networkidle" });
+    const labels = await page.locator("[data-ba-row] input[aria-label='이름']").evaluateAll((els) => els.map((e) => e.value));
+    const clean = labels.filter((l) => ["욕실", "주방", "베란다", "창틀"].includes(l));
+    assert.deepEqual(clean, ["욕실", "주방", "베란다", "창틀"]);
+    return clean.join(" · ");
+  });
+
   const baBefore = (await readKey("before_after")).length;
   await check("전·후 사진: 올리기 → 공개 켜기 → 끄기 → 삭제", async () => {
     await page.goto(`${BASE}/admin/before-after`, { waitUntil: "networkidle" });
