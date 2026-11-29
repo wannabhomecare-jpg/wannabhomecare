@@ -38,6 +38,7 @@ async function expectQuestion(page, text) {
   await page.locator("#quote h3").filter({ hasText: text }).waitFor({ timeout: 5000 });
 }
 
+let doneKakao = "";
 async function commonTail(page, name, capture, photos = []) {
   await expectQuestion(page, "공급 평수");
   if (capture) await shot(page, "09-area");
@@ -66,6 +67,15 @@ async function commonTail(page, name, capture, photos = []) {
   await page.locator("#quote").getByRole("button", { name: "견적 요청하기" }).click();
   await page.locator("#quote h3").filter({ hasText: "접수되었습니다" }).waitFor({ timeout: 20000 });
   if (capture) await shot(page, "14-done");
+  // 견적 완료 화면의 카카오 버튼(카카오 버튼 5곳 중 하나)
+  const kakaoEnv = process.env.NEXT_PUBLIC_KAKAO_CHANNEL_URL;
+  if (kakaoEnv) {
+    const a = page.locator('#quote a[href*="pf.kakao.com"]').first();
+    assert.equal(await a.getAttribute("href"), `${kakaoEnv.replace(/\/$/, "")}/chat`);
+    assert.equal(await a.getAttribute("target"), "_blank");
+    assert.doesNotMatch((await a.getAttribute("aria-label")) ?? "", /아직 연결 전/);
+    doneKakao = (await a.getAttribute("href")) ?? "";
+  }
 }
 
 async function run() {
@@ -200,6 +210,7 @@ async function cleanup() {
   if (data?.length) await admin.from("quote_requests").delete().in("id", data.map((r) => r.id));
   const { count } = await admin.from("quote_requests").select("id", { count: "exact", head: true }).eq("phone", TEST_PHONE);
   results.push(["시험 행 정리", `지운 행 ${data?.length ?? 0}건, 남은 시험 행 ${count}건`]);
+  results.push(["견적 완료 화면 카카오 버튼", doneKakao || "카카오 값 없음 — 생략"]);
 }
 
 try {

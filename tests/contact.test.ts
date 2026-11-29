@@ -64,6 +64,13 @@ test("미리보기 띠 문구 4가지", async () => {
     previewBannerText({ kakao: true, photosPending: false }),
     `${head}후기는 준비 중입니다`,
   );
+  // 공개 후기가 있을 때(2026-11-29: 13장)
+  assert.equal(previewBannerText({ kakao: true, photosPending: false, reviewsPending: false }), "미리보기 · 접수 목록은 예시입니다");
+  assert.equal(
+    previewBannerText({ kakao: false, photosPending: false, reviewsPending: false }),
+    `${head}카카오톡 상담은 준비 중입니다`,
+  );
+  assert.equal(previewBannerText({ kakao: true, photosPending: true, reviewsPending: false }), `${head}일부 사진은 준비 중입니다`);
 });
 
 test("미리보기 띠: 초안 한 줄", async () => {
