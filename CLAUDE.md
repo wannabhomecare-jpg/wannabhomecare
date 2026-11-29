@@ -34,6 +34,7 @@
 - 저장소는 `wannabhomecare-jpg/wannabhomecare` 다. 대상 프로젝트는 Vercel `wannabhomecare`(사용자가 만들어 이 저장소에 연결했다. main 에 push 하면 배포된다), Supabase `wannabhomecare` 하나씩이다. ID 는 `.env.local` 에 고정한다: `VERCEL_TEAM_ID`(Hobby 팀), `VERCEL_PROJECT_ID`, `SUPABASE_ORG_ID`, `SUPABASE_PROJECT_REF`. 이름과 용도는 `.env.example` 에 있다.
 - 작업 환경은 GitHub Codespace 다. 도구가 없거나 컨테이너가 새로 만들어졌으면 `bash scripts/setup-codespace.sh` 를 먼저 실행한다. `.env.local` 확인은 `node scripts/env-check.mjs`, 토큰·권한·무료 한도 확인은 `node scripts/check-access.mjs` 로 한다(둘 다 값을 출력하지 않는다).
 - 토큰은 환경변수로만 넘긴다. Vercel CLI 는 `VERCEL_TOKEN` 을 읽고, 프로젝트는 `VERCEL_ORG_ID`(= `VERCEL_TEAM_ID` 값)와 `VERCEL_PROJECT_ID` 를 그 명령에 함께 넘겨 고른다. Supabase CLI 는 `npx supabase` 로 쓴다(전역 설치는 지원되지 않는다).
+- psql·supabase CLI 에 DB 비밀번호를 넘길 때는 `PGPASSWORD` 같은 환경변수로만 넘긴다. 명령 인자에 값이나 `$변수`를 쓰지 않는다.
 - 커밋 작성자는 이 Codespace 의 GitHub 사용자(`wannabhomecare-jpg`)로 두고, 이메일은 그 계정의 GitHub noreply 주소를 쓴다. Vercel 무료(Hobby) 팀은 비공개 저장소에서 Vercel 계정과 연결되지 않은 작성자의 커밋을 배포하지 않는다.
 - 이 저장소는 공개(Public)다. 커밋되는 파일과 커밋 정보는 누구나 본다. 비밀값과 개인정보(의뢰인 이름·연락처·주소, 카카오톡 원본 캡처, 계정 이메일, 위치 정보가 남은 사진 원본)는 커밋하지 않는다. 고객이 준 사진은 위치 정보(EXIF)를 지운 뒤 쓴다.
 - 다른 프로젝트·다른 고객의 이름은 커밋되는 파일(리포트 포함)에 적지 않는다. 이 저장소는 나중에 고객에게 넘긴다.
