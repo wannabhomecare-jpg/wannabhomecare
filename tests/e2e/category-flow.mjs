@@ -154,7 +154,7 @@ await check("청소 작업 영상 창: 열기 → 재생 → Esc 로 닫기", as
 });
 
 await check("카테고리별 후기 개수", async () => {
-  const want = { clean: 12, aircon: 1, kirby: 0, grout: 1, coating: 0, newhome: 2 };
+  const want = { clean: 13, aircon: 1, kirby: 0, grout: 1, coating: 0, newhome: 2 };
   const got = {};
   for (const slug of Object.keys(want)) {
     await page.goto(`${BASE}/${slug}`, { waitUntil: "domcontentloaded" });
