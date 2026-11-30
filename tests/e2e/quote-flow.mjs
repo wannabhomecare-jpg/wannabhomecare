@@ -3,6 +3,7 @@
  * 관리자 목록·상세·상태 변경, 공개 목록 반영을 확인한 뒤 시험 행과 사진을 지운다.
  *
  * 실행: BASE_URL=http://localhost:3000 node --env-file=.env.local tests/e2e/quote-flow.mjs [캡처폴더]
+ * 서버는 SYNC_DISABLED=1 로 띄운다(SYNC_DISABLED=1 npm run start) — 테스트에서 시트·메일을 보내지 않는다.
  * 시험 행 표시: 성함 '시험…' + 휴대폰 010-0000-0000
  */
 import assert from "node:assert/strict";
@@ -177,9 +178,16 @@ async function run() {
   await ap.locator('input[type="password"]').fill(process.env.ADMIN_PASSWORD);
   await ap.getByRole("button", { name: /로그인/ }).click();
   await ap.waitForURL(/\/admin$/);
+  await ap.locator("[data-sync-card]").getByText("알림 · 시트").waitFor();
   if (SHOTS) await ap.screenshot({ path: `${SHOTS}/admin-dashboard.png` });
   await ap.goto(`${BASE}/admin/requests`);
   await ap.getByRole("link", { name: house.customer_name }).first().waitFor();
+  // 시트·메일이 꺼져 있어도 접수는 성공하고, 목록에는 '설정 전'으로 보인다
+  assert.ok((await ap.locator('[data-sync-badge="시트:unconfigured"]').count()) >= 3, "시트 설정 전 표시");
+  assert.ok((await ap.locator('[data-sync-badge="메일:unconfigured"]').count()) >= 3, "메일 설정 전 표시");
+  const { data: syncRows } = await admin.from("quote_requests").select("sheet_synced_at, notified_at, sync_attempts").in("id", [house.id, shop.id, grout.id]);
+  assert.ok(syncRows.every((r) => !r.sheet_synced_at && !r.notified_at && r.sync_attempts === 0), "시트·메일을 보내지 않음");
+  results.push(["시트·메일 꺼짐: 접수 성공, 목록에 '설정 전'", "통과"]);
   await ap.goto(`${BASE}/admin/requests/${house.id}`);
   await ap.getByText("이사청소").first().waitFor();
   await ap.getByText("컬비청소").first().waitFor();

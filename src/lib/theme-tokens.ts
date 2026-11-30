@@ -3,6 +3,18 @@
  * 값은 src/app/globals.css 의 @theme 과 같다.
  */
 export const BRAND_600 = "#356BA7";
+export const BRAND_900 = "#142A4F";
+
+/** 알림 메일(인라인 스타일만 되는 곳)에 쓰는 색 */
+export const MAIL_COLORS = {
+  brand: BRAND_600,
+  ink: BRAND_900,
+  text: "#334155",
+  muted: "#64748B",
+  line: "#E2E8F0",
+  bg: "#F8FAFC",
+  white: "#FFFFFF",
+} as const;
 
 /**
  * 탄성코트 '컬러 미리보기' 견본 색(예시 — 협력업체 색상표가 오면 바꾼다).

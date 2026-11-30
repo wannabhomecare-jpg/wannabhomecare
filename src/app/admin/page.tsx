@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { after } from "next/server";
+import { SyncCard } from "@/components/admin/SyncCard";
+import { syncPending } from "@/lib/sync";
 import { assertAdmin } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -18,6 +21,8 @@ function kstTodayStartIso(now = new Date()) {
 /** 관리자 대시보드 — 견적 요약만 */
 export default async function AdminDashboardPage() {
   await assertAdmin();
+  // 관리자 화면을 열 때 밀린 시트·메일을 다시 보낸다(응답 뒤)
+  after(() => syncPending().catch(() => undefined));
   const supabase = createSupabaseAdminClient();
   const [today, ...byStatus] = await Promise.all([
     supabase.from("quote_requests").select("id", { count: "exact", head: true }).gte("created_at", kstTodayStartIso()),
@@ -53,6 +58,8 @@ export default async function AdminDashboardPage() {
           </Link>
         ))}
       </section>
+
+      <SyncCard />
 
       <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">

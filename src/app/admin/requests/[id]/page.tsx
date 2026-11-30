@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { SyncBadge } from "@/components/admin/SyncBadge";
+import { ResyncButton } from "@/components/admin/ResyncButton";
+import { readSyncConfig } from "@/lib/sync/config";
+import { channelState } from "@/lib/sync/core";
 import { notFound } from "next/navigation";
 import { assertAdmin } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -113,6 +117,8 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
         </div>
       </section>
 
+      <SyncPanel row={row} />
+
       <section className="mt-6 grid gap-4 lg:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
           <h2 className="text-base font-extrabold text-slate-900">답한 내용</h2>
@@ -149,5 +155,29 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
         <AdminMemoField id={row.id} initial={row.admin_memo ?? ""} />
       </section>
     </>
+  );
+}
+
+function SyncPanel({ row }: { row: QuoteRequest }) {
+  const cfg = readSyncConfig();
+  const s = channelState(row, "sheet", !!cfg.sheets);
+  const m = channelState(row, "mail", !!cfg.mail);
+  const t = (iso: string | null) => (iso ? new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) : "");
+  return (
+    <section className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <p className="text-xs font-semibold text-slate-600">구글 시트 · 알림 메일</p>
+      <SyncBadge label="시트" state={s} />
+      {row.sheet_synced_at && <span className="text-xs text-slate-600">{t(row.sheet_synced_at)}</span>}
+      <SyncBadge label="메일" state={m} />
+      {row.notified_at && <span className="text-xs text-slate-600">{t(row.notified_at)}</span>}
+      {(s === "failed" || m === "failed") && (
+        <>
+          <span className="text-xs text-slate-600">
+            시도 {row.sync_attempts}번 · {row.last_sync_error}
+          </span>
+          <ResyncButton id={row.id} />
+        </>
+      )}
+    </section>
   );
 }

@@ -1,4 +1,10 @@
 import Link from "next/link";
+import { after } from "next/server";
+import { SyncBadge } from "@/components/admin/SyncBadge";
+import { ResyncButton } from "@/components/admin/ResyncButton";
+import { readSyncConfig } from "@/lib/sync/config";
+import { channelState } from "@/lib/sync/core";
+import { syncPending } from "@/lib/sync";
 import { assertAdmin } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { RequestFilters } from "@/components/admin/RequestFilters";
@@ -30,6 +36,8 @@ export default async function AdminRequestsPage({
   searchParams: Promise<Search>;
 }) {
   await assertAdmin();
+  after(() => syncPending().catch(() => undefined));
+  const cfg = readSyncConfig();
   const sp = await searchParams;
   const status = parseStatus(firstString(sp.status));
   const order: "latest" | "oldest" =
@@ -38,7 +46,7 @@ export default async function AdminRequestsPage({
   const supabase = createSupabaseAdminClient();
   let query = supabase
     .from("quote_requests")
-    .select("id, customer_name, phone, sido, sigungu, service, clean_type, area, status, visible_on_board, created_at")
+    .select("id, customer_name, phone, sido, sigungu, service, clean_type, area, status, visible_on_board, created_at, sheet_synced_at, notified_at, sync_attempts, last_sync_error")
     .order("created_at", { ascending: order === "oldest" })
     .limit(PER_PAGE);
   if (status) query = query.eq("status", status);
@@ -71,12 +79,13 @@ export default async function AdminRequestsPage({
               <th className="px-4 py-3">서비스</th>
               <th className="px-4 py-3">상태</th>
               <th className="px-4 py-3">보드</th>
+              <th className="px-4 py-3">시트 · 메일</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
             {items.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-slate-600">
+                <td colSpan={8} className="px-4 py-10 text-center text-slate-600">
                   해당 조건의 신청이 없습니다.
                 </td>
               </tr>
@@ -100,6 +109,9 @@ export default async function AdminRequestsPage({
                   </td>
                   <td className="px-4 py-3">
                     <BoardVisibilityToggle id={r.id} initial={r.visible_on_board} />
+                  </td>
+                  <td className="px-4 py-3">
+                    <SyncCell r={r} sheets={!!cfg.sheets} mail={!!cfg.mail} />
                   </td>
                 </tr>
               ))
@@ -131,7 +143,8 @@ export default async function AdminRequestsPage({
                 {` · ${r.sido} ${r.sigungu}`}
               </p>
               <p className="mt-2 text-sm text-slate-700">{boardServiceLabel(r.service, r.clean_type)} · {r.area}</p>
-              <div className="mt-3 flex justify-end">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <SyncCell r={r} sheets={!!cfg.sheets} mail={!!cfg.mail} />
                 <BoardVisibilityToggle id={r.id} initial={r.visible_on_board} />
               </div>
             </li>
@@ -139,5 +152,19 @@ export default async function AdminRequestsPage({
         )}
       </ul>
     </>
+  );
+}
+
+type SyncFields = { id: string; sheet_synced_at: string | null; notified_at: string | null; sync_attempts: number; last_sync_error: string | null };
+
+function SyncCell({ r, sheets, mail }: { r: SyncFields; sheets: boolean; mail: boolean }) {
+  const s = channelState(r, "sheet", sheets);
+  const m = channelState(r, "mail", mail);
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      <SyncBadge label="시트" state={s} />
+      <SyncBadge label="메일" state={m} />
+      {(s === "failed" || m === "failed") && <ResyncButton id={r.id} />}
+    </div>
   );
 }

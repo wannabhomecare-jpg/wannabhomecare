@@ -47,10 +47,21 @@ export type QuoteRequest = {
   status: RequestStatus;
   admin_memo: string | null;
   visible_on_board: boolean;
+  /** Phase 3 — 구글 시트에 넣은 시각 */
+  sheet_synced_at: string | null;
+  /** Phase 3 — 알림 메일을 보낸 시각 */
+  notified_at: string | null;
+  sync_attempts: number;
+  /** 오류 종류만(개인정보·키 없음) */
+  last_sync_error: string | null;
 };
 
 export type QuoteRequestInsert = Omit<
   QuoteRequest,
+  | "sheet_synced_at"
+  | "notified_at"
+  | "sync_attempts"
+  | "last_sync_error"
   | "id"
   | "created_at"
   | "updated_at"
@@ -203,7 +214,12 @@ export type Database = {
         Row: QuoteRequest;
         Insert: QuoteRequestInsert;
         Update: Partial<QuoteRequestInsert> &
-          Partial<Pick<QuoteRequest, "status" | "admin_memo" | "visible_on_board">>;
+          Partial<
+            Pick<
+              QuoteRequest,
+              "status" | "admin_memo" | "visible_on_board" | "sheet_synced_at" | "notified_at" | "sync_attempts" | "last_sync_error"
+            >
+          >;
         Relationships: [];
       };
       site_content: {

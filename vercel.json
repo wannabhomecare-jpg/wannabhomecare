@@ -4,5 +4,6 @@
     "deploymentEnabled": {
       "phase-1": false
     }
-  }
+  },
+  "crons": [{ "path": "/api/cron/sync", "schedule": "0 0 * * *" }]
 }

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { assertAdmin } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { STATUS_ORDER, type RequestStatus } from "@/types/database";
+import { sendTest, syncRequest, updateSheetStatus, type TestResult } from "@/lib/sync";
 
 const idSchema = z.string().uuid();
 
@@ -31,6 +32,8 @@ export async function updateRequestStatus(
     console.error("[admin/requests] status update:", error);
     return { ok: false, error: "상태 변경 실패" };
   }
+  // 시트의 같은 줄 '상태' 칸도 바꾼다. 시트가 실패해도 관리자 저장은 성공이다.
+  await updateSheetStatus(id, status);
   revalidateAll(id);
   return { ok: true };
 }
@@ -89,4 +92,22 @@ export async function deleteRequest(id: string): Promise<ActionResult> {
   }
   revalidateAll(id);
   return { ok: true };
+}
+
+/** [다시 보내기] — 시도 수와 상관없이 시트·메일 중 안 된 것만 다시 보낸다 */
+export async function resyncRequest(id: string): Promise<ActionResult> {
+  await assertAdmin();
+  if (!idSchema.safeParse(id).success) return { ok: false, error: "잘못된 ID" };
+  const out = await syncRequest(id, { force: true });
+  revalidateAll(id);
+  if (!out) return { ok: false, error: "시트·메일 설정 전입니다" };
+  if (out.sheet === "failed" || out.mail === "failed") return { ok: false, error: `다시 실패했습니다(${out.patch.last_sync_error ?? ""})` };
+  return { ok: true };
+}
+
+/** [시험 보내기] */
+export async function sendTestAction(): Promise<{ ok: true; result: TestResult }> {
+  await assertAdmin();
+  const result = await sendTest();
+  return { ok: true, result };
 }

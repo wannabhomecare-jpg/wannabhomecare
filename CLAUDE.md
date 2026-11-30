@@ -39,7 +39,7 @@
 - 이 저장소는 공개(Public)다. 커밋되는 파일과 커밋 정보는 누구나 본다. 비밀값과 개인정보(의뢰인 이름·연락처·주소, 카카오톡 원본 캡처, 계정 이메일, 위치 정보가 남은 사진 원본)는 커밋하지 않는다. 고객이 준 사진은 위치 정보(EXIF)를 지운 뒤 쓴다.
 - 다른 프로젝트·다른 고객의 이름은 커밋되는 파일(리포트 포함)에 적지 않는다. 이 저장소는 나중에 고객에게 넘긴다.
 - `next dev` 가 넣는 Next.js 안내 블록(`nextjs-agent-rules`)은 지우지 않는다. 그 블록이 `CLAUDE.md` 에 들어와도 그대로 둔다.
-- 비밀값 예외: 이 코드는 서버에서 Supabase 서버 키로 DB 를 다루고 비밀번호 하나로 관리자를 보호한다. 그래서 서버 전용 값 3개(Supabase 서버 키, `ADMIN_PASSWORD`, `SESSION_SECRET`)만 Vercel 환경변수에 Sensitive 로 둔다. 공통 규칙의 예외는 이 3개뿐이다. `VERCEL_TOKEN`, `SUPABASE_ACCESS_TOKEN`, DB 비밀번호는 `.env.local` 에만 둔다.
+- 비밀값 예외: 이 코드는 서버에서 Supabase 서버 키로 DB 를 다루고 비밀번호 하나로 관리자를 보호한다. 그래서 서버 전용 값 3개(Supabase 서버 키, `ADMIN_PASSWORD`, `SESSION_SECRET`)만 Vercel 환경변수에 Sensitive 로 둔다. Phase 3(2026-11-30)에서 시트·메일용 서버 전용 값 6개(`GOOGLE_SERVICE_ACCOUNT_KEY_B64` · `SHEETS_SPREADSHEET_ID` · `RESEND_API_KEY` · `MAIL_FROM` · `NOTIFY_EMAILS` · `CRON_SECRET`)를 더했다. 공통 규칙의 예외는 이 9개뿐이다. `VERCEL_TOKEN`, `SUPABASE_ACCESS_TOKEN`, `RESEND_ADMIN_API_KEY`, DB 비밀번호는 `.env.local` 에만 둔다.
 - 사실(전화번호, 가격, 영업시간, 지역, 경력, 사업자 정보, 후기, 작업 실적)은 사용자가 준 것만 쓴다. 받기 전에는 자리표시나 예시로 두고 화면에 그렇게 표시한다. 추측으로 채우지 않는다.
 - 사업자 정보: 상호 워너비홈케어, 대표 노인철, 사업자등록번호 176-13-02907, 대표번호 010-8368-2552, 인스타그램 `@wannab.homecare`. 주소는 고객 요청으로 "서울특별시 중구"까지만 쓴다. 상세 주소와 사업자등록증의 다른 내용은 어디에도 넣지 않는다.
 - 꾸며낸 접수 내역은 `preview` 단계에서만, '예시' 표시와 함께 쓴다. `production` 단계의 실시간 접수 목록은 실제 요청만 보여 준다. 후기는 고객이 준 카카오톡 캡처만, 이름과 프로필을 가린 것으로 쓴다. 꾸며 쓰거나 카카오톡 화면을 흉내 내 만들지 않는다.

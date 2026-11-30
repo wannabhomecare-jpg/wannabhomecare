@@ -6,6 +6,8 @@ import { quotePayloadSchema } from "@/lib/quote-schema";
 import { isValidRegion } from "@/lib/regions-kr";
 import { hit } from "@/lib/rate-limit";
 import { headers } from "next/headers";
+import { after } from "next/server";
+import { syncRequest } from "@/lib/sync";
 import type { QuoteRequestInsert } from "@/types/database";
 
 /** 30초 무료 견적 문의 — 13번 화면에서 한 번에 제출한다. 저장은 서버(서버 키)에서만 한다. */
@@ -110,12 +112,22 @@ export async function submitQuote(_prev: SubmitQuoteState, formData: FormData): 
     consent_at: new Date().toISOString(),
   };
 
-  const { error } = await supabase.from("quote_requests").insert(row);
-  if (error) {
-    console.error("[submit-quote] insert error:", error.message);
+  const { data: saved, error } = await supabase.from("quote_requests").insert(row).select("id").single();
+  if (error || !saved) {
+    console.error("[submit-quote] insert error:", error?.message ?? "no row");
     if (paths.length) await supabase.storage.from(REQUEST_BUCKET).remove(paths);
     return { status: "error", message: "접수를 저장하지 못했어요. 잠시 후 다시 시도해 주세요." };
   }
+
+  // 시트·메일은 응답 뒤에 처리한다. 실패해도 접수는 성공이다(기록해 두고 나중에 다시 시도).
+  const id = saved.id;
+  after(async () => {
+    try {
+      await syncRequest(id);
+    } catch (e) {
+      console.warn("[submit-quote] sync:", e instanceof Error ? e.name : "unknown");
+    }
+  });
 
   return { status: "success" };
 }
