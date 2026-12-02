@@ -246,3 +246,10 @@ https://wannabhomecare.vercel.app/clean · /aircon · /kirby · /grout · /coati
 | e2e 견적(로컬 production, `SYNC_DISABLED=1`) | 9/9 통과 |
 | `src`·`public` 의 '오존' | 0건 |
 | diff | 위 표의 3개 파일, 7곳만 |
+| 배포(커밋 4cee4bd) | Vercel production READY |
+| 실제 주소 `/`, `/newhome`(그냥 · `?nc=` 붙여서) HTML 의 '오존' | 0건 |
+| 실제 주소 화면 글자의 '오존'(`/`, `/newhome`) | 0건 |
+| 첫 화면 6장 해시태그 | 6번째 장 3개: #시공전수치측정 · #포름알데히드OUT · #유기화합물OUT. 다른 5장 그대로 |
+| 견적 단계 새집증후군 설명 | 시공 전 수치 측정 |
+| 새집 원칙 카드 | 시공 전 수치 측정 → 두 번의 베이크아웃·환기 → 안 보이는 곳까지 → 1:1 전담 소통방 공유 |
+| `/newhome` `<title>` · description | 새 문장 |
