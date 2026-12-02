@@ -11,6 +11,8 @@ import { INSTAGRAM_CONNECTED } from "../src/lib/visibility";
 import { CATEGORIES, listDrafts } from "../src/content/categories";
 import { normalizeBeforeAfter, publishedBeforeAfter } from "../src/lib/media-items";
 import { imageMetaProblems, mp4Info } from "./lib/media-meta.mjs";
+import { PRIVACY_OVERSEAS_DRAFT } from "../src/content/privacy";
+import { isTestSender, readSyncConfig } from "../src/lib/sync/config";
 
 const root = path.resolve(import.meta.dirname, "..");
 const fails: string[] = [];
@@ -66,6 +68,30 @@ for (const f of walk(realDir)) {
     if (info.problems.length) fails.push(`메타데이터가 남은 영상: ${rel} (${info.problems.join(", ")})`);
   }
 }
+
+// 8) 시트·메일(Phase 3) — 값은 출력하지 않고 이름만
+{
+  const sync = readSyncConfig({ ...process.env, SYNC_DISABLED: undefined });
+  if (!sync.sheets) fails.push(`구글 시트 설정이 비어 있습니다(${sync.missing.sheets.join(", ")}).`);
+  if (!sync.mail) fails.push(`알림 메일 설정이 비어 있습니다(${sync.missing.mail.join(", ")}).`);
+  if (!process.env.NOTIFY_EMAILS?.trim()) fails.push("받는 주소(NOTIFY_EMAILS)가 비어 있습니다.");
+  if (isTestSender(process.env.MAIL_FROM)) fails.push("보내는 주소(MAIL_FROM)가 비어 있거나 시험용 주소(resend.dev)입니다.");
+  const key = process.env.RESEND_ADMIN_API_KEY || process.env.RESEND_API_KEY;
+  let verified = false;
+  if (key) {
+    try {
+      const r = await fetch("https://api.resend.com/domains", { headers: { Authorization: `Bearer ${key}` } });
+      const j = (await r.json()) as { data?: { name: string; status: string }[] };
+      verified = !!j.data?.some((d) => d.name === "wannabhomecare.com" && d.status === "verified");
+      if (!r.ok) notes.push("Resend 도메인 목록을 읽지 못했습니다(보내기 전용 키는 목록을 볼 수 없습니다. RESEND_ADMIN_API_KEY 로 봅니다).");
+    } catch {
+      notes.push("Resend 도메인 상태를 확인하지 못했습니다.");
+    }
+  }
+  if (!verified) fails.push("메일 도메인 wannabhomecare.com 이 Resend 에서 인증되지 않았습니다(가비아 DNS 입력 뒤 인증).");
+}
+// 9) 개인정보처리방침 초안
+if (PRIVACY_OVERSEAS_DRAFT) fails.push("개인정보처리방침의 '처리를 맡기는 곳(Google · Resend)'과 '국외 이전' 절이 초안입니다(src/content/privacy.ts).");
 
 // 알림(실패시키지 않는다)
 // 전·후 짝이 없는 카테고리

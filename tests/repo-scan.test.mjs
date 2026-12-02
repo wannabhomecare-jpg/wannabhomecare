@@ -81,3 +81,8 @@ test("토큰 모양 문자열·이메일 주소 0건", () => {
   );
   assert.deepEqual(emailHits, []);
 });
+
+test("개인 키 · Resend 키 · 서비스 계정 JSON 모양 0건", () => {
+  const re = new RegExp([j("-----BEGIN ", "PRIVATE KEY-----"), "\\bre_[A-Za-z0-9_]{20,}", j('"type":\\s*"service', '_account"')].join("|"));
+  assert.deepEqual(hits(files, re), []);
+});
