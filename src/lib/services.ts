@@ -89,7 +89,7 @@ export const DEFAULT_SERVICES: ServiceItem[] = [
     alt: "보호복을 입고 방 안에 안개를 분사하는 작업자",
     focus: "center",
     inQuoteFirst: true,
-    quoteHint: "시공 전 수치 측정 · 오존 산화 분해",
+    quoteHint: "시공 전 수치 측정",
   },
 ];
 

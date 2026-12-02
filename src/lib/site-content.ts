@@ -96,7 +96,7 @@ export const DEFAULT_HERO_SLIDES: HeroSlideData[] = [
     lead: "청소와 환기만으로는 유해물질은 막을 수 없습니다",
     slogan1: "유해물질 ZERO, 숨 쉬기 편한 새집!",
     slogan2: SLOGAN2,
-    hashtags: ["시공전수치측정", "오존산화분해", "포름알데히드OUT", "유기화합물OUT"],
+    hashtags: ["시공전수치측정", "포름알데히드OUT", "유기화합물OUT"],
     image: "/photos/service-6-newhome.webp",
     alt: "보호복을 입고 방 안에 안개를 분사하는 작업자",
     layout: "right",
