@@ -3,6 +3,8 @@ import { Container } from "@/components/ui/Container";
 import { Header } from "@/components/landing/Header";
 import { Footer } from "@/components/landing/Footer";
 import { BUSINESS } from "@/lib/business";
+import { DraftBadge } from "@/components/category/DraftBadge";
+import { OVERSEAS_REFUSAL, OVERSEAS_TRANSFERS, PRIVACY_OVERSEAS_DRAFT } from "@/content/privacy";
 
 export const metadata: Metadata = {
   title: "개인정보처리방침",
@@ -11,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 /** 시행일. 내용을 바꾸면 함께 바꾼다. */
-const EFFECTIVE_DATE = "2026-11-21";
+const EFFECTIVE_DATE = "2026-11-30";
 
 export default function PrivacyPage() {
   const phone = BUSINESS.contact.phone;
@@ -54,7 +56,40 @@ export default function PrivacyPage() {
             <ul>
               <li>Supabase Inc.: 견적 요청과 사진 보관(데이터베이스·파일 저장)</li>
               <li>Vercel Inc.: 홈페이지 운영(서버)</li>
+              <li>
+                Google LLC: 견적 문의 사본을 회사의 구글 시트에 저장
+                <DraftBadge draft={PRIVACY_OVERSEAS_DRAFT} />
+              </li>
+              <li>
+                Resend, Inc.: 새 견적 문의 알림 메일 발송
+                <DraftBadge draft={PRIVACY_OVERSEAS_DRAFT} />
+              </li>
             </ul>
+
+            <h2 id="overseas">
+              5-1. 국외 이전
+              <DraftBadge draft={PRIVACY_OVERSEAS_DRAFT} />
+            </h2>
+            <p>견적 문의를 처리하려고 아래 회사에 개인정보를 보냅니다.</p>
+            {OVERSEAS_TRANSFERS.map((t) => (
+              <div key={t.company} data-overseas={t.company}>
+                <h3>{t.company}</h3>
+                <ul>
+                  <li>옮기는 항목: {t.items}</li>
+                  <li>나라: {t.country}</li>
+                  <li>때와 방법: {t.when}</li>
+                  <li>
+                    받는 곳과 연락처: {t.company} ·{" "}
+                    <a href={t.contact.href} target="_blank" rel="noopener noreferrer">
+                      {t.contact.label}
+                    </a>
+                  </li>
+                  <li>쓰는 목적: {t.purpose}</li>
+                  <li>보관 기간: {t.retention}</li>
+                </ul>
+              </div>
+            ))}
+            <p>거부하는 방법과 그 결과: {OVERSEAS_REFUSAL}</p>
 
             <h2>6. 이용자의 권리</h2>
             <p>언제든지 본인 정보의 열람·정정·삭제와 처리 정지를 요청하실 수 있습니다. 아래 문의처로 연락해 주세요.</p>
