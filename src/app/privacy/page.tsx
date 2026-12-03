@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo/meta";
 import { Container } from "@/components/ui/Container";
 import { Header } from "@/components/landing/Header";
 import { Footer } from "@/components/landing/Footer";
@@ -6,14 +7,14 @@ import { BUSINESS } from "@/lib/business";
 import { DraftBadge } from "@/components/category/DraftBadge";
 import { OVERSEAS_REFUSAL, OVERSEAS_TRANSFERS, PRIVACY_OVERSEAS_DRAFT } from "@/content/privacy";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "개인정보처리방침",
   description: `${BUSINESS.name}의 개인정보 수집·이용 안내`,
-  alternates: { canonical: "/privacy" },
-};
+  path: "/privacy",
+});
 
 /** 시행일. 내용을 바꾸면 함께 바꾼다. */
-const EFFECTIVE_DATE = "2026-11-30";
+const EFFECTIVE_DATE = "2026-12-04";
 
 export default function PrivacyPage() {
   const phone = BUSINESS.contact.phone;
