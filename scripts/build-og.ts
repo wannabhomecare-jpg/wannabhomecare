@@ -39,8 +39,13 @@ for (const c of Object.values(CATEGORIES)) {
   const src = path.join(root, "public", m.type === "video" ? m.poster : m.src);
   const out = path.join(root, "public/og", `${c.slug}.jpg`);
   if (m.kind === "ai") {
-    await sharp(src).resize(W, H, { fit: "contain", background: BRAND_900 }).jpeg({ quality: 82, mozjpeg: true }).toFile(out);
-    console.log(`${c.slug}: ${path.relative(root, src)} → ${path.relative(root, out)} (AI 이미지, 자르지 않음)`);
+    await sharp(src)
+      .resize(W, H, { fit: "contain", background: BRAND_900 })
+      .jpeg({ quality: 82, mozjpeg: true })
+      .toFile(out);
+    console.log(
+      `${c.slug}: ${path.relative(root, src)} → ${path.relative(root, out)} (AI 이미지, 자르지 않음)`,
+    );
     continue;
   }
   const meta = await sharp(src).metadata();
@@ -50,6 +55,10 @@ for (const c of Object.values(CATEGORIES)) {
   const f = focusRatio(m.type === "image" ? m.focus : "center");
   const left = Math.round((rw - W) * f.x);
   const top = Math.round((rh - H) * f.y);
-  await sharp(src).resize(rw, rh).extract({ left, top, width: W, height: H }).jpeg({ quality: 82, mozjpeg: true }).toFile(out);
+  await sharp(src)
+    .resize(rw, rh)
+    .extract({ left, top, width: W, height: H })
+    .jpeg({ quality: 82, mozjpeg: true })
+    .toFile(out);
   console.log(`${c.slug}: ${path.relative(root, src)} → ${path.relative(root, out)}`);
 }

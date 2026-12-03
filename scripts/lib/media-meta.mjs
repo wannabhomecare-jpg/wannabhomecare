@@ -60,12 +60,18 @@ export function mp4Info(file) {
         for (const k of ["location", "make", "model", "creationdate"]) {
           if (text.includes(`com.apple.quicktime.${k}`)) problems.push(`meta:${k}`);
         }
-        const inner = buf.toString("latin1", b.body + 4, b.body + 8) === "hdlr" ? b.body : b.body + 4;
+        const inner =
+          buf.toString("latin1", b.body + 4, b.body + 8) === "hdlr" ? b.body : b.body + 4;
         walk(inner, b.end, here);
       }
       if (CONTAINERS.has(b.type) || b.type === "ilst") walk(b.body, b.end, here);
     }
   };
   walk(0, buf.length, []);
-  return { problems: [...new Set(problems)], codecs, handlers, hasAudio: handlers.includes("soun") };
+  return {
+    problems: [...new Set(problems)],
+    codecs,
+    handlers,
+    hasAudio: handlers.includes("soun"),
+  };
 }

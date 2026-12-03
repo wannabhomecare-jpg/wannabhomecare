@@ -38,7 +38,10 @@ export function localBusinessJsonLd() {
       addressLocality: "중구",
     },
     areaServed: BUSINESS.serviceAreas.map((name) => ({ "@type": "AdministrativeArea", name })),
-    sameAs: [BUSINESS.instagramUrl, ...(BUSINESS.contact.kakao ? [BUSINESS.contact.kakao.home] : [])],
+    sameAs: [
+      BUSINESS.instagramUrl,
+      ...(BUSINESS.contact.kakao ? [BUSINESS.contact.kakao.home] : []),
+    ],
   };
 }
 
@@ -61,7 +64,11 @@ export function categoryJsonLd(c: { slug: string; name: string; seo: { descripti
       serviceType: c.name,
       description: c.seo.description,
       url,
-      provider: { "@type": "HomeAndConstructionBusiness", "@id": `${siteConfig.url}/#business`, name: BUSINESS.legalName },
+      provider: {
+        "@type": "HomeAndConstructionBusiness",
+        "@id": `${siteConfig.url}/#business`,
+        name: BUSINESS.legalName,
+      },
       areaServed: BUSINESS.serviceAreas.map((name) => ({ "@type": "AdministrativeArea", name })),
     },
   ];

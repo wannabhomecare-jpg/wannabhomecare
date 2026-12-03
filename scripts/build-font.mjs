@@ -19,14 +19,21 @@ import path from "node:path";
 import { siteCodePoints, toUnicodeRange } from "./lib/site-chars.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
-const src = path.join(root, "node_modules/pretendard/dist/web/variable/woff2/PretendardVariable.woff2");
+const src = path.join(
+  root,
+  "node_modules/pretendard/dist/web/variable/woff2/PretendardVariable.woff2",
+);
 const outFont = path.join(root, "public/fonts/wannab-core-sans.woff2");
 const FAMILY = "Wannab Core Sans";
 
 // 원본 글꼴에 없는 글자(예: │)는 빼고 따로 적는다 — 넣으면 이 글꼴을 받고도 다음 글꼴을 또 찾는다
 const inSource = new Set(
   JSON.parse(
-    execFileSync("python3", ["-c", "import sys,json;from fontTools.ttLib import TTFont;print(json.dumps(list(TTFont(sys.argv[1]).getBestCmap())))", src]).toString(),
+    execFileSync("python3", [
+      "-c",
+      "import sys,json;from fontTools.ttLib import TTFont;print(json.dumps(list(TTFont(sys.argv[1]).getBestCmap())))",
+      src,
+    ]).toString(),
   ),
 );
 const wanted = siteCodePoints();
@@ -40,7 +47,15 @@ mkdirSync(path.dirname(outFont), { recursive: true });
 
 execFileSync(
   "pyftsubset",
-  [src, `--unicodes-file=${unicodes}`, "--flavor=woff2", "--layout-features=*", "--no-hinting", "--desubroutinize", `--output-file=${subset}`],
+  [
+    src,
+    `--unicodes-file=${unicodes}`,
+    "--flavor=woff2",
+    "--layout-features=*",
+    "--no-hinting",
+    "--desubroutinize",
+    `--output-file=${subset}`,
+  ],
   { stdio: "inherit" },
 );
 
@@ -83,6 +98,14 @@ const css = `/*
 mkdirSync(path.join(root, "src/app/fonts"), { recursive: true });
 writeFileSync(path.join(root, "src/app/fonts/core-font.css"), css);
 writeFileSync(path.join(root, "src/app/fonts/core-chars.txt"), String.fromCodePoint(...cps) + "\n");
-writeFileSync(path.join(root, "src/app/fonts/core-absent.txt"), String.fromCodePoint(...absent) + "\n");
-copyFileSync(path.join(root, "node_modules/pretendard/dist/LICENSE.txt"), path.join(root, "public/fonts/OFL.txt"));
-console.log(`글자 ${cps.length}개 → public/fonts/wannab-core-sans.woff2 (원본에 없어 뺀 글자 ${absent.length}개)`);
+writeFileSync(
+  path.join(root, "src/app/fonts/core-absent.txt"),
+  String.fromCodePoint(...absent) + "\n",
+);
+copyFileSync(
+  path.join(root, "node_modules/pretendard/dist/LICENSE.txt"),
+  path.join(root, "public/fonts/OFL.txt"),
+);
+console.log(
+  `글자 ${cps.length}개 → public/fonts/wannab-core-sans.woff2 (원본에 없어 뺀 글자 ${absent.length}개)`,
+);

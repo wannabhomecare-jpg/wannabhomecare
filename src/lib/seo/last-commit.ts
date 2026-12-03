@@ -6,13 +6,22 @@ import { execSync } from "node:child_process";
  */
 export async function lastCommitDate(): Promise<Date | undefined> {
   try {
-    const out = execSync("git log -1 --format=%cI", { stdio: ["ignore", "pipe", "ignore"], timeout: 5000 }).toString().trim();
+    const out = execSync("git log -1 --format=%cI", {
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 5000,
+    })
+      .toString()
+      .trim();
     const d = parseDate(out);
     if (d) return d;
   } catch {
     // git 이 없으면 다음 방법
   }
-  const { VERCEL_GIT_REPO_OWNER: owner, VERCEL_GIT_REPO_SLUG: repo, VERCEL_GIT_COMMIT_SHA: sha } = process.env;
+  const {
+    VERCEL_GIT_REPO_OWNER: owner,
+    VERCEL_GIT_REPO_SLUG: repo,
+    VERCEL_GIT_COMMIT_SHA: sha,
+  } = process.env;
   if (owner && repo && sha && /^[0-9a-f]{7,40}$/.test(sha)) {
     try {
       const r = await fetch(`https://api.github.com/repos/${owner}/${repo}/commits/${sha}`, {

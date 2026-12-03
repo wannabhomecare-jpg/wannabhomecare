@@ -28,7 +28,10 @@ export function siteCodePoints() {
   const set = new Set();
   for (let c = 0x20; c <= 0x7e; c++) set.add(c);
   const files = walk(path.join(root, "src")).filter(
-    (f) => /\.(tsx?|css)$/.test(f) && !f.includes(`${path.sep}admin${path.sep}`) && !f.includes(`components${path.sep}admin`),
+    (f) =>
+      /\.(tsx?|css)$/.test(f) &&
+      !f.includes(`${path.sep}admin${path.sep}`) &&
+      !f.includes(`components${path.sep}admin`),
   );
   for (const f of files) {
     for (const ch of stripComments(readFileSync(f, "utf8"))) {

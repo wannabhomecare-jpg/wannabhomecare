@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import test from "node:test";
 import { hostRedirects } from "../src/lib/host-redirects";
-import { categoryJsonLd, localBusinessJsonLd, safeJsonLd, websiteJsonLd } from "../src/lib/seo/jsonld";
+import {
+  categoryJsonLd,
+  localBusinessJsonLd,
+  safeJsonLd,
+  websiteJsonLd,
+} from "../src/lib/seo/jsonld";
 import { categoryOgImage, pageMetadata, SITE_DESCRIPTION, SITE_TITLE } from "../src/lib/seo/meta";
 import { parseDate } from "../src/lib/seo/last-commit";
 import { CATEGORIES } from "../src/content/categories";
@@ -17,7 +22,10 @@ test("이동 규칙: 미리보기 단계에서는 꺼짐", () => {
   assert.deepEqual(hostRedirects({ stage: undefined, siteUrl: DOMAIN }), []);
   assert.deepEqual(hostRedirects({ stage: "", siteUrl: DOMAIN }), []);
   // 오픈이어도 대표 주소가 vercel.app 이거나 없거나 http 면 꺼짐(돌고 도는 이동 방지)
-  assert.deepEqual(hostRedirects({ stage: "production", siteUrl: "https://wannabhomecare.vercel.app" }), []);
+  assert.deepEqual(
+    hostRedirects({ stage: "production", siteUrl: "https://wannabhomecare.vercel.app" }),
+    [],
+  );
   assert.deepEqual(hostRedirects({ stage: "production", siteUrl: undefined }), []);
   assert.deepEqual(hostRedirects({ stage: "production", siteUrl: "http://localhost:3000" }), []);
   assert.deepEqual(hostRedirects({ stage: "production", siteUrl: "주소 아님" }), []);
@@ -32,8 +40,14 @@ test("이동 규칙: 오픈 단계에서 wannabhomecare.vercel.app 만 같은 �
     assert.equal(r.has.length, 1);
     const re = new RegExp(r.has[0].value);
     assert.ok(re.test("wannabhomecare.vercel.app"));
-    assert.ok(!re.test("wannabhomecare-abc123-wannabhomecare.vercel.app"), "커밋별 프리뷰 주소는 이동하지 않음");
-    assert.ok(!re.test("wannabhomecare-git-phase-6-wannabhomecare.vercel.app"), "브랜치 프리뷰 주소는 이동하지 않음");
+    assert.ok(
+      !re.test("wannabhomecare-abc123-wannabhomecare.vercel.app"),
+      "커밋별 프리뷰 주소는 이동하지 않음",
+    );
+    assert.ok(
+      !re.test("wannabhomecare-git-phase-6-wannabhomecare.vercel.app"),
+      "브랜치 프리뷰 주소는 이동하지 않음",
+    );
     assert.ok(!re.test("wannabhomecare.com"));
     assert.ok(!re.test("wannabhomecareXvercel.app"), "점은 글자 그대로");
   }
@@ -49,8 +63,14 @@ test("이동 규칙: 오픈 단계에서 wannabhomecare.vercel.app 만 같은 �
 test("사이트맵: 메인 · 카테고리 6 · 방침 · 약관, 주소는 NEXT_PUBLIC_SITE_URL, lastmod 는 마지막 커밋", async () => {
   const items = await sitemap();
   const urls = items.map((i) => i.url);
-  assert.deepEqual(urls, [`${siteConfig.url}/`, ...SERVICE_KEYS.map((s) => `${siteConfig.url}/${s}`), `${siteConfig.url}/privacy`, `${siteConfig.url}/terms`]);
-  for (const i of items) assert.ok(i.lastModified instanceof Date, "git 기록이 있으면 lastmod 가 있다");
+  assert.deepEqual(urls, [
+    `${siteConfig.url}/`,
+    ...SERVICE_KEYS.map((s) => `${siteConfig.url}/${s}`),
+    `${siteConfig.url}/privacy`,
+    `${siteConfig.url}/terms`,
+  ]);
+  for (const i of items)
+    assert.ok(i.lastModified instanceof Date, "git 기록이 있으면 lastmod 가 있다");
   assert.equal(parseDate("2026-12-03T10:00:00+09:00")?.toISOString(), "2026-12-03T01:00:00.000Z");
   assert.equal(parseDate("x"), undefined);
 });
@@ -59,16 +79,34 @@ test("구조화 데이터: 주소는 서울특별시 중구까지, 가격·평�
   const b = localBusinessJsonLd();
   const json = JSON.parse(safeJsonLd(b));
   assert.equal(json["@type"], "HomeAndConstructionBusiness");
-  assert.deepEqual(json.address, { "@type": "PostalAddress", addressCountry: "KR", addressRegion: "서울특별시", addressLocality: "중구" });
+  assert.deepEqual(json.address, {
+    "@type": "PostalAddress",
+    addressCountry: "KR",
+    addressRegion: "서울특별시",
+    addressLocality: "중구",
+  });
   assert.deepEqual(
     json.areaServed.map((a: { name: string }) => a.name),
     ["서울특별시", "경기도", "인천광역시"],
   );
   assert.ok(json.sameAs.includes("https://www.instagram.com/wannab.homecare"));
-  if (process.env.NEXT_PUBLIC_KAKAO_CHANNEL_URL) assert.ok(json.sameAs.some((u: string) => /^https:\/\/pf\.kakao\.com\/_\w+$/.test(u)));
+  if (process.env.NEXT_PUBLIC_KAKAO_CHANNEL_URL)
+    assert.ok(json.sameAs.some((u: string) => /^https:\/\/pf\.kakao\.com\/_\w+$/.test(u)));
   if (process.env.NEXT_PUBLIC_PHONE) assert.equal(json.telephone, "010-8368-2552");
-  const text = JSON.stringify([b, websiteJsonLd(), ...SERVICE_KEYS.flatMap((s) => categoryJsonLd(CATEGORIES[s]))]);
-  for (const bad of ["priceRange", "aggregateRating", "review", "offers", "streetAddress", "postalCode", "geo"]) {
+  const text = JSON.stringify([
+    b,
+    websiteJsonLd(),
+    ...SERVICE_KEYS.flatMap((s) => categoryJsonLd(CATEGORIES[s])),
+  ]);
+  for (const bad of [
+    "priceRange",
+    "aggregateRating",
+    "review",
+    "offers",
+    "streetAddress",
+    "postalCode",
+    "geo",
+  ]) {
     assert.ok(!text.includes(`"${bad}"`), bad);
   }
   assert.ok(!safeJsonLd({ x: "</script>" }).includes("</script>"));
@@ -84,7 +122,10 @@ test("구조화 데이터: 주소는 서울특별시 중구까지, 가격·평�
 test("화면별 제목·설명이 겹치지 않고, 카테고리 공유 이미지는 상단 사진(파일 있음)", () => {
   const pages = [
     { title: SITE_TITLE, description: SITE_DESCRIPTION },
-    ...SERVICE_KEYS.map((s) => ({ title: CATEGORIES[s].seo.title, description: CATEGORIES[s].seo.description })),
+    ...SERVICE_KEYS.map((s) => ({
+      title: CATEGORIES[s].seo.title,
+      description: CATEGORIES[s].seo.description,
+    })),
     { title: "개인정보처리방침", description: "개인정보 수집·이용 안내" },
     { title: "이용약관", description: "홈페이지 이용약관" },
   ];

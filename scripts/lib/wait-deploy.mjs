@@ -9,9 +9,12 @@ const end = Date.now() + Number(maxSec) * 1000;
 let last = "";
 while (Date.now() < end) {
   try {
-    const r = await fetch(`https://api.vercel.com/v6/deployments?projectId=${P}&teamId=${TEAM}&limit=10&target=${target}`, {
-      headers: { Authorization: `Bearer ${T}` },
-    });
+    const r = await fetch(
+      `https://api.vercel.com/v6/deployments?projectId=${P}&teamId=${TEAM}&limit=10&target=${target}`,
+      {
+        headers: { Authorization: `Bearer ${T}` },
+      },
+    );
     const j = await r.json();
     const d = j.deployments?.find((x) => x.meta?.githubCommitSha?.startsWith(sha));
     const state = d?.state ?? d?.readyState ?? "없음";

@@ -54,5 +54,12 @@ else
   log "Playwright Chromium 설치"
   npx -y playwright install --with-deps chromium
 fi
+# WebKit(아이폰 사파리 흉내 — 기기 자동 점검 tests/e2e/devices.mjs)
+if ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q '^webkit' && node -e 'require("playwright").webkit.launch().then(b=>b.close())' 2>/dev/null; then
+  log "Playwright WebKit (ok)"
+else
+  log "Playwright WebKit 설치"
+  npx -y playwright install --with-deps webkit
+fi
 
 log "완료"

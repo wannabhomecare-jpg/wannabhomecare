@@ -21,7 +21,10 @@ function escapeHost(h: string) {
   return h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-export function hostRedirects(opts: { stage: string | undefined; siteUrl: string | undefined }): Redirect[] {
+export function hostRedirects(opts: {
+  stage: string | undefined;
+  siteUrl: string | undefined;
+}): Redirect[] {
   if (opts.stage !== "production" || !opts.siteUrl) return [];
   let origin: URL;
   try {
@@ -36,7 +39,12 @@ export function hostRedirects(opts: { stage: string | undefined; siteUrl: string
     return [
       { source: "/", destination: `${base}/`, permanent: true as const, has },
       // /api/cron/ 으로 시작하지 않는 모든 경로
-      { source: "/:path((?!api/cron/).+)", destination: `${base}/:path`, permanent: true as const, has },
+      {
+        source: "/:path((?!api/cron/).+)",
+        destination: `${base}/:path`,
+        permanent: true as const,
+        has,
+      },
     ];
   });
 }

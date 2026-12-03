@@ -12,7 +12,7 @@ export async function PreviewBanner() {
   const reviewsPending = !reviews.some((r) => r.published);
   const drafts = listDrafts().length > 0;
   return (
-    <div className="flex min-h-[52px] flex-col items-center justify-center bg-brand-950 px-4 py-1.5 text-center text-[12px] leading-5 font-semibold text-brand-200 sm:min-h-8">
+    <div data-preview-banner className="flex min-h-[52px] flex-col items-center justify-center bg-brand-950 px-4 py-1.5 text-center text-[12px] leading-5 font-semibold text-brand-200 sm:min-h-8">
       <span>{previewBannerText({ kakao: Boolean(BUSINESS.contact.kakao), photosPending, reviewsPending })}</span>
       {drafts && <span className="text-brand-300">{DRAFT_BANNER_LINE}</span>}
     </div>
