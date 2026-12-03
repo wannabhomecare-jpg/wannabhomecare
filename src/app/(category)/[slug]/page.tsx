@@ -11,10 +11,14 @@ import { Principles } from "@/components/category/Principles";
 import { ProcessSteps } from "@/components/category/ProcessSteps";
 import { SpecialBlocks } from "@/components/category/SpecialBlocks";
 import { BeforeAfterSection } from "@/components/category/BeforeAfterSection";
-import { BottomCta, CategoryReviews, FaqSection, ScopeSection } from "@/components/category/CategoryLower";
-import { getCategory } from "@/content/categories";
+import {
+  BottomCta,
+  CategoryReviews,
+  FaqSection,
+  ScopeSection,
+} from "@/components/category/CategoryLower";
 import { SERVICE_KEYS } from "@/lib/services";
-import { getBeforeAfter, getServices } from "@/lib/site-content";
+import { getBeforeAfter, getCategoryContent, getServices } from "@/lib/site-content";
 import { getPublishedReviews } from "@/lib/visibility";
 import { publishedBeforeAfter } from "@/lib/media-items";
 import { BUSINESS } from "@/lib/business";
@@ -22,9 +26,10 @@ import { IS_PREVIEW } from "@/lib/env";
 import { baseMetadata } from "@/lib/seo/meta";
 import { categoryJsonLd, safeJsonLd } from "@/lib/seo/jsonld";
 
-// 관리자에서 바꾼 전·후 사진·후기를 1분 안에 반영
+// 관리자에서 바꾼 문구·전·후 사진·후기를 1분 안에 반영(저장하면 바로 다시 그림)
 export const revalidate = 60;
-export const dynamicParams = false;
+// dynamicParams=false 는 쓰지 않는다: 자체 호스팅에서 저장 후 다시 그릴 때(revalidatePath) 404 가 난다.
+// 없는 주소는 아래 getCategoryContent → notFound() 가 막는다.
 
 export function generateStaticParams() {
   return SERVICE_KEYS.map((slug) => ({ slug }));
@@ -34,13 +39,18 @@ type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const c = getCategory(slug);
+  const c = await getCategoryContent(slug);
   if (!c) return {};
   return {
     title: { absolute: c.seo.title },
     description: c.seo.description,
     alternates: { canonical: `/${c.slug}` },
-    openGraph: { ...baseMetadata.openGraph, title: c.seo.title, description: c.seo.description, url: `/${c.slug}` },
+    openGraph: {
+      ...baseMetadata.openGraph,
+      title: c.seo.title,
+      description: c.seo.description,
+      url: `/${c.slug}`,
+    },
     twitter: { ...baseMetadata.twitter, title: c.seo.title, description: c.seo.description },
   };
 }
@@ -51,10 +61,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
  */
 export default async function CategoryPage({ params }: Props) {
   const { slug } = await params;
-  const c = getCategory(slug);
+  const c = await getCategoryContent(slug);
   if (!c) notFound();
 
-  const [services, allBa, reviews] = await Promise.all([getServices(), getBeforeAfter(), getPublishedReviews(c.slug)]);
+  const [services, allBa, reviews] = await Promise.all([
+    getServices(),
+    getBeforeAfter(),
+    getPublishedReviews(c.slug),
+  ]);
   const ba = publishedBeforeAfter(allBa, c.slug);
   const phone = BUSINESS.contact.phone;
   const showBa = ba.length > 0 || IS_PREVIEW;
@@ -68,7 +82,11 @@ export default async function CategoryPage({ params }: Props) {
 
   return (
     <>
-      <script type="application/ld+json" suppressHydrationWarning dangerouslySetInnerHTML={{ __html: safeJsonLd(categoryJsonLd(c)) }} />
+      <script
+        type="application/ld+json"
+        suppressHydrationWarning
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(categoryJsonLd(c)) }}
+      />
       <Header current={c.slug} />
       <main className="flex-1" data-category={c.slug}>
         <CategoryHero c={c} services={services} />

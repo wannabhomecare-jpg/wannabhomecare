@@ -10,11 +10,16 @@ export default async function AdminContentPage() {
   return (
     <>
       <header>
-        <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">약속 · 서비스</h1>
-        <p className="mt-1 text-sm text-slate-600">메인의 약속 3칸과 서비스 6칸 문구를 고칩니다.</p>
+        <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">약속 · 메뉴</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          메인의 약속 3칸, 메뉴 이름·순서와 서비스 6칸 문구를 고칩니다.
+        </p>
       </header>
       <div className="mt-6">
-        <ContentEditor promise={promise} services={services.map((s) => ({ key: s.key, name: s.name, summary: s.summary }))} />
+        <ContentEditor
+          promise={promise}
+          services={services.map((s) => ({ key: s.key, name: s.name, summary: s.summary }))}
+        />
       </div>
     </>
   );

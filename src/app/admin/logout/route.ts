@@ -4,14 +4,17 @@ import { adminSessionCookieOptions, COOKIE_NAME } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 /**
- * GET /admin/logout — 쿠키 즉시 만료 후 /admin/login으로 리다이렉트.
- * 네비게이션 링크로 호출하는 간단 경로. CSRF는 무관 (쿠키 삭제만 함).
+ * POST /admin/logout — 쿠키를 바로 만료하고 /admin/login 으로 보낸다(관리자 메뉴의 [로그아웃] 버튼).
+ * GET 은 쿠키를 지우지 않는다: 링크 미리 불러오기나 다른 사이트의 링크로 로그아웃되지 않게.
  */
-export function GET(request: NextRequest) {
-  const url = new URL("/admin/login", request.url);
-  const res = NextResponse.redirect(url);
+export function POST(request: NextRequest) {
+  const res = NextResponse.redirect(new URL("/admin/login", request.url), 303);
   res.cookies.set(COOKIE_NAME, "", {
     ...adminSessionCookieOptions(0),
   });
   return res;
+}
+
+export function GET(request: NextRequest) {
+  return NextResponse.redirect(new URL("/admin", request.url), 303);
 }

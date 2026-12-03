@@ -1,14 +1,26 @@
 import { createSupabaseAnonClient } from "@/lib/supabase/anon";
 import { isSupabaseConfigured } from "@/lib/env";
-import { DEFAULT_SERVICES, type ServiceItem } from "@/lib/services";
-import { BEFORE_AFTER_KEY, REVIEWS_KEY, normalizeBeforeAfter, normalizeReviews } from "@/lib/media-items";
+import { applyServiceOverrides, type ServiceItem } from "@/lib/services";
+import { CATEGORIES, isCategorySlug } from "@/content/categories";
+import type { CategoryContent } from "@/content/categories/types";
+import {
+  applyTextOverrides,
+  categoryTextKey,
+  normalizeTextOverrides,
+  type TextOverrides,
+} from "@/lib/category-text";
+import {
+  BEFORE_AFTER_KEY,
+  REVIEWS_KEY,
+  normalizeBeforeAfter,
+  normalizeReviews,
+} from "@/lib/media-items";
 import type {
   BeforeAfterItem,
   HeroSlideData,
   LiveBoardSettings,
   PromiseSectionData,
   ReviewCaptureData,
-  ServiceOverride,
 } from "@/types/database";
 
 // ============================================================
@@ -142,7 +154,11 @@ export async function getSiteContent<T>(key: string, fallback: T): Promise<T> {
   if (!isSupabaseConfigured()) return fallback;
   try {
     const supabase = createSupabaseAnonClient();
-    const { data } = await supabase.from("site_content").select("value").eq("key", key).maybeSingle();
+    const { data } = await supabase
+      .from("site_content")
+      .select("value")
+      .eq("key", key)
+      .maybeSingle();
     if (data?.value) return data.value as T;
   } catch {
     // DB 오류면 기본값
@@ -163,20 +179,36 @@ export async function setSiteContent(key: string, value: unknown): Promise<void>
   if (error) throw new Error(`site_content 저장 실패: ${error.message}`);
 }
 
-export const getHeroSlides = () => getSiteContent<HeroSlideData[]>("hero_slides", DEFAULT_HERO_SLIDES);
-export const getPromiseSection = () => getSiteContent<PromiseSectionData>("promise_section", DEFAULT_PROMISE);
+export const getHeroSlides = () =>
+  getSiteContent<HeroSlideData[]>("hero_slides", DEFAULT_HERO_SLIDES);
+export const getPromiseSection = () =>
+  getSiteContent<PromiseSectionData>("promise_section", DEFAULT_PROMISE);
 export const getReviewCaptures = async (): Promise<ReviewCaptureData[]> =>
   normalizeReviews(await getSiteContent<unknown>(REVIEWS_KEY, []));
 export const getBeforeAfter = async (): Promise<BeforeAfterItem[]> =>
   normalizeBeforeAfter(await getSiteContent<unknown>(BEFORE_AFTER_KEY, []));
-export const getLiveBoardSettings = () => getSiteContent<LiveBoardSettings>("live_board", DEFAULT_LIVE_BOARD);
+export const getLiveBoardSettings = () =>
+  getSiteContent<LiveBoardSettings>("live_board", DEFAULT_LIVE_BOARD);
 
-/** 서비스 목록: 기본 목록 + 관리자에서 바꾼 이름·한 줄 */
+/** 서비스 목록: 기본 목록 + 관리자에서 바꾼 이름·한 줄·순서 */
 export async function getServices(): Promise<ServiceItem[]> {
-  const overrides = await getSiteContent<ServiceOverride[]>("services", []);
-  const byKey = new Map(overrides.map((o) => [o.key, o]));
-  return DEFAULT_SERVICES.map((s) => {
-    const o = byKey.get(s.key);
-    return { ...s, name: o?.name?.trim() || s.name, summary: o?.summary?.trim() || s.summary };
-  });
+  return applyServiceOverrides(await getSiteContent<unknown>("services", []));
+}
+
+/** 관리자에서 고친 카테고리 문구(기본값과 다른 칸만) */
+export async function getCategoryTextOverrides(slug: string): Promise<TextOverrides> {
+  if (!isCategorySlug(slug)) return {};
+  return normalizeTextOverrides(
+    await getSiteContent<unknown>(categoryTextKey(slug), {}),
+    CATEGORIES[slug],
+  );
+}
+
+/** 카테고리 화면 문구: 기본 문구 + 고친 글자 + 메뉴 이름 */
+export async function getCategoryContent(slug: string): Promise<CategoryContent | null> {
+  if (!isCategorySlug(slug)) return null;
+  const [overrides, services] = await Promise.all([getCategoryTextOverrides(slug), getServices()]);
+  const c = applyTextOverrides(CATEGORIES[slug], overrides);
+  const name = services.find((s) => s.key === slug)?.name ?? c.name;
+  return name === c.name ? c : { ...c, name };
 }

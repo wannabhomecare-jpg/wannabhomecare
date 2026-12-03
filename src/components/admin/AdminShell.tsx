@@ -4,18 +4,60 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { Activity, FileText, LayoutDashboard, LogOut, Menu, Settings, X, Inbox, ImageIcon, MessageCircle } from "@/components/icons";
+import {
+  Activity,
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Settings,
+  X,
+  Inbox,
+  ImageIcon,
+  MessageCircle,
+} from "@/components/icons";
 
 type NavItem = { href: string; label: string; group?: string; icon: ReactNode };
 
 const NAV: NavItem[] = [
   { href: "/admin", label: "대시보드", icon: <LayoutDashboard size={17} /> },
   { href: "/admin/requests", label: "견적 신청", group: "고객 관리", icon: <Inbox size={17} /> },
-  { href: "/admin/live-board", label: "실시간 현황판", group: "고객 관리", icon: <Activity size={17} /> },
-  { href: "/admin/hero", label: "첫 화면(히어로)", group: "사이트 설정", icon: <Settings size={17} /> },
-  { href: "/admin/content", label: "약속 · 서비스", group: "사이트 설정", icon: <FileText size={17} /> },
-  { href: "/admin/before-after", label: "전·후 사진", group: "사이트 설정", icon: <ImageIcon size={17} /> },
-  { href: "/admin/reviews", label: "고객 후기", group: "사이트 설정", icon: <MessageCircle size={17} /> },
+  {
+    href: "/admin/live-board",
+    label: "실시간 현황판",
+    group: "고객 관리",
+    icon: <Activity size={17} />,
+  },
+  {
+    href: "/admin/hero",
+    label: "첫 화면(히어로)",
+    group: "사이트 설정",
+    icon: <Settings size={17} />,
+  },
+  {
+    href: "/admin/content",
+    label: "약속 · 메뉴",
+    group: "사이트 설정",
+    icon: <FileText size={17} />,
+  },
+  {
+    href: "/admin/categories",
+    label: "카테고리 문구",
+    group: "사이트 설정",
+    icon: <FileText size={17} />,
+  },
+  {
+    href: "/admin/before-after",
+    label: "전·후 사진",
+    group: "사이트 설정",
+    icon: <ImageIcon size={17} />,
+  },
+  {
+    href: "/admin/reviews",
+    label: "고객 후기",
+    group: "사이트 설정",
+    icon: <MessageCircle size={17} />,
+  },
 ];
 
 function isActive(pathname: string, href: string): boolean {
@@ -39,7 +81,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
           return (
             <li key={item.href}>
               {showGroup && (
-                <p className="mt-6 mb-2 px-3 text-[11px] font-bold tracking-[0.18em] text-brand-300">{item.group}</p>
+                <p className="text-brand-300 mt-6 mb-2 px-3 text-[11px] font-bold tracking-[0.18em]">
+                  {item.group}
+                </p>
               )}
               <Link
                 href={item.href}
@@ -58,10 +102,16 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-40 flex items-center justify-between bg-brand-900 px-4 py-3 md:hidden">
+      <header className="bg-brand-900 sticky top-0 z-40 flex items-center justify-between px-4 py-3 md:hidden">
         <Link href="/admin" className="flex items-center gap-2 font-extrabold text-white">
-          <Image src="/logo/logo-horizontal-white.svg" alt="워너비홈케어" width={123} height={24} unoptimized />
-          <span className="text-xs text-brand-200">관리자</span>
+          <Image
+            src="/logo/logo-horizontal-white.svg"
+            alt="워너비홈케어"
+            width={123}
+            height={24}
+            unoptimized
+          />
+          <span className="text-brand-200 text-xs">관리자</span>
         </Link>
         <button
           type="button"
@@ -75,20 +125,29 @@ export function AdminShell({ children }: { children: ReactNode }) {
       </header>
       {mobileOpen && <div className="bg-brand-900 md:hidden">{navigation}</div>}
       <div className="md:flex">
-        <aside className="hidden min-h-screen w-64 shrink-0 flex-col bg-brand-900 md:flex">
+        <aside className="bg-brand-900 hidden min-h-screen w-64 shrink-0 flex-col md:flex">
           <Link href="/admin" className="mx-6 mt-7 block">
-            <Image src="/logo/logo-horizontal-white.svg" alt="워너비홈케어" width={164} height={32} unoptimized />
-            <small className="mt-1 block text-xs text-brand-200">관리자</small>
+            <Image
+              src="/logo/logo-horizontal-white.svg"
+              alt="워너비홈케어"
+              width={164}
+              height={32}
+              unoptimized
+            />
+            <small className="text-brand-200 mt-1 block text-xs">관리자</small>
           </Link>
           <div className="mt-6">{navigation}</div>
           <div className="mt-auto border-t border-white/10 p-5">
-            <Link
-              href="/admin/logout"
-              className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-brand-100 transition hover:bg-white/10"
-            >
-              <LogOut size={16} />
-              로그아웃
-            </Link>
+            {/* 링크(GET)로 두면 미리 불러오기가 쿠키를 지워 저절로 로그아웃된다 → POST 버튼 */}
+            <form action="/admin/logout" method="post">
+              <button
+                type="submit"
+                className="text-brand-100 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition hover:bg-white/10"
+              >
+                <LogOut size={16} />
+                로그아웃
+              </button>
+            </form>
           </div>
         </aside>
         <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-9">{children}</main>

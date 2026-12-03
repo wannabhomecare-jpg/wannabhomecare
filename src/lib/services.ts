@@ -3,6 +3,8 @@
  * 이름·순서는 나중에 관리자에서 바꿀 수 있게 site_content("services")로 덮어쓸 수 있다.
  */
 
+import type { ServiceOverride } from "@/types/database";
+
 export const SERVICE_KEYS = ["clean", "aircon", "kirby", "grout", "coating", "newhome"] as const;
 export type ServiceKey = (typeof SERVICE_KEYS)[number];
 
@@ -92,6 +94,28 @@ export const DEFAULT_SERVICES: ServiceItem[] = [
     quoteHint: "시공 전 수치 측정",
   },
 ];
+
+/**
+ * 저장된 순서대로 놓고, 저장에 없는 서비스는 기본 순서로 뒤에 붙인다.
+ * 이름·한 줄이 비어 있으면 기본값.
+ */
+export function applyServiceOverrides(raw: unknown): ServiceItem[] {
+  const overrides = (Array.isArray(raw) ? raw : []).filter(
+    (o): o is ServiceOverride =>
+      !!o && typeof o === "object" && typeof (o as ServiceOverride).key === "string",
+  );
+  const byKey = new Map(overrides.map((o) => [o.key, o]));
+  const rank = (key: string) => {
+    const i = overrides.findIndex((o) => o.key === key);
+    return i === -1 ? overrides.length + DEFAULT_SERVICES.findIndex((s) => s.key === key) : i;
+  };
+  return DEFAULT_SERVICES.map((s) => {
+    const o = byKey.get(s.key);
+    const name = typeof o?.name === "string" ? o.name.trim() : "";
+    const summary = typeof o?.summary === "string" ? o.summary.trim() : "";
+    return { ...s, name: name || s.name, summary: summary || s.summary };
+  }).sort((a, b) => rank(a.key) - rank(b.key));
+}
 
 export function isServiceKey(v: unknown): v is ServiceKey {
   return typeof v === "string" && (SERVICE_KEYS as readonly string[]).includes(v);
