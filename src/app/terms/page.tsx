@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo/meta";
 import Link from "next/link";
 import { Container } from "@/components/ui/Container";
 import { Header } from "@/components/landing/Header";
 import { Footer } from "@/components/landing/Footer";
 import { BUSINESS } from "@/lib/business";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "이용약관",
   description: `${BUSINESS.name} 홈페이지 이용약관`,
-  alternates: { canonical: "/terms" },
-};
+  path: "/terms",
+});
 
 const EFFECTIVE_DATE = "2026-11-21";
 

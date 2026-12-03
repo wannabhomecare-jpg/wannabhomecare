@@ -26,7 +26,7 @@ export const baseMetadata: Metadata = {
     siteName: siteConfig.name,
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
-    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: `${siteConfig.name} 로고` }],
+    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: `${siteConfig.name} 로고` }], // = DEFAULT_OG_IMAGE
   },
   twitter: {
     card: "summary_large_image",
@@ -44,3 +44,29 @@ export const baseMetadata: Metadata = {
       : undefined,
   },
 };
+
+export type OgImage = { url: string; width: number; height: number; alt: string };
+
+export const DEFAULT_OG_IMAGE: OgImage = { url: "/og-image.png", width: 1200, height: 630, alt: `${siteConfig.name} 로고` };
+
+/** 카테고리 공유 이미지: 상단 사진으로 만든 public/og/<slug>.jpg(npm run build:og) */
+export function categoryOgImage(c: { slug: string; name: string; hero: { image: { src: string } } }): OgImage {
+  if (!c.hero.image.src) return DEFAULT_OG_IMAGE;
+  return { url: `/og/${c.slug}.jpg`, width: 1200, height: 630, alt: `${siteConfig.name} ${c.name}` };
+}
+
+/**
+ * 화면별 메타: 제목 · 설명 · canonical(NEXT_PUBLIC_SITE_URL 기준, metadataBase) · OG · 트위터.
+ * 부모의 openGraph 를 그대로 물려받으면 메인 제목이 겹치므로 화면마다 다시 적는다.
+ */
+export function pageMetadata(p: { title: string; absoluteTitle?: boolean; description: string; path: string; image?: OgImage }): Metadata {
+  const image = p.image ?? DEFAULT_OG_IMAGE;
+  const fullTitle = p.absoluteTitle ? p.title : `${p.title} | ${siteConfig.name}`;
+  return {
+    title: p.absoluteTitle ? { absolute: p.title } : p.title,
+    description: p.description,
+    alternates: { canonical: p.path },
+    openGraph: { ...baseMetadata.openGraph, title: fullTitle, description: p.description, url: p.path, images: [image] },
+    twitter: { ...baseMetadata.twitter, title: fullTitle, description: p.description, images: [image.url] },
+  };
+}

@@ -23,7 +23,7 @@ import { getPublishedReviews } from "@/lib/visibility";
 import { publishedBeforeAfter } from "@/lib/media-items";
 import { BUSINESS } from "@/lib/business";
 import { IS_PREVIEW } from "@/lib/env";
-import { baseMetadata } from "@/lib/seo/meta";
+import { categoryOgImage, pageMetadata } from "@/lib/seo/meta";
 import { categoryJsonLd, safeJsonLd } from "@/lib/seo/jsonld";
 
 // 관리자에서 바꾼 문구·전·후 사진·후기를 1분 안에 반영(저장하면 바로 다시 그림)
@@ -41,18 +41,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const c = await getCategoryContent(slug);
   if (!c) return {};
-  return {
-    title: { absolute: c.seo.title },
+  return pageMetadata({
+    title: c.seo.title,
+    absoluteTitle: true,
     description: c.seo.description,
-    alternates: { canonical: `/${c.slug}` },
-    openGraph: {
-      ...baseMetadata.openGraph,
-      title: c.seo.title,
-      description: c.seo.description,
-      url: `/${c.slug}`,
-    },
-    twitter: { ...baseMetadata.twitter, title: c.seo.title, description: c.seo.description },
-  };
+    path: `/${c.slug}`,
+    image: categoryOgImage(c),
+  });
 }
 
 /**

@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { hostRedirects } from "./src/lib/host-redirects";
 
 // 이 프로젝트 Supabase 의 공개 사진(site-media 버킷)만 이미지 최적화를 허용한다
 const supabaseHost = (() => {
@@ -25,6 +26,10 @@ const nextConfig: NextConfig = {
   },
   compiler: {
     removeConsole: process.env.NODE_ENV === "production" ? { exclude: ["error", "warn"] } : false,
+  },
+  // 오픈 단계에서만 wannabhomecare.vercel.app → 대표 도메인(같은 경로로 308). 미리보기에서는 빈 목록
+  async redirects() {
+    return hostRedirects({ stage: process.env.NEXT_PUBLIC_SITE_STAGE, siteUrl: process.env.NEXT_PUBLIC_SITE_URL });
   },
   async headers() {
     return [
