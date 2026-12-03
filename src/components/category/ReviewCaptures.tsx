@@ -33,7 +33,7 @@ export function ReviewCaptures({ reviews, label = "고객 후기" }: { reviews: 
                 alt={reviewAlt(r.label)}
                 width={r.image.width}
                 height={r.image.height}
-                sizes="(min-width: 640px) 410px, 82vw"
+                sizes={thumbSizes(r.image.width, r.image.height)}
                 className="h-auto max-h-full w-auto max-w-full rounded-lg"
               />
             </button>
@@ -61,4 +61,13 @@ export function ReviewCaptures({ reviews, label = "고객 후기" }: { reviews: 
       </Dialog>
     </>
   );
+}
+
+/**
+ * 목록 칸의 실제 표시 너비: 높이 166px(휴대폰, 190 - 안쪽 여백) · 198px(PC, 230 - 32)에 맞춘 너비.
+ * 세로로 긴 캡처를 화면 너비 기준(82vw)으로 받던 것을 줄인다.
+ */
+export function thumbSizes(w: number, h: number): string {
+  const at = (boxH: number, maxW: number) => Math.min(maxW, Math.ceil((boxH * w) / h));
+  return `(min-width: 640px) ${at(198, 408)}px, ${at(166, 340)}px`;
 }

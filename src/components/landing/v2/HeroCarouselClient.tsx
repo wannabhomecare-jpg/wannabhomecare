@@ -42,7 +42,8 @@ function SlidePhoto({ s, priority }: { s: HeroSlideData; priority: boolean }) {
             src={s.image}
             alt={s.alt}
             fill
-            priority={priority}
+            loading={priority ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : "auto"}
             sizes="(min-width: 1024px) 52vw, 80vw"
             className={IMG_FRAME}
           />
@@ -52,7 +53,15 @@ function SlidePhoto({ s, priority }: { s: HeroSlideData; priority: boolean }) {
   }
   return (
     <div className="absolute inset-0 overflow-hidden" style={frameStyle(s)}>
-      <Image src={s.image} alt={s.alt} fill priority={priority} sizes="(min-width: 1024px) 66vw, 100vw" className={IMG_FRAME} />
+      <Image
+        src={s.image}
+        alt={s.alt}
+        fill
+        loading={priority ? "eager" : "lazy"}
+        fetchPriority={priority ? "high" : "auto"}
+        sizes="(min-width: 1024px) 66vw, 100vw"
+        className={IMG_FRAME}
+      />
     </div>
   );
 }
