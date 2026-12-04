@@ -200,6 +200,26 @@ for (const [name, path, sel] of LIGHTBOX) {
   });
 }
 
+await check("새집증후군 연무: 캔버스(aria-hidden) · '연출 이미지' 표시 · 안내 문장 · 대체 텍스트 (연출 이미지)", async () => {
+  await page.goto(`${BASE}/newhome`, { waitUntil: "load" });
+  const frame = page.locator("#before-after [data-ba-pair]:not([aria-hidden]) [data-ba-frame]");
+  await frame.waitFor({ timeout: 8000 }).catch(() => {});
+  if ((await frame.count()) === 0) return "전·후 칸 없음(연무 짝을 넣기 전)";
+  const canvas = frame.locator("canvas[data-fumes]");
+  assert.equal(await canvas.count(), 1, "연무 캔버스");
+  assert.equal(await canvas.getAttribute("aria-hidden"), "true");
+  // 캔버스는 전 층(잘리는 층) 안에 있다
+  assert.ok(await canvas.evaluate((c) => !!c.parentElement?.style.clipPath), "전 층 안");
+  const tag = (await frame.locator("[data-ba-kind]").innerText()).trim();
+  assert.equal(tag, "연출 이미지");
+  const note = (await page.locator("#before-after [data-ba-note]").innerText()).trim();
+  assert.equal(note, "눈에 보이지 않는 유해물질을 이해하기 쉽게 표현한 연출 이미지입니다.");
+  const alts = await frame.locator("img").evaluateAll((els) => els.map((e) => e.alt));
+  assert.ok(alts.length === 2 && alts.every((a) => a.endsWith("(연출 이미지)")), alts.join(" / "));
+  assert.ok(!(await page.locator("#before-after").innerText()).includes("실제"), "연출 짝에 '실제' 글자 없음");
+  return `${tag} · ${alts.join(" / ")}`;
+});
+
 await check("카테고리별 후기 개수", async () => {
   const want = { clean: 13, aircon: 1, kirby: 0, grout: 1, coating: 0, newhome: 2 };
   const got = {};

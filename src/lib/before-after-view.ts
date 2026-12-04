@@ -104,3 +104,13 @@ export function hintPosition(t: number): number {
   const e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
   return keys[i] + (keys[i + 1] - keys[i]) * e;
 }
+
+/** 새집증후군 연무 효과의 첫 움직임: 1.2초 동안 손잡이 100%(전체가 어두운 전 사진) → 1.6초 동안 0%(밝은 후 사진)까지 → 0.8초 동안 50% */
+export const FUMES_INTRO_MS = 3600;
+export function fumesIntroPosition(t: number): number {
+  const ms = Math.min(1, Math.max(0, t)) * FUMES_INTRO_MS;
+  const ease = (f: number) => (f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2);
+  if (ms <= 1200) return 100;
+  if (ms <= 2800) return 100 * (1 - ease((ms - 1200) / 1600));
+  return 50 * ease((ms - 2800) / 800);
+}

@@ -28,3 +28,9 @@ export const COATING_SWATCHES = {
   auroraSilver: "#CDD1D6",
 } as const;
 export type CoatingSwatchKey = keyof typeof COATING_SWATCHES;
+
+/**
+ * 새집증후군 전·후의 연무 효과(연출) 색 — 거의 검은 회갈색. 캔버스에서 낮은 불투명도로 겹쳐 그린다.
+ * 컴포넌트에는 색 값을 적지 않고 이 이름으로 부른다.
+ */
+export const FUMES_COLOR = "#17140F";
