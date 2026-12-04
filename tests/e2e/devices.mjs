@@ -4,6 +4,8 @@
  * - 가로 스크롤 0, 콘솔 에러 0, axe 심각·중대 0, 캡처(WebP)
  * - 청소 영상 재생(기기마다), 카톡상담·전화 링크 주소
  * - 견적 접수 시험 1건(아이폰 흉내): 접수 확인 뒤 DB 행·사진을 지운다(시트·메일은 이 배포에 설정이 없으면 보내지 않음)
+ *   대상이 오픈 단계(/version.json stage production)면 제출하지 않는다 — 실제 손님 목록(60초 캐시)에 시험 행이 보이지 않게.
+ *   그때는 동의 안내가 보이는지와 요청사항 단계까지만 본다.
  *
  * 실행: BASE_URL=https://wannabhomecare.vercel.app node --env-file=.env.local tests/e2e/devices.mjs [캡처폴더]
  * 시험 행 표시: 성함 '시험기기…' + 휴대폰 010-0000-0000
@@ -19,6 +21,11 @@ const BASE = process.env.BASE_URL || "http://localhost:3000";
 const SHOTS = process.argv[2];
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const TEST_PHONE = "010-0000-0000";
+const STAGE = await fetch(`${BASE}/version.json?t=${Date.now()}`)
+  .then((r) => r.json())
+  .then((j) => j.stage ?? "unknown")
+  .catch(() => "unknown");
+const SUBMIT = STAGE !== "production";
 const PAGES = [
   "/",
   "/clean",
@@ -155,7 +162,10 @@ for (const d of DEVICES) {
   });
 
   if (d.key === "iphone13-webkit") {
-    await check(`${d.label}: 견적 접수(줄눈 길) → 접수 확인 → 시험 행 지움`, async () => {
+    const title = SUBMIT
+      ? `${d.label}: 견적 접수(줄눈 길) → 접수 확인 → 시험 행 지움`
+      : `${d.label}: 견적 흐름(줄눈 길) → 동의 안내 → 요청사항 단계(오픈 단계라 제출 안 함)`;
+    await check(title, async () => {
       const page = await ctx.newPage();
       const q = page.locator("#quote");
       const ask = (t) => q.locator("h3").filter({ hasText: t }).waitFor({ timeout: 10000 });
@@ -175,11 +185,22 @@ for (const d of DEVICES) {
       await page.getByPlaceholder("예: 12월 8일").fill("날짜 미정");
       await nextBtn();
       await ask("성함과 휴대폰 번호");
+      const info = q.locator("[data-consent-info]");
+      await info.waitFor();
+      assert.ok(await info.isVisible(), "동의 안내가 보이지 않음");
       await page.getByPlaceholder("성함").fill(`시험기기${Date.now().toString().slice(-4)}`);
       await page.getByPlaceholder("010-0000-0000").fill(TEST_PHONE);
       await page.getByRole("checkbox", { name: /개인정보 수집/ }).check();
+      if (!SUBMIT) {
+        await info.scrollIntoViewIfNeeded();
+        await shot(page, `${d.key}-quote-contact`);
+      }
       await nextBtn();
       await ask("특이사항");
+      if (!SUBMIT) {
+        await page.close();
+        return "동의 안내 보임 · 요청사항 단계까지(제출 안 함)";
+      }
       await q.getByRole("button", { name: "견적 요청하기" }).click();
       await q.locator("h3").filter({ hasText: "접수되었습니다" }).waitFor({ timeout: 20000 });
       await shot(page, `${d.key}-quote-done`);
