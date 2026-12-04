@@ -10,6 +10,9 @@ import {
 import { applyServiceOverrides, DEFAULT_SERVICES, SERVICE_KEYS } from "../src/lib/services";
 
 const clean = CATEGORIES.clean;
+/** 초안은 2026-12-04 에 모두 확정됐다. 초안 표시가 이어지는지는 초안을 하나 붙인 사본으로 본다 */
+const drafted = structuredClone(clean);
+drafted.why.need = { ...drafted.why.need, draft: true, draftNote: "시험용" };
 
 test("고칠 수 있는 칸: 글자만, 사진 경로·위치·종류·주소·초안 메모·이름은 빠진다", () => {
   for (const slug of SERVICE_KEYS) {
@@ -40,8 +43,10 @@ test("고칠 수 있는 칸: 글자만, 사진 경로·위치·종류·주소·�
     }
     assert.ok(fields.every((f) => f.label && f.section));
   }
-  const need = listTextFields(clean).find((f) => f.path === "why.need.title");
+  assert.ok(listTextFields(clean).every((f) => !f.draft), "확정된 문구에 초안 표시");
+  const need = listTextFields(drafted).find((f) => f.path === "why.need.title");
   assert.equal(need?.draft, true);
+  assert.ok(!listTextFields(drafted).some((f) => f.path.endsWith("draftNote")));
   assert.equal(need?.label, "왜 필요한가요 › 제목");
   assert.ok(listTextFields(clean).some((f) => f.path === "faq.0.q" && f.label === "1번 › 질문"));
 });
@@ -77,7 +82,8 @@ test("덮어쓰기: 고친 칸만 바뀌고 원본은 그대로", () => {
   assert.equal(c.faq[0].a, "새 답");
   assert.equal(c.hero.chips[1], "새 칩");
   assert.equal(c.hero.image.src, clean.hero.image.src);
-  assert.equal(c.why.need.draft, true);
+  assert.equal(c.why.need.draft, undefined);
+  assert.equal(applyTextOverrides(drafted, { "why.need.title": "새 제목" }).why.need.draft, true);
   assert.deepEqual(clean, before);
   assert.equal(applyTextOverrides(clean, {}), clean);
   assert.equal(categoryTextKey("clean"), "category_text:clean");

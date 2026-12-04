@@ -50,9 +50,7 @@ export const kirby: CategoryContent = {
     "diff": {
       "kicker": "워너비홈케어는 무엇이 다른가요?",
       "title": "벽지 손상 없이, 먼지 날림 없이",
-      "body": "컬비(Kirby) 장비는 벽지 전용 브러시와 강력한 헤파(HEPA) 필터링으로 벽지 손상과 먼지 날림 없이 미세 분진만 완벽하게 뽑아냅니다.",
-      "draft": true,
-      "draftNote": "제목만 초안. 본문은 고객 FAQ 원문"
+      "body": "컬비(Kirby) 장비는 벽지 전용 브러시와 강력한 헤파(HEPA) 필터링으로 벽지 손상과 먼지 날림 없이 미세 분진만 완벽하게 뽑아냅니다."
     }
   },
   "principles": {

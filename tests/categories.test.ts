@@ -21,6 +21,16 @@ test("문구는 묶음 JSON 과 한 글자도 다르지 않다(색 값만 토큰
     const raw = JSON.parse(readFileSync(`${RAW}/${slug}.json`, "utf8"));
     // 보완 묶음(phase2-extra, 2026-11-28)으로 더한 것: 청소 영상 맨 앞 '창틀 스팀 청소' 하나
     if (slug === "clean") raw.hero.videos.unshift(STEAM_VIDEO);
+    // 초안 표시(draft · draftNote)는 2026-12-04 에 모두 확정해 지웠다 — 글자 비교에서 뺀다
+    const undraft = (v: unknown): void => {
+      if (Array.isArray(v)) return v.forEach(undraft);
+      if (v && typeof v === "object") {
+        delete (v as Record<string, unknown>).draft;
+        delete (v as Record<string, unknown>).draftNote;
+        Object.values(v).forEach(undraft);
+      }
+    };
+    undraft(raw);
     const ours = structuredClone(CATEGORIES[slug]) as unknown as Record<string, unknown> & {
       colors?: { swatches: { name: string; swatch: keyof typeof COATING_SWATCHES; fit: string }[] };
     };
@@ -38,12 +48,12 @@ test("콘텐츠 파일에 색 값(#…)이 없다", () => {
   }
 });
 
-test("초안 목록: 카테고리·항목별로 센다", () => {
-  const drafts = listDrafts();
-  assert.ok(drafts.length > 0);
-  assert.ok(drafts.every((d) => d.slug && d.item));
-  // 에어컨은 '무엇이 다른가요' 1건
-  assert.deepEqual(drafts.filter((d) => d.slug === "aircon").map((d) => d.item), ["무엇이 다른가요"]);
+test("초안 목록: 2026-12-04 에 모두 확정 — 남은 초안 0건, 파일에 draft 표시 없음", () => {
+  assert.deepEqual(listDrafts(), []);
+  for (const slug of Object.keys(CATEGORIES)) {
+    const text = readFileSync(`src/content/categories/${slug}.ts`, "utf8");
+    assert.doesNotMatch(text, /"draft(Note)?":/, slug);
+  }
 });
 
 test("히어로: backgroundVideo 가 있으면 영상, '@service:' 는 서비스 사진, 없으면 남색 바탕", async () => {

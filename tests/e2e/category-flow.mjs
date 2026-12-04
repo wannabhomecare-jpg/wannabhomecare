@@ -199,12 +199,11 @@ if (existsSync(RAW)) {
   });
 }
 
-await check("초안 배지: 미리보기에서만", async () => {
+await check("초안 배지 0(초안은 2026-12-04 에 모두 확정)", async () => {
   await page.goto(`${BASE}/newhome`, { waitUntil: "domcontentloaded" });
   const n = await page.locator("[data-draft-badge]").count();
   const stage = await (await fetch(`${BASE}/version.json?t=${Date.now()}`)).json();
-  if (stage.stage === "preview") assert.ok(n > 0, "미리보기인데 배지 없음");
-  else assert.equal(n, 0, "오픈 단계인데 배지가 보임");
+  assert.equal(n, 0, "초안 배지가 보임");
   return `${stage.stage} · 배지 ${n}개(새집증후군)`;
 });
 
