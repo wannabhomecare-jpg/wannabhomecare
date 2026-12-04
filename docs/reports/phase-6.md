@@ -122,6 +122,8 @@
 | 무엇을 | 결과 |
 | --- | --- |
 | `/version.json` | stage production · 커밋 807172e |
+| 오픈 뒤 새 push | 문서 커밋 0c3ee0c 의 production 배포도 production 단계로 빌드됨 — `npm run launch -- --verify` 14개 통과. 이후 main 에 push 해도 오픈 상태가 유지됩니다 |
+| `check:launch`(오픈 단계 값) | 실패 5건, 모두 Phase 3(시트 설정 · 메일 설정 · 받는 주소 · 보내는 주소 · 메일 도메인 인증) |
 | 사이트맵 | 9개 모두 도메인, lastmod 2026-12-04T03:49:27Z(마지막 커밋 시각) |
 | 메타 · 구조화 데이터 | `index, follow`, canonical · `og:url` 도메인, LocalBusiness · WebSite `@id` 도메인, 검색 소유 확인 메타 2개 |
 | 이동하면 안 되는 주소 | `wannabhomecare.vercel.app/api/cron/sync` 401(이동 없음), 배포별 주소는 Vercel 로그인 보호(302 → vercel.com, 도메인으로 이동 없음) |
@@ -180,6 +182,7 @@
 - 검색 소유 확인 값은 production 에만 넣었습니다. 프롬프트대로이고, 브랜치 프리뷰 주소는 검색 대상이 아닙니다.
 - 초안 메모(draftNote)도 함께 지웠습니다. 초안 표시가 없으면 쓰는 곳이 없고, 내용은 위 표와 git 기록에 남아 있습니다.
 - 동의 안내의 칸 이름은 방침 절 이름("받는 개인정보" · "쓰는 곳" · "보관 기간" · "거부하는 방법과 그 결과") 그대로입니다. '쓰는 곳' 두 항목은 방침에서는 목록이고, 폼에서는 ' · ' 로 이어 한 줄로 보여 줍니다.
+- `.env.local` 의 `NEXT_PUBLIC_SITE_STAGE` 는 로컬 개발용이라 preview 그대로 둡니다. 그래서 그냥 돌린 `npm run check:launch` 에는 '단계' 줄이 하나 더 나옵니다. 오픈 상태는 `NEXT_PUBLIC_SITE_STAGE=production NEXT_PUBLIC_SITE_URL=https://wannabhomecare.com npm run check:launch` 나 `npm run launch -- --verify` 로 봅니다.
 - 오픈 뒤 기기 점검 캡처는 1차 캡처와 같은 이름이라 덮어썼습니다. 미리보기 때 캡처는 커밋 26682ad 에 남아 있습니다.
 - `iphone13-webkit-quote-done.webp`(1차, 미리보기 주소의 접수 완료 화면)는 그대로 둡니다.
 
