@@ -27,7 +27,7 @@
 | 2 | 카카오 채널 주소 등록(`NEXT_PUBLIC_KAKAO_CHANNEL_URL`) | ☐ |
 | 3 | 컬비청소·탄성코트 사진 넣기 | ☐ |
 | 4 | 시험 접수 행 0건(관리자 견적 목록) | ☐ |
-| 5 | 도메인 연결 뒤 `NEXT_PUBLIC_SITE_URL` 을 도메인으로 | ☐ |
+| 5 | 도메인 연결(2026-12-04 연결·인증서 발급 완료) 뒤 `NEXT_PUBLIC_SITE_URL` 을 도메인으로(오픈 때 `npm run launch`) | ☐ |
 | 6 | `npm run check:launch` 통과 | ☐ |
 
 ## 카카오톡 채널 · 사진

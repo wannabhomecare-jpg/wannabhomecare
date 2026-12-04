@@ -1,20 +1,43 @@
 # Phase 6 · 오픈 준비와 오픈 — 도메인 · 검색 · 개인정보처리방침 · 기기 점검 · 오픈 전환
 
-상태: **1차 완료 · 사용자 입력 대기** (2026-12-03). 사람 없이 되는 일은 모두 끝냈습니다. 가비아 입력과 검색 소유 확인 값을 받으면 2차, "오픈"이라고 하시면 3차를 합니다. 지금 단계는 미리보기(검색 차단)입니다.
+상태: **2차 완료(도메인·인증서) · 사용자 입력 대기** (2026-12-04 12:10 무렵). `https://wannabhomecare.com` 이 https 로 열리고, `www` 는 대표 주소로 308 이동합니다. 단계는 그대로 미리보기(검색 차단)라서 도메인에 미리보기 띠가 보이는 것이 정상입니다. 검색 소유 확인 값은 이번 메시지에 없어 넣지 않았습니다. "오픈"이라고 하시면 3차를 합니다.
 
 ## 사용자가 할 일
 
 | # | 할 일 | 누가 | 보내 주실 것 / 결과 |
 | --- | --- | --- | --- |
-| 1 | 가비아 › My가비아 › 도메인 › `wannabhomecare.com` › **DNS 관리**(DNS 설정)에서 아래 '가비아 입력 표' 3줄을 넣고 저장. 네임서버는 바꾸지 않습니다 | 팀장님 | "넣었다" 한 줄. 반영까지 보통 10분–1시간 |
-| 2 | **구글 서치 콘솔**(search.google.com/search-console) › 속성 추가 › 'URL 접두어' `https://wannabhomecare.com` › 확인 방법 'HTML 태그' → `<meta name="google-site-verification" content="…">` 의 `content` 값 복사. **[확인]은 아직 누르지 않습니다**(오픈 뒤에 누름) | 팀장님 | 값 한 줄을 다음 실행 메시지에 붙여 주세요 |
-| 3 | **네이버 서치어드바이저**(searchadvisor.naver.com) › 웹마스터 도구 › 사이트 등록 `https://wannabhomecare.com` › 'HTML 태그' → `<meta name="naver-site-verification" content="…">` 의 `content` 값 복사. [소유확인]은 아직 누르지 않습니다 | 팀장님 | 값 한 줄을 다음 실행 메시지에 붙여 주세요 |
-| 4 | 개인정보처리방침 확인(https://wannabhomecare.vercel.app/privacy): '5. 처리를 맡기는 곳'의 Google · Resend 와 '5-1. 국외 이전'. 아래 '개인정보처리방침 점검'의 **견적 폼 동의 문구** 안건도 함께 정해 주세요 | 대표님 | "확인됐다" 또는 고칠 곳 |
-| 5 | 카테고리 초안 31곳 처리 지시(목록: `npm run check:launch` 또는 `docs/reports/phase-2.md`). 셋 중 하나: "초안 전부 그대로 확정" / 고칠 문구 목록 / "탄성·새집 화면 잠시 숨김" | 대표님 | 지시 한 줄 |
-| 6 | 실제 기기 점검(아이폰 사파리 · 갤럭시 삼성인터넷 · PC 크롬): 영상 재생, 견적 접수, 카톡상담 입력창, 전화 걸기 — 표: `docs/launch-checklist.md` '실제 기기 점검' | 팀장님 | 표에 체크, 이상한 점 |
-| 7 | (Phase 3) 시트·메일 연결 준비물 — `docs/reports/phase-3.md` 맨 위. 오픈 때까지 못 하면 "알림 메일은 오픈 뒤에"라고 알려 주세요(`--allow=sync` 로 엽니다) | 팀장님·대표님 | Phase 3 리포트 참고 |
+| 1 | **구글 서치 콘솔**(search.google.com/search-console) › 속성 추가 › 'URL 접두어' `https://wannabhomecare.com` › 확인 방법 'HTML 태그' → `<meta name="google-site-verification" content="…">` 의 `content` 값 복사. **[확인]은 아직 누르지 않습니다**(오픈 뒤에 누름) | 팀장님 | 값 한 줄을 다음 실행 메시지에 붙여 주세요 |
+| 2 | **네이버 서치어드바이저**(searchadvisor.naver.com) › 웹마스터 도구 › 사이트 등록 `https://wannabhomecare.com` › 'HTML 태그' → `<meta name="naver-site-verification" content="…">` 의 `content` 값 복사. [소유확인]은 아직 누르지 않습니다 | 팀장님 | 값 한 줄을 다음 실행 메시지에 붙여 주세요 |
+| 3 | 개인정보처리방침 확인(https://wannabhomecare.com/privacy): '5. 처리를 맡기는 곳'의 Google · Resend 와 '5-1. 국외 이전'. 아래 '개인정보처리방침 점검'의 **견적 폼 동의 문구** 안건도 함께 정해 주세요 | 대표님 | "확인됐다" 또는 고칠 곳 |
+| 4 | 카테고리 초안 31곳 처리 지시(목록: `npm run check:launch` 또는 `docs/reports/phase-2.md`). 셋 중 하나: "초안 전부 그대로 확정" / 고칠 문구 목록 / "탄성·새집 화면 잠시 숨김" | 대표님 | 지시 한 줄 |
+| 5 | 실제 기기 점검(아이폰 사파리 · 갤럭시 삼성인터넷 · PC 크롬): 영상 재생, 견적 접수, 카톡상담 입력창, 전화 걸기 — 표: `docs/launch-checklist.md` '실제 기기 점검'. 이제 https://wannabhomecare.com 에서 하시면 됩니다 | 팀장님 | 표에 체크, 이상한 점 |
+| 6 | (Phase 3) 시트·메일 연결 준비물 — `docs/reports/phase-3.md` 맨 위. 오픈 때까지 못 하면 "알림 메일은 오픈 뒤에"라고 알려 주세요(`--allow=sync` 로 엽니다) | 팀장님·대표님 | Phase 3 리포트 참고 |
 
-### 가비아 입력 표 (Vercel API `GET /v6/domains/{domain}/config` 의 권장 값, rank 1)
+- 가비아 입력(A 2줄 · `www` CNAME)은 끝났습니다(11:51 저장, 2차에서 확인). 표는 아래 1차 기록에 남겨 둡니다.
+
+## 2차 (2026-12-04) — 도메인 · 인증서 확인
+
+| 무엇을 | 결과 |
+| --- | --- |
+| 작업 폴더 · main | 커밋 안 한 변경 없음, 최신(77fcfdc) |
+| 공개 DNS(dns.google) | `wannabhomecare.com` A `64.29.17.1` · `216.198.79.1`, `www` CNAME `6f2bd5265a45bf70.vercel-dns-017.com.` — 입력 표와 같음. CAA 없음(발급 제한 없음) |
+| Vercel 도메인 설정(`GET /v6/domains/{d}/config`) | `wannabhomecare.com`: `misconfigured: false`, A 로 설정됨. `www.wannabhomecare.com`: `misconfigured: false`, CNAME 으로 설정됨 |
+| Vercel 프로젝트 도메인 | 두 도메인 `verified: true`, `www` → `wannabhomecare.com` 308 |
+| 인증서 — 처음 | 없음(`GET /v8/certs` 0개, https 접속 시 인증서를 주지 않음). 입력 뒤 약 15분 |
+| 다시 요청 | `POST /v9/projects/{id}/domains/{d}/verify`(두 도메인, 둘 다 verified) → `POST /v8/certs` `cns: [wannabhomecare.com, www.wannabhomecare.com]` 로 발급 요청 → 바로 발급 |
+| 인증서 — 지금 | Let's Encrypt, 두 이름을 함께 담은 인증서, 2027-03-04 까지, 자동 갱신 켜짐 |
+| 실제 주소 | `https://wannabhomecare.com/` 200 · `/clean?x=1` 200 · `https://www.wannabhomecare.com/clean` → `https://wannabhomecare.com/clean` 308 · `http://www…` → https 308 |
+| 단계 | preview 그대로(`/version.json` stage preview). 도메인에서도 noindex 메타, robots 전체 차단, 미리보기 띠 · 예시 목록 보임 — 정상 |
+| `npm run launch -- --verify`(바꾸지 않음) | 도메인 200 · `www` 308 · 인증서 2개 **통과**. vercel.app 이동 · noindex · robots · 사이트맵 · 띠 · 초안 배지 · canonical 은 미리보기 단계라서 실패(오픈 때 바뀜) |
+| `npm run launch -- --plan` | '도메인: 두 도메인 모두 설정됨'. 점검 실패 39줄(단계 1 · Phase 3 5 · 그 밖 33 = 카테고리 초안 요약 1 + 초안 31곳 + 방침 초안 1) |
+| 검색 소유 확인 값 | 메시지에 값이 없어 넣지 않음. 받으면 `.env.local` 과 Vercel production 에 넣고(공개 값이라 Sensitive 아님) 다시 배포해 메타 태그를 확인합니다 |
+
+- 이 Codespace 에서 `api.vercel.com` 연결이 가끔 끊겼습니다(Connection reset). 같은 요청을 다시 보내면 됐고, 결과에는 영향이 없습니다.
+- `dig` 가 없어 DNS 는 구글 공개 DNS 의 HTTPS 조회(dns.google)로 봤습니다.
+
+## 1차 기록 (2026-12-03)
+
+### 가비아 입력 표 (1차에 드린 표, 2차에서 입력 확인)
 
 | 타입 | 호스트 | 값 | TTL | 할 일 |
 | --- | --- | --- | --- | --- |
