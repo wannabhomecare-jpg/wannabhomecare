@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { kindNote } from "@/lib/before-after-view";
+import { ZoomIn } from "@/components/icons";
+import { Lightbox, type LightboxPhoto } from "@/components/ui/Lightbox";
+import { baAlt, isStagedPhoto, kindNote, proofButtonLabel, sideKindLabels } from "@/lib/before-after-view";
 import type { BeforeAfterItem } from "@/types/database";
 import { BeforeAfterSide } from "./BeforeAfterSide";
 import { BeforeAfterSlider } from "./BeforeAfterSlider";
@@ -10,6 +12,7 @@ import { BeforeAfterSlider } from "./BeforeAfterSlider";
  * 전·후 사진: 탭(라벨)으로 짝을 고르고, 고른 짝의 보기 방식(겹쳐 보기 / 나란히 보기)으로 그린다.
  * 짝을 바꿀 때 새 사진을 보이지 않게 먼저 불러온 뒤 한 번에 바꾼다(빈 틀이 깜빡이지 않게).
  * 틀 아래 안내 문장은 사진 종류에 따라 코드에 고정된 문장이다(real 만 카테고리 문구).
+ * 크게 보기: 나란히 보기는 사진을 누르면 전 · 후 두 장, staged 에 실제 후 사진(proof)이 있으면 '실제 … 사진 보기' 버튼으로 실제 전 · 후 두 장.
  */
 export function BeforeAfterViewer({ items, badges, realNote }: { items: BeforeAfterItem[]; badges: [string, string]; realNote: string }) {
   const [active, setActive] = useState(0);
@@ -25,9 +28,33 @@ export function BeforeAfterViewer({ items, badges, realNote }: { items: BeforeAf
   }, [active, shown]);
 
   const markHint = useCallback(() => setHintUsed(true), []);
+  const [zoom, setZoom] = useState<{ photos: LightboxPhoto[]; start: number } | null>(null);
+  const closeZoom = useCallback(() => setZoom(null), []);
 
   const item = items[shown] ?? items[0];
   if (!item) return null;
+
+  // 나란히 보기 두 장: 사진마다 종류 표시, 연출인 사진은 안내 문장도
+  const sidePhotos = (it: BeforeAfterItem): LightboxPhoto[] => {
+    const tags = sideKindLabels(it);
+    return (["before", "after"] as const).map((w, i) => ({
+      src: it[w].url,
+      alt: baAlt(it, w, badges),
+      caption: `${it.label} · ${badges[i]}`,
+      tag: tags[i],
+      note: isStagedPhoto(it, w) ? kindNote(it, realNote) : undefined,
+      width: it[w].width,
+      height: it[w].height,
+    }));
+  };
+  // staged 의 실제 사진 두 장(전 + 실제 후)
+  const proofPhotos = (it: BeforeAfterItem): LightboxPhoto[] =>
+    it.proof
+      ? [
+          { src: it.before.url, alt: `${it.label} ${badges[0]} 실제 사진`, caption: `${it.label} · ${badges[0]} (실제 사진)`, tag: "실제 현장 사진", width: it.before.width, height: it.before.height },
+          { src: it.proof.url, alt: `${it.label} ${badges[1]} 실제 사진`, caption: `${it.label} · ${badges[1]} (실제 사진)`, tag: "실제 현장 사진", width: it.proof.width, height: it.proof.height },
+        ]
+      : [];
 
   return (
     <div>
@@ -62,7 +89,7 @@ export function BeforeAfterViewer({ items, badges, realNote }: { items: BeforeAf
               className={visible ? "relative" : "pointer-events-none absolute inset-x-0 top-0 opacity-0"}
             >
               {it.display === "side" ? (
-                <BeforeAfterSide item={it} badges={badges} onReady={ready} />
+                <BeforeAfterSide item={it} badges={badges} onReady={ready} onOpen={visible ? (k) => setZoom({ photos: sidePhotos(it), start: k }) : undefined} />
               ) : (
                 <BeforeAfterSlider item={it} badges={badges} hint={visible && !hintUsed} onHintUsed={markHint} onReady={ready} />
               )}
@@ -75,6 +102,20 @@ export function BeforeAfterViewer({ items, badges, realNote }: { items: BeforeAf
         {kindNote(item, realNote)}
       </p>
       {item.caption && <p className="mt-2 text-center text-[15px] font-bold text-brand-900">{item.caption}</p>}
+      {item.kind === "staged" && item.proof && (
+        <div className="mt-4 flex justify-center">
+          <button
+            type="button"
+            data-ba-proof
+            onClick={() => setZoom({ photos: proofPhotos(item), start: 0 })}
+            className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-[15px] font-bold text-brand-900 ring-1 ring-brand-300 transition hover:ring-brand-500"
+          >
+            <ZoomIn aria-hidden className="size-4" strokeWidth={2.5} />
+            {proofButtonLabel(badges)}
+          </button>
+        </div>
+      )}
+      <Lightbox photos={zoom?.photos ?? []} start={zoom?.start ?? null} onClose={closeZoom} />
     </div>
   );
 }

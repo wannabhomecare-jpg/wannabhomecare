@@ -166,6 +166,40 @@ await check("청소 작업 영상 창: 열기 → 재생 → Esc 로 닫기", as
   return `영상 4개, 첫 영상 창틀 스팀 청소 · ${played} · 목록에서 욕실로 바꿈 · Esc 후 버튼으로 포커스`;
 });
 
+// 사진 크게 보기: 작업 과정(에어컨) · 청소 범위(청소) · 나란히 보기(에어컨 전·후). 연출 짝의 '실제 … 사진 보기'는 그 짝이 있을 때만
+const LIGHTBOX = [
+  ["작업 과정", "/aircon", "#process [data-zoom=process]"],
+  ["청소 범위", "/clean", "[data-zoom=scope]"],
+  ["나란히 보기", "/aircon", "#before-after [data-ba-pair]:not([aria-hidden]) [data-ba-side-photo] button"],
+];
+for (const [name, path, sel] of LIGHTBOX) {
+  await check(`사진 크게 보기: ${name} — 열기 → 다음 → 이전 → Esc, 포커스 돌아옴`, async () => {
+    await page.goto(`${BASE}${path}`, { waitUntil: "load" });
+    const opener = page.locator(sel).first();
+    await opener.waitFor({ timeout: 8000 }).catch(() => {});
+    if ((await opener.count()) === 0) return "이 화면에 해당 사진 없음(건너뜀)";
+    await opener.scrollIntoViewIfNeeded();
+    await opener.evaluate((el) => el.setAttribute("data-test-opener", ""));
+    await opener.click();
+    const dlg = page.locator("dialog[open][aria-label='사진 크게 보기']");
+    await dlg.waitFor({ timeout: 5000 });
+    const count = () => dlg.locator("[data-lightbox-count]").innerText();
+    const first = await count();
+    const total = Number(first.split("/")[1]);
+    assert.ok(total >= 2, first);
+    await dlg.getByRole("button", { name: "다음 사진" }).click();
+    assert.equal(await count(), `2 / ${total}`);
+    await page.keyboard.press("ArrowLeft");
+    assert.equal(await count(), `1 / ${total}`);
+    const caption = await dlg.locator("figcaption span").first().innerText();
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator("dialog[open][aria-label='사진 크게 보기']").count(), 0, "닫힘");
+    assert.ok(await page.evaluate(() => document.activeElement?.hasAttribute("data-test-opener")), "연 버튼으로 포커스");
+    return `${first} '${caption}' → 2 / ${total} → 1 / ${total} → 닫힘`;
+  });
+}
+
 await check("카테고리별 후기 개수", async () => {
   const want = { clean: 13, aircon: 1, kirby: 0, grout: 1, coating: 0, newhome: 2 };
   const got = {};

@@ -68,11 +68,11 @@ if (!PW) {
     return "통과";
   });
 
-  await check("전·후 사진 목록: 청소 순서 욕실 · 주방 · 베란다 · 창틀", async () => {
+  await check("전·후 사진 목록: 청소 순서 창틀 · 베란다 · 욕실 · 욕실 바닥 · 주방(숨김)", async () => {
     await page.goto(`${BASE}/admin/before-after`, { waitUntil: "networkidle" });
     const labels = await page.locator("[data-ba-row] input[aria-label='이름']").evaluateAll((els) => els.map((e) => e.value));
-    const clean = labels.filter((l) => ["욕실", "주방", "베란다", "창틀"].includes(l));
-    assert.deepEqual(clean, ["욕실", "주방", "베란다", "창틀"]);
+    const clean = labels.filter((l) => ["창틀", "베란다", "욕실", "욕실 바닥", "주방"].includes(l));
+    assert.deepEqual(clean, ["창틀", "베란다", "욕실", "욕실 바닥", "주방"]);
     return clean.join(" · ");
   });
 

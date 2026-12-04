@@ -52,5 +52,6 @@ export {
   Wind,
   Wrench,
   Layers,
+  ZoomIn,
 } from "lucide-react";
 export type { LucideIcon } from "lucide-react";

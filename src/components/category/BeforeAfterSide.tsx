@@ -67,6 +67,7 @@ export function BeforeAfterSide({
           );
         })}
       </div>
+      {onOpen && <p className="mt-3 text-center text-[14px] text-slate-600">사진을 누르면 크게 보입니다</p>}
     </div>
   );
 }

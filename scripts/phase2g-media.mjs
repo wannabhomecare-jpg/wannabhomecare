@@ -340,6 +340,7 @@ async function upsert() {
 const OLD = {
   remove: ["seed-clean-window", "seed-clean-bath", "seed-clean-veranda", "seed-aircon-fan", "seed-aircon-vane", "seed-aircon-filter"],
   hide: ["seed-clean-kitchen", "seed-aircon-fan-fin"],
+  hideOrder: { "seed-clean-kitchen": 5, "seed-aircon-fan-fin": 6 },
   // 이전 실행(phase-2e · 2f 프롬프트)의 흔적
   trace: (id) => /^p2e-/.test(id) || /^p2f-aircon-/.test(id),
 };
@@ -378,7 +379,8 @@ async function cleanup() {
   for (const s of ["clean", "aircon"]) v2.push(...(await listFolder(`before-after/${s}/v2`)));
   const next = current
     .filter((x) => !removeItems.includes(x))
-    .map((x) => (OLD.hide.includes(x.id) ? { ...x, published: false, display: "side" } : x));
+    // 숨긴 짝은 새 짝 뒤로(관리자 목록에서 순서가 겹치지 않게): 주방 5, 송풍팬·냉각핀 6
+    .map((x) => (OLD.hide.includes(x.id) ? { ...x, published: false, display: "side", order: OLD.hideOrder[x.id] } : x));
   const untouched = next.filter((x) => !OWNED(x.id) && !OLD.hide.includes(x.id));
   await writeItems(next);
   // 다른 항목이 같은 파일을 쓰면 남긴다
