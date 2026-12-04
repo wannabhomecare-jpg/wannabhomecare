@@ -31,7 +31,7 @@ export async function Header({ current }: { current?: ServiceKey } = {}) {
               <span aria-hidden className="text-brand-300">
                 ·
               </span>
-              <a href={`tel:${phone.tel}`} className="font-extrabold text-white hover:underline">
+              <a href={`tel:${phone.tel}`} className="font-extrabold text-white hover:underline" data-track="tel">
                 {phone.display}
               </a>
             </>
@@ -63,6 +63,7 @@ export async function Header({ current }: { current?: ServiceKey } = {}) {
           </ul>
           <MobileMenu items={services.map((s) => ({ key: s.key, name: s.name, href: `/${s.slug}` }))} current={current} />
           <ContactAction
+            track="tel"
             href={tel}
             preview={IS_PREVIEW}
             ariaLabel={phone ? `전화 ${phone.display}로 상담` : "전화 상담"}

@@ -12,7 +12,7 @@ export async function Footer() {
   const menu = [
     { href: "/#services", label: "서비스 안내" },
     ...(vis.reviews ? [{ href: "/#reviews", label: "고객 후기" }] : []),
-    { href: "/#quote", label: "견적 문의" },
+    { href: "/#quote", label: "견적 문의", track: "quote" },
     { href: "/privacy", label: "개인정보처리방침" },
     { href: "/terms", label: "이용약관" },
   ];
@@ -26,7 +26,7 @@ export async function Footer() {
 
         <nav aria-label="푸터 메뉴" className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[15px] font-bold text-white">
           {menu.map((m) => (
-            <Link key={m.href} href={m.href} className="hover:underline">
+            <Link key={m.href} href={m.href} className="hover:underline" data-track={"track" in m ? m.track : undefined}>
               {m.label}
             </Link>
           ))}
@@ -62,7 +62,7 @@ export async function Footer() {
                 <span aria-hidden className="text-brand-300/50">│</span>
                 <span>
                   전화{" "}
-                  <a href={`tel:${phone.tel}`} className="hover:underline">
+                  <a href={`tel:${phone.tel}`} className="hover:underline" data-track="tel">
                     {phone.display}
                   </a>
                 </span>

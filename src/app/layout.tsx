@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import { baseMetadata } from "@/lib/seo/meta";
 import { safeJsonLd, websiteJsonLd } from "@/lib/seo/jsonld";
 import { PreviewBanner } from "@/components/landing/PreviewBanner";
+import { VisitBeacon } from "@/components/common/VisitBeacon";
 import { BRAND_600 } from "@/lib/theme-tokens";
 
 export const metadata: Metadata = baseMetadata;
@@ -25,6 +26,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         />
         <PreviewBanner />
         {children}
+        <VisitBeacon />
       </body>
     </html>
   );

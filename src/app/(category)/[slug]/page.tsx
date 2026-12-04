@@ -72,7 +72,7 @@ export default async function CategoryPage({ params }: Props) {
     ...(c.process ? [{ href: "#process", label: "과정" }] : []),
     ...(showBa ? [{ href: "#before-after", label: "전후" }] : []),
     { href: "#faq", label: "질문" },
-    { href: "#quote-cta", label: "견적문의" },
+    { href: "#quote-cta", label: "견적문의", track: "quote" as const },
   ];
 
   return (

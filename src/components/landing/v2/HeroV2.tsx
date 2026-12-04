@@ -52,6 +52,7 @@ export async function HeroV2() {
 
           <div className="shrink-0 space-y-2.5 bg-brand-900 px-4 py-4 sm:px-5">
             <ContactAction
+              track="tel"
               href={phone ? `tel:${phone.tel}` : null}
               preview={IS_PREVIEW}
               className="block w-full rounded-xl border border-white/25 bg-white/5 px-3 py-2.5 text-center transition hover:bg-white/10"
@@ -63,6 +64,7 @@ export async function HeroV2() {
               </span>
             </ContactAction>
             <ContactAction
+              track="kakao"
               href={kakao?.url ?? null}
               ariaLabel={kakaoAria("카카오톡으로 빠른 상담")}
               external

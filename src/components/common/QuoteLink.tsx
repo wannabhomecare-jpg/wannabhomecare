@@ -9,6 +9,7 @@ export const QUOTE_PRESET_EVENT = "wb:quote-preset";
 /**
  * /#quote 로 가는 링크. service 를 주면 견적이 그 서비스가 선택된 상태로 시작한다
  * (컬비청소는 청소 + '함께 알아보는 견적'에 컬비청소가 미리 선택된다).
+ * data-track="quote" 로 방문 통계가 누른 수를 센다(VisitBeacon).
  */
 export function QuoteLink({
   service,
@@ -28,6 +29,7 @@ export function QuoteLink({
       href="/#quote"
       className={className}
       aria-label={ariaLabel}
+      data-track="quote"
       onClick={() => {
         if (service) {
           try {

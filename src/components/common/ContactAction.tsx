@@ -7,8 +7,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
  * - 값이 있으면 그 주소로 가는 링크
  * - 값이 없고 미리보기 단계면 버튼은 보이고, 누르면 "아직 연결 전입니다" 안내만 한다
  * - 값이 없고 오픈 단계면 아무것도 그리지 않는다
+ * - data-track(tel · kakao)으로 방문 통계가 누른 수를 센다(VisitBeacon)
  */
 export function ContactAction({
+  track,
   href,
   external = false,
   preview,
@@ -16,6 +18,8 @@ export function ContactAction({
   ariaLabel,
   children,
 }: {
+  /** 방문 통계에서 세는 버튼 종류(data-track) */
+  track: "tel" | "kakao";
   href: string | null;
   external?: boolean;
   preview: boolean;
@@ -35,6 +39,7 @@ export function ContactAction({
         href={href}
         className={className}
         aria-label={ariaLabel}
+        data-track={track}
         {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
       >
         {children}
@@ -46,6 +51,7 @@ export function ContactAction({
     <span className="relative contents">
       <button
         type="button"
+        data-track={track}
         className={className}
         aria-label={ariaLabel ? `${ariaLabel.replace(/\s*\(새 창\)$/, "")} (아직 연결 전입니다)` : undefined}
         onClick={() => {

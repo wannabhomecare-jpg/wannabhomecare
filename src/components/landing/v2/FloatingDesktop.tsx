@@ -23,7 +23,8 @@ export function FloatingDesktop({
   preview: boolean;
   showReviews: boolean;
   /** 카테고리 화면: 그 화면의 블록으로 빠른 이동 */
-  anchors?: { href: string; label: string }[];
+  /** track: 방문 통계에서 세는 버튼(견적문의 = quote) */
+  anchors?: { href: string; label: string; track?: "quote" }[];
 }) {
   const [showTop, setShowTop] = useState(false);
   const [showAside, setShowAside] = useState(false);
@@ -45,7 +46,7 @@ export function FloatingDesktop({
     { href: "/#promise", label: "약속" },
     { href: "/#services", label: "서비스" },
     ...(showReviews ? [{ href: "/#reviews", label: "고객후기" }] : []),
-    { href: "/#quote", label: "견적문의" },
+    { href: "/#quote", label: "견적문의", track: "quote" as const },
   ];
 
   return (
@@ -61,6 +62,7 @@ export function FloatingDesktop({
             <li key={a.href}>
               <Link
                 href={a.href}
+                data-track={a.track}
                 tabIndex={showAside ? 0 : -1}
                 className="block px-2 py-2.5 text-center text-[13px] font-bold text-slate-700 hover:bg-brand-50 hover:text-brand-700"
               >
@@ -72,6 +74,7 @@ export function FloatingDesktop({
       </nav>
 
       <ContactAction
+        track="tel"
         href={phone ? `tel:${phone.tel}` : null}
         preview={preview}
         className="flex w-24 flex-col items-center gap-1 rounded-2xl bg-brand-600 px-2 py-3 text-white shadow-lg hover:bg-brand-700"
@@ -81,6 +84,7 @@ export function FloatingDesktop({
       </ContactAction>
 
       <ContactAction
+        track="kakao"
         href={kakaoUrl}
         ariaLabel={kakaoAria("카톡상담")}
         external

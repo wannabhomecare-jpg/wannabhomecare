@@ -225,6 +225,9 @@ export type ServiceOverride = {
   summary?: string;
 };
 
+/** 방문 통계 한 줄: 한국 날짜 · 경로 · 종류(view · visit · tel · kakao · quote) · 숫자 */
+export type PageStat = { day: string; path: string; kind: string; count: number };
+
 // ============================================================
 // Database 제네릭 — supabase-js 클라이언트에 넣는다
 // ============================================================
@@ -250,8 +253,17 @@ export type Database = {
         Update: Partial<SiteContentInsert>;
         Relationships: [];
       };
+      /** 방문 통계(숫자만) — 서버 키로만 읽고 쓴다 */
+      page_stats: {
+        Row: PageStat;
+        Insert: PageStat;
+        Update: Partial<PageStat>;
+        Relationships: [];
+      };
     };
     Views: { quote_request_board: { Row: QuoteBoardItem; Relationships: [] } };
-    Functions: Record<string, never>;
+    Functions: {
+      bump_page_stat: { Args: { day: string; path: string; kind: string }; Returns: undefined };
+    };
   };
 };

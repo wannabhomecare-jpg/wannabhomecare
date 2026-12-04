@@ -118,3 +118,36 @@ test("사이트 사진 저장소(site-media): 공개 주소로 열리고, 공개
     await admin.storage.from("site-media").remove([path]);
   }
 });
+
+// 방문 통계(page_stats): 숫자만 있는 표지만, 공개 키로는 읽기 · 쓰기 · 함수 부르기 모두 안 된다
+const STAT_TEST_DAY = "2000-01-01"; // 실제 날짜와 겹치지 않는 시험용 날짜(끝나면 지운다)
+
+test("방문 통계: 공개 키로 page_stats 를 읽을 수 없다", { skip }, async () => {
+  const { data, error } = await anon.from("page_stats").select("*").limit(1);
+  assert.ok(error, `거부되어야 한다 (data=${JSON.stringify(data)})`);
+});
+
+test("방문 통계: 공개 키로 page_stats 에 넣거나 고치거나 지울 수 없다", { skip }, async () => {
+  const ins = await anon.from("page_stats").insert({ day: STAT_TEST_DAY, path: "/", kind: "view", count: 999 });
+  assert.ok(ins.error, "넣기가 거부되어야 한다");
+  const upd = await anon.from("page_stats").update({ count: 0 }).eq("day", STAT_TEST_DAY);
+  assert.ok(upd.error, "고치기가 거부되어야 한다");
+  const del = await anon.from("page_stats").delete().eq("day", STAT_TEST_DAY);
+  assert.ok(del.error, "지우기가 거부되어야 한다");
+});
+
+test("방문 통계: 공개 키로 bump_page_stat 을 부를 수 없고, 서버 키로는 1씩 오른다", { skip }, async () => {
+  const args = { day: STAT_TEST_DAY, path: "(기타)", kind: "view" };
+  const r = await anon.rpc("bump_page_stat", args);
+  assert.ok(r.error, "공개 키 호출이 거부되어야 한다");
+  try {
+    for (let i = 0; i < 2; i++) assert.ifError((await admin.rpc("bump_page_stat", args)).error);
+    const { data, error } = await admin.from("page_stats").select("count").eq("day", STAT_TEST_DAY).eq("path", "(기타)").eq("kind", "view").single();
+    assert.ifError(error);
+    assert.equal(data.count, 2);
+  } finally {
+    await admin.from("page_stats").delete().eq("day", STAT_TEST_DAY);
+  }
+  const { data: left } = await admin.from("page_stats").select("day").eq("day", STAT_TEST_DAY);
+  assert.equal(left.length, 0, "시험 행이 남음");
+});

@@ -27,6 +27,7 @@ export function MobileBottomBar({ service }: { service?: string } = {}) {
           견적문의
         </QuoteLink>
         <ContactAction
+          track="tel"
           href={phone ? `tel:${phone.tel}` : null}
           preview={IS_PREVIEW}
           className={`${btn} w-full bg-brand-600 text-white`}
@@ -34,7 +35,7 @@ export function MobileBottomBar({ service }: { service?: string } = {}) {
           <Phone aria-hidden className="size-5" strokeWidth={2.25} />
           바로연결
         </ContactAction>
-        <ContactAction href={kakao?.url ?? null} ariaLabel={kakaoAria("카톡상담")} external preview={IS_PREVIEW} className={`${btn} w-full bg-kakao text-kakao-ink`}>
+        <ContactAction track="kakao" href={kakao?.url ?? null} ariaLabel={kakaoAria("카톡상담")} external preview={IS_PREVIEW} className={`${btn} w-full bg-kakao text-kakao-ink`}>
           <KakaoBubble aria-hidden className="size-5" />
           카톡상담
         </ContactAction>

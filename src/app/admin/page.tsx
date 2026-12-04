@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { after } from "next/server";
 import { SyncCard } from "@/components/admin/SyncCard";
+import { VisitStatsCard } from "@/components/admin/VisitStatsCard";
+import { getServices } from "@/lib/site-content";
+import { parseRange } from "@/lib/visit-stats";
 import { syncPending } from "@/lib/sync";
 import { assertAdmin } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -18,9 +21,10 @@ function kstTodayStartIso(now = new Date()) {
   return new Date(local - (local % 86_400_000) - KST).toISOString();
 }
 
-/** 관리자 대시보드 — 견적 요약만 */
-export default async function AdminDashboardPage() {
+/** 관리자 대시보드 — 견적 요약, 그 아래 방문 통계(?range=today|yesterday|7d|30d) */
+export default async function AdminDashboardPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
   await assertAdmin();
+  const range = parseRange((await searchParams).range);
   // 관리자 화면을 열 때 밀린 시트·메일을 다시 보낸다(응답 뒤)
   after(() => syncPending().catch(() => undefined));
   const supabase = createSupabaseAdminClient();
@@ -28,6 +32,7 @@ export default async function AdminDashboardPage() {
     supabase.from("quote_requests").select("id", { count: "exact", head: true }).gte("created_at", kstTodayStartIso()),
     ...STATUS_ORDER.map((s) => supabase.from("quote_requests").select("id", { count: "exact", head: true }).eq("status", s)),
   ]);
+  const services = await getServices();
   const { data: recent } = await supabase
     .from("quote_requests")
     .select("id, customer_name, sido, sigungu, service, clean_type, status, created_at")
@@ -47,7 +52,7 @@ export default async function AdminDashboardPage() {
     <>
       <header>
         <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">대시보드</h1>
-        <p className="mt-1 text-sm text-slate-600">견적 요청을 한눈에 봅니다.</p>
+        <p className="mt-1 text-sm text-slate-600">견적 요청과 방문 숫자를 한눈에 봅니다.</p>
       </header>
 
       <section className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -90,6 +95,8 @@ export default async function AdminDashboardPage() {
           </ul>
         )}
       </section>
+
+      <VisitStatsCard range={range} services={services.map((x) => ({ key: x.slug, name: x.name }))} />
     </>
   );
 }

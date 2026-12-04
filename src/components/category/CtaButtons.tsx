@@ -24,6 +24,7 @@ export function CtaButtons({ service, tone }: { service: ServiceKey; tone: "ligh
         <ArrowRight aria-hidden className="size-5" strokeWidth={2.5} />
       </QuoteLink>
       <ContactAction
+        track="tel"
         href={phone ? `tel:${phone.tel}` : null}
         preview={IS_PREVIEW}
         ariaLabel={phone ? `${phoneLabel} · 전화 ${phone.display}` : undefined}
@@ -33,6 +34,7 @@ export function CtaButtons({ service, tone }: { service: ServiceKey; tone: "ligh
         {phoneLabel}
       </ContactAction>
       <ContactAction
+        track="kakao"
         href={kakao?.url ?? null}
         external
         preview={IS_PREVIEW}

@@ -27,6 +27,7 @@ export default function NotFoundPage() {
               </Link>
               <Link
                 href="/#quote"
+                data-track="quote"
                 className="inline-flex w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-5 py-3 font-bold text-slate-800 hover:bg-slate-50 sm:w-auto"
               >
                 30초 무료 견적 문의

@@ -282,6 +282,7 @@ export function QuoteWizard({ hints, phone, kakaoUrl, preview }: Props) {
           </p>
           <div className="mx-auto mt-6 max-w-xs">
             <ContactAction
+              track="kakao"
               href={kakaoUrl}
               ariaLabel={kakaoAria("카카오톡으로 바로 상담")}
               external
@@ -399,6 +400,7 @@ export function QuoteWizard({ hints, phone, kakaoUrl, preview }: Props) {
         )}
         <div className="mt-6 space-y-2.5">
           <ContactAction
+            track="kakao"
             href={kakaoUrl}
             ariaLabel={kakaoAria("카카오톡으로 바로 상담")}
             external
@@ -409,6 +411,7 @@ export function QuoteWizard({ hints, phone, kakaoUrl, preview }: Props) {
             카카오톡으로 바로 상담
           </ContactAction>
           <ContactAction
+            track="tel"
             href={phone ? `tel:${phone.tel}` : null}
             preview={preview}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/30 text-base font-extrabold text-white hover:bg-white/10"
