@@ -242,6 +242,8 @@ async function writeItems(items) {
   if (error) throw new Error(`site_content 저장 실패: ${error.message}`);
 }
 
+/** 키 순서와 상관없이 같은 값인지 비교하려고 키를 정렬해 문자열로 */
+const stable = (v) => JSON.stringify(v, (_, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x));
 const pathsOf = (it) => [it.before?.path, it.after?.path, it.proof?.path].filter(Boolean);
 /** 이 스크립트가 지워도 되는 파일: before-after/<서비스>/p2f|p2g/ 아래 */
 const scriptFolder = (p) => /^before-after\/[a-z]+\/(p2f|p2g)\/[\w.-]+$/.test(p);
@@ -305,7 +307,7 @@ async function upsert() {
     // 관리자가 바꿀 수 있는 이름 · 설명 · 순서 · 공개 여부는 그대로
     const rest = Object.fromEntries(Object.entries(old).filter(([k]) => !["proof", "effect", "points"].includes(k)));
     const merged = { ...rest, ...owned };
-    if (JSON.stringify(merged) === JSON.stringify(old)) {
+    if (stable(merged) === stable(old)) {
       stats.same++;
       continue;
     }
