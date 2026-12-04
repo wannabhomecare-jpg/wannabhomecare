@@ -4,8 +4,11 @@ import { BeforeAfterManager } from "./BeforeAfterManager";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminBeforeAfterPage() {
+type Props = { searchParams: Promise<{ saved?: string }> };
+
+export default async function AdminBeforeAfterPage({ searchParams }: Props) {
   await assertAdmin();
+  const { saved } = await searchParams;
   const [items, services] = await Promise.all([getBeforeAfter(), getServices()]);
   return (
     <>
@@ -18,7 +21,7 @@ export default async function AdminBeforeAfterPage() {
       <p role="note" className="mt-4 rounded-xl border-2 border-brand-600 bg-brand-50 px-4 py-3 text-[15px] font-extrabold text-brand-900">
         같은 자리·같은 각도에서, 휴대폰을 가로로 들고 찍은 전·후 사진이 가장 좋습니다.
       </p>
-      <BeforeAfterManager initial={items} services={services.map((s) => ({ key: s.key, name: s.name }))} />
+      <BeforeAfterManager initial={items} services={services.map((s) => ({ key: s.key, name: s.name }))} saved={saved} />
     </>
   );
 }

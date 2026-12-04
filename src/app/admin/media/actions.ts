@@ -7,10 +7,9 @@
  */
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import sharp from "sharp";
 import { z } from "zod";
 import { assertAdmin } from "@/lib/auth";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { removeFiles, store } from "@/lib/media-store";
 import { getBeforeAfter, getReviewCaptures, setSiteContent } from "@/lib/site-content";
 import { SERVICE_KEYS, type ServiceKey } from "@/lib/services";
 import {
@@ -18,11 +17,9 @@ import {
   BA_KINDS,
   BEFORE_AFTER_KEY,
   REVIEWS_KEY,
-  SITE_MEDIA_BUCKET,
   beforeAfterPaths,
   moveItem,
   nextOrder,
-  publicMediaUrl,
   setPublished,
 } from "@/lib/media-items";
 import type { BeforeAfterItem, MediaFile, ReviewCaptureData } from "@/types/database";
@@ -31,8 +28,6 @@ export type MediaResult<T = unknown> = { ok: true; items: T[] } | { ok: false; e
 type BaResult = MediaResult<BeforeAfterItem>;
 type RvResult = MediaResult<ReviewCaptureData>;
 
-const MAX_BYTES = 5 * 1024 * 1024;
-const ALLOWED = new Set(["image/webp", "image/jpeg", "image/png"]);
 const serviceKey = z.enum(SERVICE_KEYS);
 const label = z.string().trim().min(1, "이름을 적어 주세요.").max(30, "이름은 30자 안으로 적어 주세요.");
 const caption = z.string().trim().max(60, "설명은 60자 안으로 적어 주세요.");
@@ -47,38 +42,6 @@ function fail(error: string): { ok: false; error: string } {
 function refresh(services: ServiceKey[]) {
   revalidatePath("/");
   for (const s of new Set(services)) revalidatePath(`/${s}`);
-}
-
-/** 파일 확인 후 저장. 실패하면 쉬운 말의 오류를 던진다 */
-async function store(file: unknown, path: string): Promise<MediaFile> {
-  if (!(file instanceof File) || file.size === 0) throw new Error("사진을 골라 주세요.");
-  if (!ALLOWED.has(file.type)) throw new Error("JPG·PNG·WebP 사진만 올릴 수 있어요.");
-  if (file.size > MAX_BYTES) throw new Error("사진 한 장은 5MB 이하여야 해요.");
-  const buf = Buffer.from(await file.arrayBuffer());
-  let meta: sharp.Metadata;
-  try {
-    meta = await sharp(buf).metadata();
-  } catch {
-    throw new Error("사진 파일을 읽지 못했어요. 다른 사진으로 해 주세요.");
-  }
-  if (!meta.width || !meta.height || !["webp", "jpeg", "png"].includes(meta.format ?? "")) {
-    throw new Error("사진 파일을 읽지 못했어요. 다른 사진으로 해 주세요.");
-  }
-  const sb = createSupabaseAdminClient();
-  const { error } = await sb.storage
-    .from(SITE_MEDIA_BUCKET)
-    .upload(path, buf, { contentType: file.type, upsert: false, cacheControl: "31536000" });
-  if (error) throw new Error("저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
-  return { url: publicMediaUrl(process.env.NEXT_PUBLIC_SUPABASE_URL!, path), path, width: meta.width, height: meta.height };
-}
-
-async function removeFiles(paths: string[]) {
-  // 이 기능이 만든 폴더의 파일만 지운다
-  const safe = paths.filter((p) => /^(before-after|reviews)\/[\w./-]+$/.test(p) && !p.includes(".."));
-  if (safe.length === 0) return;
-  const sb = createSupabaseAdminClient();
-  const { error } = await sb.storage.from(SITE_MEDIA_BUCKET).remove(safe);
-  if (error) throw new Error("저장소 파일을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.");
 }
 
 async function run<T>(fn: () => Promise<T[]>): Promise<MediaResult<T>> {

@@ -53,5 +53,6 @@ export {
   Wrench,
   Layers,
   ZoomIn,
+  Images,
 } from "lucide-react";
 export type { LucideIcon } from "lucide-react";

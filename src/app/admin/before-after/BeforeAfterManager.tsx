@@ -1,14 +1,14 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useState, useTransition } from "react";
-import { ArrowDown, ArrowUp, Trash2 } from "@/components/icons";
+import { ArrowDown, ArrowUp, Plus, Trash2 } from "@/components/icons";
 import type { ServiceKey } from "@/lib/services";
 import type { BeforeAfterDisplay, BeforeAfterItem, BeforeAfterKind } from "@/types/database";
-import { ratioMismatch, sortByOrder } from "@/lib/media-items";
-import { toWebp, type PreparedImage } from "@/lib/image-webp";
+import { sortByOrder } from "@/lib/media-items";
+import { encodePhoto, loadPhoto } from "@/lib/align-render";
 import {
-  addBeforeAfter,
   deleteBeforeAfter,
   moveBeforeAfter,
   publishBeforeAfter,
@@ -80,121 +80,6 @@ function Thumb({ src, alt }: { src: string; alt: string }) {
   );
 }
 
-function AddForm({ services, onDone }: { services: Svc[]; onDone: (r: MediaResult<BeforeAfterItem>, msg: string) => void }) {
-  const [service, setService] = useState<ServiceKey>(services[0].key);
-  const [label, setLabel] = useState("");
-  const [caption, setCaption] = useState("");
-  const [before, setBefore] = useState<PreparedImage | null>(null);
-  const [after, setAfter] = useState<PreparedImage | null>(null);
-  const [proof, setProof] = useState<PreparedImage | null>(null);
-  const [display, setDisplay] = useState<BeforeAfterDisplay>("slider");
-  const [kind, setKind] = useState<BeforeAfterKind>("real");
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [pending, start] = useTransition();
-  const mismatch = before && after && ratioMismatch(before, after);
-
-  async function pick(file: File | undefined, set: (p: PreparedImage | null) => void, name: string) {
-    setErr(null);
-    if (!file) return set(null);
-    setBusy(true);
-    try {
-      // 두 장을 한 번에 보내므로 한 장 2MB 이하로 줄인다(서버 한도 4.4MB)
-      set(await toWebp(file, { name, maxBytes: 2 * 1024 * 1024 }));
-    } catch (e) {
-      set(null);
-      setErr(e instanceof Error ? e.message : "사진을 준비하지 못했어요.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="ba-add">
-      <h2 id="ba-add" className="text-lg font-extrabold text-slate-900">
-        새 짝 추가
-      </h2>
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        <label>
-          <span className={lbl}>서비스</span>
-          <select className={input} value={service} onChange={(e) => setService(e.target.value as ServiceKey)}>
-            {services.map((s) => (
-              <option key={s.key} value={s.key}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span className={lbl}>이름(탭에 보임, 예: 창틀)</span>
-          <input className={input} value={label} maxLength={30} onChange={(e) => setLabel(e.target.value)} />
-        </label>
-        <label>
-          <span className={lbl}>설명(선택, 예: 입주청소)</span>
-          <input className={input} value={caption} maxLength={60} onChange={(e) => setCaption(e.target.value)} />
-        </label>
-        <label>
-          <span className={lbl}>전 사진</span>
-          <input type="file" accept="image/jpeg,image/png,image/webp" className={input} onChange={(e) => pick(e.target.files?.[0], setBefore, "before.webp")} />
-        </label>
-        <label>
-          <span className={lbl}>후 사진</span>
-          <input type="file" accept="image/jpeg,image/png,image/webp" className={input} onChange={(e) => pick(e.target.files?.[0], setAfter, "after.webp")} />
-        </label>
-        <DisplayKindFields display={display} kind={kind} onDisplay={setDisplay} onKind={setKind} idPrefix="ba-new" />
-        {kind === "staged" && (
-          <label>
-            <span className={lbl}>실제 작업 후 사진(선택)</span>
-            <input type="file" accept="image/jpeg,image/png,image/webp" className={input} onChange={(e) => pick(e.target.files?.[0], setProof, "proof.webp")} />
-            <span className="mt-1 block text-xs text-slate-600">화면의 &apos;실제 … 후 사진 보기&apos; 버튼으로 보여 줍니다.</span>
-          </label>
-        )}
-        <div className="flex items-end">
-          <button
-            type="button"
-            disabled={!before || !after || !label.trim() || busy || pending}
-            onClick={() => {
-              setErr(null);
-              const fd = new FormData();
-              fd.set("service", service);
-              fd.set("label", label);
-              fd.set("caption", caption);
-              fd.set("before", before!.file);
-              fd.set("after", after!.file);
-              fd.set("display", display);
-              fd.set("kind", kind);
-              if (kind === "staged" && proof) fd.set("proof", proof.file);
-              start(async () => {
-                const r = await addBeforeAfter(fd);
-                if (r.ok) {
-                  setLabel("");
-                  setCaption("");
-                  setProof(null);
-                  onDone(r, "저장했어요. 확인한 뒤 '공개'를 켜 주세요.");
-                } else setErr(r.error);
-              });
-            }}
-            className="w-full rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-brand-700 disabled:opacity-50"
-          >
-            {busy ? "사진 준비 중…" : pending ? "저장 중…" : "저장"}
-          </button>
-        </div>
-      </div>
-      {mismatch && (
-        <p role="status" className="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-800">
-          두 사진의 가로세로 비율이 달라요({before.width}×{before.height} / {after.width}×{after.height}). 저장은 되지만, 같은 범위로 맞춘 사진이 더
-          자연스럽습니다.
-        </p>
-      )}
-      {err && (
-        <p role="alert" className="mt-3 text-sm font-bold text-live">
-          {err}
-        </p>
-      )}
-    </section>
-  );
-}
-
 function Row({ item, first, last, onResult }: { item: BeforeAfterItem; first: boolean; last: boolean; onResult: (r: MediaResult<BeforeAfterItem>, ok?: string) => void }) {
   const [label, setLabel] = useState(item.label);
   const [caption, setCaption] = useState(item.caption ?? "");
@@ -213,7 +98,10 @@ function Row({ item, first, last, onResult }: { item: BeforeAfterItem; first: bo
         <input aria-label="이름" className={input} value={label} maxLength={30} onChange={(e) => setLabel(e.target.value)} />
         <input aria-label="설명" className={input} value={caption} maxLength={60} placeholder="설명(선택)" onChange={(e) => setCaption(e.target.value)} />
         <p className="text-xs font-semibold text-slate-600" data-ba-row-meta>
-          지금: {DISPLAY_LABEL[item.display ?? "slider"]} · {KIND_LABEL[savedKind]} · {item.after.width}×{item.after.height}
+          지금: {DISPLAY_LABEL[item.display ?? "slider"]} · {KIND_LABEL[savedKind]} ·{" "}
+          {item.before.width === item.after.width && item.before.height === item.after.height
+            ? `${item.after.width}×${item.after.height}`
+            : `전 ${item.before.width}×${item.before.height} / 후 ${item.after.width}×${item.after.height}`}
           {item.effect ? " · 연출 효과 있음" : ""}
         </p>
         <div className="grid gap-1.5 sm:grid-cols-2">
@@ -245,10 +133,10 @@ function Row({ item, first, last, onResult }: { item: BeforeAfterItem; first: bo
                   if (!f) return;
                   setProofErr(null);
                   try {
-                    const prepared = await toWebp(f, { name: "proof.webp", maxBytes: 2 * 1024 * 1024 });
+                    const prepared = await loadPhoto(f, 1600);
                     const fd = new FormData();
                     fd.set("itemId", item.id);
-                    fd.set("proof", prepared.file);
+                    fd.set("proof", await encodePhoto(prepared.canvas, "proof"));
                     act(() => setBeforeAfterProof(fd), "실제 작업 후 사진을 올렸어요.");
                   } catch (er) {
                     setProofErr(er instanceof Error ? er.message : "사진을 준비하지 못했어요.");
@@ -304,9 +192,9 @@ function Row({ item, first, last, onResult }: { item: BeforeAfterItem; first: bo
   );
 }
 
-export function BeforeAfterManager({ initial, services }: { initial: BeforeAfterItem[]; services: Svc[] }) {
+export function BeforeAfterManager({ initial, services, saved }: { initial: BeforeAfterItem[]; services: Svc[]; saved?: string }) {
   const [items, setItems] = useState(initial);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(saved ? { ok: true, text: "저장했어요. 확인한 뒤 '공개'를 켜 주세요." } : null);
   const onResult = (r: MediaResult<BeforeAfterItem>, ok?: string) => {
     if (r.ok) {
       setItems(r.items);
@@ -316,7 +204,16 @@ export function BeforeAfterManager({ initial, services }: { initial: BeforeAfter
 
   return (
     <>
-      <AddForm services={services} onDone={onResult} />
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <Link
+          href="/admin/before-after/new"
+          className="inline-flex min-h-12 items-center gap-1.5 rounded-lg bg-brand-600 px-5 py-3 text-base font-extrabold text-white hover:bg-brand-700"
+        >
+          <Plus aria-hidden className="size-5" />
+          새 짝 만들기
+        </Link>
+        <span className="text-sm text-slate-600">전 사진과 후 사진을 같은 틀에 맞춰 올립니다.</span>
+      </div>
       {msg && (
         <p role={msg.ok ? "status" : "alert"} className={`mt-4 text-sm font-bold ${msg.ok ? "text-success" : "text-live"}`}>
           {msg.text}

@@ -14,7 +14,9 @@ import {
   REVIEWS_KEY,
   normalizeBeforeAfter,
   normalizeReviews,
+  publicMediaUrl,
 } from "@/lib/media-items";
+import { applyMediaOverrides, categoryMediaKey, normalizeMediaOverrides, type MediaOverrides } from "@/lib/category-media-overrides";
 import type {
   BeforeAfterItem,
   HeroSlideData,
@@ -204,11 +206,20 @@ export async function getCategoryTextOverrides(slug: string): Promise<TextOverri
   );
 }
 
-/** 카테고리 화면 문구: 기본 문구 + 고친 글자 + 메뉴 이름 */
+/** 이 프로젝트 site-media 공개 주소의 앞부분(올린 사진 주소 확인용) */
+export const siteMediaBase = () => publicMediaUrl(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", "");
+
+/** 관리자에서 올린 카테고리 사진(바꿀 수 있는 칸 · 맞는 값만) */
+export async function getCategoryMediaOverrides(slug: string): Promise<MediaOverrides> {
+  if (!isCategorySlug(slug)) return {};
+  return normalizeMediaOverrides(await getSiteContent<unknown>(categoryMediaKey(slug), {}), CATEGORIES[slug], siteMediaBase());
+}
+
+/** 카테고리 화면 문구: 기본 문구 + 고친 글자 + 올린 사진(설명은 올린 사진 것이 앞선다) + 메뉴 이름 */
 export async function getCategoryContent(slug: string): Promise<CategoryContent | null> {
   if (!isCategorySlug(slug)) return null;
-  const [overrides, services] = await Promise.all([getCategoryTextOverrides(slug), getServices()]);
-  const c = applyTextOverrides(CATEGORIES[slug], overrides);
+  const [overrides, media, services] = await Promise.all([getCategoryTextOverrides(slug), getCategoryMediaOverrides(slug), getServices()]);
+  const c = applyMediaOverrides(applyTextOverrides(CATEGORIES[slug], overrides), media, siteMediaBase());
   const name = services.find((s) => s.key === slug)?.name ?? c.name;
   return name === c.name ? c : { ...c, name };
 }

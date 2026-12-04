@@ -14,6 +14,7 @@ import {
   X,
   Inbox,
   ImageIcon,
+  Images,
   MessageCircle,
 } from "@/components/icons";
 
@@ -45,6 +46,12 @@ const NAV: NavItem[] = [
     label: "카테고리 문구",
     group: "사이트 설정",
     icon: <FileText size={17} />,
+  },
+  {
+    href: "/admin/category-media",
+    label: "카테고리 사진",
+    group: "사이트 설정",
+    icon: <Images size={17} />,
   },
   {
     href: "/admin/before-after",
