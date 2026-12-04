@@ -13,7 +13,7 @@
 | 4 | 연출 이미지 준비(AI) | 대체안으로 완료(이미지 0장 · 키 없음) | — | 12-04 |
 | 5 | 연출 이미지 적용(에어컨 · 줄눈 · 탄성코트 · 새집증후군 효과 · 원칙 카드) | 대체안으로 완료(5-4 새집증후군 완료, 5-1 · 5-2 · 5-3 · 5-5 는 이미지가 없어 대체안) | 7677369(코드) · 데이터 12-04 | 12-04 |
 | 6 | 관리자: 카테고리 사진 바꾸기 · 전·후 맞추기 도구 | 완료 | 291fe72 | 12-04 |
-| 7 | 관리자: 방문 통계 | 대기 | — | — |
+| 7 | 관리자: 방문 통계 | 완료 | 1d31ed0 | 12-04 |
 | 8 | 마무리 | 대기 | — | — |
 
 ## 0. 확인·준비 (2026-12-04)
@@ -285,3 +285,127 @@
 - `step6-staged-public-1280` 시험 항목('후 사진만 연출'로 저장한 '시험', 표시 확인 뒤 지움)의 공개 화면 표시
 - `step6-category-media-{390,1440}` · `step6-category-media-editor-{390,1440}` · `step6-category-media-list-1280` 카테고리 사진 목록과 편집(현관)
 - `step6-scope-entry-replaced-1280` · `step6-principles-photo-1280` 실제 주소 e2e 중(시험 사진, 바로 되돌림) 현관 칸과 원칙 카드 4칸이 사진으로 바뀐 모습
+
+## 7. 관리자 — 방문 통계 (1d31ed0)
+
+### 원칙
+
+- 숫자만 센다. 저장하는 것은 (한국 날짜, 화면 주소, 종류, 숫자) 한 줄뿐이다.
+- IP 주소 · 쿠키 · 기기 정보 · 접속 경로(referrer)는 저장하지 않는다. 응답은 쿠키를 만들지 않는다(e2e 로 `set-cookie` 없음 확인).
+- 브라우저에 남기는 것은 sessionStorage `wb-visit` = `1` 하나다(이번 방문을 이미 셌다는 표시).
+- 개인정보처리방침 · 견적 동의 문구는 그대로다. 외부 통계 · 광고 스크립트는 넣지 않았다.
+
+### DB — `supabase/migrations/20261204000001_page_stats.sql`
+
+| 무엇 | 내용 |
+| --- | --- |
+| 표 `page_stats` | `day`(date, 한국 날짜) · `path`(text, 1~40자) · `kind`(text, `view` · `visit` · `tel` · `kakao` · `quote` 만) · `count`(integer, 0 이상). 기본 키 (`day`, `path`, `kind`) |
+| 권한 | RLS 켬, 정책 없음. `anon` · `authenticated` 의 표 권한을 모두 거둠 |
+| 함수 `bump_page_stat(day, path, kind)` | 없으면 1 로 넣고, 있으면 `count + 1`(한 문장 upsert라 동시에 와도 빠지지 않음). `security invoker` · `search_path = ''`. 실행 권한은 `service_role` 에만(`public` · `anon` · `authenticated` 에서 거둠) |
+| 적용 | `npx supabase db push --linked`(DB 비밀번호는 환경변수로만). `migration list` 에서 로컬 = 원격 `20261204000001` |
+| 개인정보 시험 | `tests/db-privacy.test.mjs` 에 3개를 더했다 — 공개 키로 `page_stats` 읽기 거부 · 넣기/고치기/지우기 거부 · `bump_page_stat` 호출 거부(서버 키로는 1씩 오름, 시험 날짜 2000-01-01 행은 끝나면 지움). 9개 모두 통과 |
+
+### 받는 곳 — `POST /api/visit` (`src/app/api/visit/route.ts`)
+
+| 무엇 | 내용 |
+| --- | --- |
+| 본문 | `{ "p": "<경로>", "k": "<종류>" }`, 300바이트가 넘으면 버린다 |
+| 종류 `k` | `view`(화면 조회) · `visit`(방문) · `tel`(전화 버튼) · `kakao`(카톡 버튼) · `quote`(견적 버튼). 그 밖은 버린다 |
+| 경로 `p` | `/` · 카테고리 6개(`/clean` `/aircon` `/kirby` `/grout` `/coating` `/newhome`) · `/privacy` 는 그대로, 그 밖(`/terms`, 없는 주소 등)은 `(기타)`. 쿼리와 `#` 는 버린다 |
+| 세지 않는 경우(조용히 204) | 단계가 `production` 이 아님 · `Origin` 이 `NEXT_PUBLIC_SITE_URL` 과 다름(`*.vercel.app`, 다른 사이트, 없음) · 봇 · 자동화 UA(검색 수집기, 미리보기 수집기, HeadlessChrome, Lighthouse, Playwright, curl 등, UA 없음) · `wb_admin_session` 쿠키 있음 · 같은 IP 1분 60번 초과(기존 `rate-limit`, IP 는 메모리에서 비교만 하고 저장하지 않음) · 본문이 틀림 |
+| 답 | 늘 204, 본문 없음, `Cache-Control: no-store`. 숫자 올리기는 답을 보낸 뒤(`after`) 서버 키로 `bump_page_stat` 을 부른다 |
+| 날짜 | 한국 시간(UTC+9) 날짜 |
+| 순수 함수 | `src/lib/visit-stats.ts`: 경로 · 종류 정리, 본문 읽기, 봇 판별, Origin 비교, 세지 않는 이유, 한국 날짜 · 기간 계산, 합계. `tests/visit-stats.test.ts` 9개(카카오톡 · 네이버 앱 안 브라우저는 센다, 카테고리 주소 = 서비스 주소 포함) |
+
+### 보내는 곳 — `VisitBeacon` (`src/components/common/VisitBeacon.tsx`)
+
+- 루트 레이아웃에 하나만 둔다. `/admin` 아래에서는 아무것도 보내지 않는다.
+- 화면이 열리거나 주소가 바뀌면 `view`. 이번 탭에서 처음이면 `visit` 도 보낸다.
+- `navigator.sendBeacon`(없으면 `fetch` + `keepalive`)으로 한가할 때 보낸다. 그 전에 화면을 떠나면(`pagehide` · 탭 숨김) 그때 바로 보낸다.
+- 문서 클릭 하나만 듣고, 누른 요소가 `data-track="tel|kakao|quote"` 안이면 바로 보낸다(누른 화면의 주소로).
+- 자동화 도구로 띄운 브라우저(`navigator.webdriver`)는 보내지 않는다.
+
+`data-track` 을 붙인 곳: `ContactAction`(전화 · 카톡 모든 자리, `track` 을 필수 값으로 해서 빠뜨릴 수 없게 함), `QuoteLink`(모든 자리), 떠 있는 버튼 '견적문의'(메인 · 카테고리), 푸터 '견적 문의' · 전화번호, 헤더 윗줄 전화번호, 404 화면 '30초 무료 견적 문의'.
+
+화면별 자리(로컬 e2e 가 보내지 않는 자동화 브라우저로 셈. '(숨김)'은 그 너비에서 안 보이는 것, '모바일 메뉴'는 메뉴를 열었을 때)
+
+| 화면 | 390 | 1440 |
+| --- | --- | --- |
+| / | 헤더 tel(숨김)·tel / 첫 화면 quote·quote·quote·quote·quote·tel·kakao / 30초 무료 견적 kakao(숨김)·tel(숨김) / 푸터 quote·tel / 아래 고정 바 quote·tel·kakao / 떠 있는 버튼 quote(숨김)·tel(숨김)·kakao(숨김) / 모바일 메뉴 quote | 헤더 tel·tel / 첫 화면 quote·quote·quote·quote·quote·tel·kakao / 30초 무료 견적 kakao·tel / 푸터 quote·tel / 아래 고정 바 quote(숨김)·tel(숨김)·kakao(숨김) / 떠 있는 버튼 quote·tel·kakao |
+| /clean · /aircon · /kirby · /grout · /coating · /newhome (6개 같음) | 헤더 tel(숨김)·tel / 위 견적 띠 quote·tel·kakao / 아래 견적 띠 quote·tel·kakao / 푸터 quote·tel / 아래 고정 바 quote·tel·kakao / 떠 있는 버튼 quote(숨김)·tel(숨김)·kakao(숨김) / 모바일 메뉴 quote | 헤더 tel·tel / 위 견적 띠 quote·tel·kakao / 아래 견적 띠 quote·tel·kakao / 푸터 quote·tel / 아래 고정 바 quote(숨김)·tel(숨김)·kakao(숨김) / 떠 있는 버튼 quote·tel·kakao |
+| /privacy | 헤더 tel(숨김)·tel / 푸터 quote·tel / 모바일 메뉴 quote | 헤더 tel·tel / 푸터 quote·tel |
+| 없는 주소(404) | 헤더 tel(숨김)·tel / 본문 quote / 푸터 quote·tel / 모바일 메뉴 quote | 헤더 tel·tel / 본문 quote / 푸터 quote·tel |
+
+메인 첫 화면의 quote 5개는 견적 시작 카드의 서비스 버튼이다. 메인 '30초 무료 견적' 안의 전화 · 카톡은 390 에서는 처음 화면에 없다(진행 상태에 따라 나옴).
+
+견적 접수 수는 비컨이 아니라 `quote_requests` 에서 센다.
+
+### 대시보드 '방문 통계' 카드 (`src/components/admin/VisitStatsCard.tsx`)
+
+- 자리: 대시보드 맨 아래(견적 숫자 카드와 '최근 견적' 아래). 머리 문장을 "견적 요청과 방문 숫자를 한눈에 봅니다."로 바꿨다.
+- 기간: `?range=` 오늘 · 어제 · 최근 7일(기본) · 최근 30일. 기간과 날짜를 카드 위에 적는다(한국 시간).
+- 숫자 6개: 방문 · 화면 조회 · 전화 버튼 · 카톡 버튼 · 견적 버튼 · 견적 접수(`quote_requests` 의 접수 시각이 그 기간 안인 것).
+- '화면별 조회': 메인 + 카테고리 6개(메뉴 이름은 '서비스 설정'에 적힌 이름 그대로), 조회 수와 막대.
+- '날짜별 방문(최근 14일)': 막대 14개, 오늘은 진한 막대. 색은 토큰(`brand-600` · `brand-900` · `brand-50`)만, 차트 라이브러리 없음(HTML · CSS).
+- 맨 아래: "방문자를 구분하는 정보 없이 숫자만 셉니다. 관리자로 로그인한 기기와 검색 로봇은 세지 않습니다."
+- 빈 상태(표에 한 줄도 없을 때): "아직 집계된 방문이 없습니다. 오늘부터 셉니다."
+- 390px 에서 숫자 2칸, 1440px 에서 6칸. 새 아이콘은 없다.
+
+### 판단 · 바꾼 점
+
+- **자동화 브라우저는 보내지 않는다(`navigator.webdriver`).** 지금 있는 e2e 중 `devices.mjs` 는 실제 휴대폰과 같은 UA 를 써서, 실제 주소에서 돌리면 숫자를 올린다. 브라우저에서 한 번 더 막아 시험 · 성능 측정이 실제 숫자를 올리지 않게 했다. 서버의 UA 확인은 그대로 한다. 로컬 e2e 는 이 표시를 지워 '일반 방문자'처럼 확인한다.
+- **조회는 한가할 때 보내되, 그 전에 화면을 떠나면 바로 보낸다.** 처음 로컬 e2e 에서 화면을 빨리 떠나자 조회 1건이 빠졌다(한가할 때를 기다리는 사이 화면이 닫힘). 실제 방문자가 금방 나가도 빠지지 않게 `pagehide` · 탭 숨김 때 남은 것을 보낸다.
+- 같은 IP 1분 60번은 서버 한 대의 메모리 기준이다(Vercel 이 서버를 여러 대 띄우면 대마다 따로 센다). 기존 견적 · 로그인 제한과 같은 방식이다.
+- `www` 주소는 Vercel 도메인 설정이 대표 주소로 보내므로(308) `Origin` 은 늘 대표 주소다. 실제 주소 HTML 의 canonical 이 `https://wannabhomecare.com/...` 라 사이트 주소 값이 맞음을 확인했다.
+- 사파리 · 파이어폭스 · 크롬은 같은 사이트로 보내는 POST 에 `Origin` 을 붙인다(sendBeacon 포함). `Origin` 을 빼는 브라우저 설정(`Referrer-Policy: no-referrer`)은 이 사이트에 없다.
+
+### 검증
+
+| 무엇을 | 결과 |
+| --- | --- |
+| 단위 테스트 | `tests/visit-stats.test.ts` 9개 통과, 전체 149개 통과 |
+| DB 권한 | `tests/db-privacy.test.mjs` 9개 통과(새 3개 포함) |
+| lint · typecheck · build | 통과(`/api/visit` 는 요청마다 실행 ƒ) |
+| 로컬 e2e — 단계 production · 사이트 주소 `http://localhost:3101` 로 빌드한 서버 (`tests/e2e/visit-stats.mjs`) | 13개 통과 |
+| ├ 일반 UA(컴퓨터)로 처음 연 화면 | `/clean` view 0→1 · visit 0→1. 브라우저에 남은 것 sessionStorage `{"wb-visit":"1"}` 하나, 쿠키 0, localStorage 0 |
+| ├ 같은 탭 다른 화면 | 메뉴로 `/aircon`, 새로 열기 `/grout?utm_source=test#faq`, 없는 주소 → `/aircon` view 0→1 · `/grout` view 0→1 · `(기타)` view 0→1, visit 은 0 그대로 |
+| ├ 버튼(컴퓨터, 위 견적 띠) | `/grout` tel 0→1 · kakao 0→1 · quote 0→1, 견적 버튼으로 메인 이동 → `/` view +1 |
+| ├ 버튼(휴대폰 390, 아래 고정 바) | 새 탭 `/kirby` view 0→1 · visit 0→1, tel 0→1 · kakao 0→1 · quote 0→1, `/` view +1, 가로 넘침 없음 · 콘솔 오류 0 |
+| ├ 대시보드 카드 | 카드 숫자 = DB 숫자(오늘 방문 2 · 조회 68 · 전화 2 · 카톡 2 · 견적 버튼 2), [최근 30일] 로 바꾸기, 390 에서 2칸 · 1440 에서 6칸, 가로 넘침 없음, 관리자 화면에서 보낸 수 0 |
+| 로컬 e2e — 평소(미리보기) 빌드 서버 (`MODE=stage`) | 통과 — 일반 UA 브라우저 3번 + 직접 2번, 모두 204, 숫자 그대로 |
+| 실제 주소 배포 | 1d31ed0 READY, `version.json` 커밋 1d31ed0 · production |
+| 실제 주소 점검 | 7개 화면 × 390 · 1440: 비컨 16번 모두 204, 콘솔 오류 0. 직접 요청(봇 UA · vercel.app Origin · 관리자 쿠키) 204 · 본문 0 · 쿠키 없음. 대시보드 카드 보임(빈 상태 문구), 가로 넘침 없음. 점검 전후 `page_stats` 0줄 → 0줄(점검은 세지 않음) |
+| 실제 주소에서 한 번 세기 | 실제 방문자가 만들 수 없는 칸(`/privacy` 에는 카톡 버튼이 없다)으로 `/privacy` · kakao 를 한 번 보냄 → 없음 → 1 확인 → 줄 지움. 표 전체가 시험 전과 같음 |
+
+세지 않는 경우
+
+| 경우 | 어떻게 확인했나 | 결과 |
+| --- | --- | --- |
+| 단계가 `production` 이 아님 | 평소(미리보기) 빌드 서버에 일반 UA 브라우저(화면 2개) + 직접 요청 2번 | 204, 숫자 그대로 |
+| `Origin` 이 사이트 주소와 다름 | `https://wannabhomecare.vercel.app` · 실제 도메인(로컬 서버 기준 다른 주소) · 다른 사이트 · `Origin` 없음 | 4가지 모두 204, 그대로 |
+| 봇 · 자동화 UA | 직접 7종(Googlebot · Yeti · facebookexternalhit · HeadlessChrome · Chrome-Lighthouse · Playwright · curl) + HeadlessChrome UA 브라우저(보내기는 함) | 204, 그대로 |
+| 관리자 쿠키 | 관리자로 로그인한 브라우저로 `/newhome`(view · visit 보냄) + 쿠키만 붙인 직접 요청 | 204, 그대로 |
+| 같은 IP 1분 60번 초과 | 같은 IP 로 65번 | `/privacy` view 0→60(60만 셈) |
+| (더) 본문이 틀림 | 300바이트 초과 · 모르는 종류 · JSON 아님 | 204, 그대로 |
+| (더) 관리자 화면 | `/admin` · `/admin/category-media` 열기 | 보낸 수 0 |
+| (더) 자동화 브라우저 | 기본 Playwright 브라우저(`navigator.webdriver` = true)로 `/coating` | 보낸 수 0 |
+
+시험 숫자(2026-12-04, 시험 전 오늘 줄 0개)
+
+| 칸 | 시험 전 | 시험 끝 | 되돌린 뒤 |
+| --- | --- | --- | --- |
+| `/clean` view · visit | 없음 | 1 · 1 | 없음(줄 지움) |
+| `/aircon` view | 없음 | 1 | 없음 |
+| `/grout` view · tel · kakao · quote | 없음 | 2 · 1 · 1 · 1 | 없음 |
+| `(기타)` view | 없음 | 1 | 없음 |
+| `/` view | 없음 | 2 | 없음 |
+| `/kirby` view · visit · tel · kakao · quote | 없음 | 1 · 1 · 1 · 1 · 1 | 없음 |
+| `/privacy` view | 없음 | 60 | 없음 |
+
+되돌린 뒤 표 전체 0줄 = 시험 전. 실제 방문 숫자는 배포 전이라 없었고, 지운 것은 시험으로 생긴 줄뿐이다. 로컬 e2e 는 네 번 돌렸다(첫째는 일부러 연 404 화면의 콘솔 오류가 다음 항목에 섞여 실패, 둘째는 위 '조회 빠짐'을 찾은 실행, 셋째는 캡처 수정 전). 매번 끝에 시험 전 값으로 되돌렸고, 되돌린 뒤 표가 시험 전과 같은지 e2e 가 확인한다.
+
+캡처(`docs/reports/phase-2g/`)
+
+- `step7-stats-card-test-{1440,390}` 로컬 시험 숫자가 들어간 카드(되돌리기 전)
+- `step7-stats-card-after-restore-1440` 되돌린 뒤 빈 상태
+- `step7-stats-card-live-{1440,390}` 실제 주소 대시보드(빈 상태)
