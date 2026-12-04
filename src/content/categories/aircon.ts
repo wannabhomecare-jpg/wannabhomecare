@@ -60,32 +60,17 @@ export const aircon: CategoryContent = {
       {
         "title": "기종별 맞춤 완전 분해 세척",
         "body": "벽걸이·스탠드·시스템(천장형) 등 기종과 부품 특성에 맞춘 전문 분해 공법으로 손상 없이 케어합니다.",
-        "image": {
-          "src": "/real/aircon/principle-2.webp",
-          "alt": "분해한 에어컨 커버와 부품",
-          "focus": "center 60%",
-          "kind": "real"
-        }
+        "icon": "Wrench"
       },
       {
         "title": "아이·반려동물 안심 친환경 세제",
         "body": "검증된 친환경 세제와 고압 헹굼으로 세제 잔여물과 곰팡이 냄새를 말끔히 제거합니다.",
-        "image": {
-          "src": "/real/aircon/principle-3.webp",
-          "alt": "세척 후 오염수가 담긴 통",
-          "focus": "center",
-          "kind": "real"
-        }
+        "icon": "Leaf"
       },
       {
         "title": "현장 책임자 최종 검수 & 5일 무상 A/S",
         "body": "조립 후 정상 작동 여부를 꼼꼼히 확인하며, 완료 후 5일 이내 무상 A/S를 보장합니다.",
-        "image": {
-          "src": "/real/aircon/principle-4.webp",
-          "alt": "세척 후 다시 조립한 천장형 에어컨",
-          "focus": "center 30%",
-          "kind": "real"
-        }
+        "icon": "ClipboardCheck"
       }
     ]
   },
@@ -123,13 +108,13 @@ export const aircon: CategoryContent = {
     ],
     "gallery": {
       "title": "실제 작업 과정",
-      "note": "천장형(시스템) 에어컨 작업 현장 사진입니다.",
+      "note": "한 집에서 작업 순서대로 찍은 실제 사진입니다.",
       "items": [
         {
           "label": "보양",
           "image": {
-            "src": "/real/aircon/work-1.webp",
-            "alt": "바닥에 보양 매트를 깔고 사다리를 세운 모습",
+            "src": "/real/aircon/process-1.webp",
+            "alt": "바닥에 보양 매트를 깔고 사다리와 분리한 부품을 올려 둔 모습",
             "focus": "center",
             "kind": "real"
           }
@@ -137,8 +122,8 @@ export const aircon: CategoryContent = {
         {
           "label": "분해",
           "image": {
-            "src": "/real/aircon/work-2.webp",
-            "alt": "커버를 연 천장형 에어컨의 송풍팬",
+            "src": "/real/aircon/process-2.webp",
+            "alt": "천장형 에어컨을 열어 부품을 분리하고 매트 위에 내려놓은 모습",
             "focus": "center",
             "kind": "real"
           }
@@ -146,8 +131,8 @@ export const aircon: CategoryContent = {
         {
           "label": "세척",
           "image": {
-            "src": "/real/aircon/work-3.webp",
-            "alt": "세척 중 나온 오염수가 담긴 통",
+            "src": "/real/aircon/process-3.webp",
+            "alt": "보양 매트 위에 세워 둔 분해 부품과 세척용 압축 분무기",
             "focus": "center",
             "kind": "real"
           }
@@ -155,8 +140,8 @@ export const aircon: CategoryContent = {
         {
           "label": "세척 후",
           "image": {
-            "src": "/real/aircon/work-4.webp",
-            "alt": "세척을 마치고 말리는 필터와 부품",
+            "src": "/real/aircon/process-4.webp",
+            "alt": "세척을 마친 에어컨 내부의 냉각핀과 송풍팬",
             "focus": "center",
             "kind": "real"
           }
@@ -164,9 +149,9 @@ export const aircon: CategoryContent = {
         {
           "label": "재조립 후",
           "image": {
-            "src": "/real/aircon/work-5.webp",
-            "alt": "다시 조립한 천장형 에어컨",
-            "focus": "center 30%",
+            "src": "/real/aircon/process-5.webp",
+            "alt": "다시 조립한 천장형 에어컨과 정리된 방",
+            "focus": "center",
             "kind": "real"
           }
         }

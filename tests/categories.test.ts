@@ -15,6 +15,43 @@ test("카테고리 6개, getCategory", () => {
 
 const STEAM_VIDEO = { src: "/real/clean/video-steam.mp4", poster: "/real/clean/video-steam.jpg", label: "창틀 스팀 청소" };
 
+/**
+ * Phase 2g(2026-12-04 대표님 요청)로 바꾼 것 — 묶음 JSON 에 같은 변경을 적용한 뒤 비교한다.
+ * 문구(글자)는 바꾸지 않았다. 사진 · 아이콘 · 사진 설명 · 안내 한 줄만 바뀌었다.
+ */
+type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+function applyPhase2g(slug: string, raw: Json) {
+  const toIcon = (item: Json, icon: string) => {
+    delete item.image;
+    item.icon = icon;
+  };
+  if (slug === "clean") {
+    // 1-1 원칙 카드 아이콘 통일
+    toIcon(raw.principles.items[0], "Wrench");
+    toIcon(raw.principles.items[2], "Layers");
+    // 1-3 청소 범위 '현관' 사진
+    raw.scope.rooms[5].image = { src: "/real/clean/scope-entry-v2.webp", alt: "청소를 마친 현관 신발장 안쪽과 바닥 타일", focus: "center", kind: "real" };
+  }
+  if (slug === "aircon") {
+    toIcon(raw.principles.items[1], "Wrench");
+    toIcon(raw.principles.items[2], "Leaf");
+    toIcon(raw.principles.items[3], "ClipboardCheck");
+    // 1-2 '실제 작업 과정' 한 집 5장
+    const alts = [
+      "바닥에 보양 매트를 깔고 사다리와 분리한 부품을 올려 둔 모습",
+      "천장형 에어컨을 열어 부품을 분리하고 매트 위에 내려놓은 모습",
+      "보양 매트 위에 세워 둔 분해 부품과 세척용 압축 분무기",
+      "세척을 마친 에어컨 내부의 냉각핀과 송풍팬",
+      "다시 조립한 천장형 에어컨과 정리된 방",
+    ];
+    raw.process.gallery.note = "한 집에서 작업 순서대로 찍은 실제 사진입니다.";
+    raw.process.gallery.items = raw.process.gallery.items.map((g: Json, i: number) => ({
+      label: g.label,
+      image: { src: `/real/aircon/process-${i + 1}.webp`, alt: alts[i], focus: "center", kind: "real" },
+    }));
+  }
+}
+
 test("문구는 묶음 JSON 과 한 글자도 다르지 않다(색 값만 토큰 이름으로)", { skip: !existsSync(RAW) && "자료 묶음이 없어 건너뜀" }, () => {
   const hexByKey = Object.fromEntries(Object.entries(COATING_SWATCHES).map(([k, v]) => [k, v]));
   for (const slug of SERVICE_KEYS) {
@@ -31,6 +68,7 @@ test("문구는 묶음 JSON 과 한 글자도 다르지 않다(색 값만 토큰
       }
     };
     undraft(raw);
+    applyPhase2g(slug, raw);
     const ours = structuredClone(CATEGORIES[slug]) as unknown as Record<string, unknown> & {
       colors?: { swatches: { name: string; swatch: keyof typeof COATING_SWATCHES; fit: string }[] };
     };
@@ -75,4 +113,43 @@ test("히어로: backgroundVideo 가 있으면 영상, '@service:' 는 서비스
   assert.equal(img.type === "image" && img.alt, "줄눈 사진");
   assert.deepEqual(resolveHeroMedia(CATEGORIES.kirby.hero, services), { type: "none" });
   assert.equal(resolveHeroMedia(CATEGORIES.clean.hero, services).type, "image");
+});
+
+test("원칙 카드: 사진 4장 또는 아이콘 4개(섞지 않음), 모든 칸에 아이콘 이름이 있다", async () => {
+  const { principlesMode } = await import("../src/lib/category-media");
+  const { CATEGORY_ICONS } = await import("../src/components/category/icons");
+  const img = (kind: "real" | "ai") => ({ src: "/x.webp", alt: "x", focus: "center", kind });
+  assert.deepEqual(principlesMode([{ image: img("real") }, {}, { image: img("real") }, {}]), { photo: false });
+  assert.deepEqual(principlesMode([{ image: img("real") }, { image: img("real") }]), { photo: true, lead: "사진은 실제 작업 현장입니다." });
+  assert.deepEqual(principlesMode([{ image: img("real") }, { image: img("ai") }]), { photo: true, lead: "사진은 이해를 돕기 위한 AI 연출 이미지입니다." });
+  assert.deepEqual(principlesMode([]), { photo: false });
+  for (const slug of SERVICE_KEYS) {
+    const items = CATEGORIES[slug].principles.items;
+    assert.equal(items.length, 4, slug);
+    for (const it of items) assert.ok(it.icon && CATEGORY_ICONS[it.icon], `${slug} ${it.title} 아이콘`);
+    // 지금은 여섯 화면 모두 아이콘 카드(5단계에서 네 장이 다 준비되면 사진 카드)
+    const mode = principlesMode(items);
+    assert.ok(!mode.photo || items.every((it) => it.image), slug);
+  }
+});
+
+test("에어컨 '실제 작업 과정'은 한 집 5장(process-1..5), 청소 범위 '현관'은 새 사진", () => {
+  const g = CATEGORIES.aircon.process?.gallery;
+  assert.deepEqual(g?.items.map((x) => x.image.src), [1, 2, 3, 4, 5].map((i) => `/real/aircon/process-${i}.webp`));
+  assert.ok(g?.items.every((x) => x.image.kind === "real"));
+  for (const x of g?.items ?? []) assert.ok(existsSync(`public${x.image.src}`), x.image.src);
+  const entry = CATEGORIES.clean.scope?.rooms.find((r) => r.name === "현관");
+  assert.equal(entry?.image.src, "/real/clean/scope-entry-v2.webp");
+  assert.ok(existsSync("public/real/clean/scope-entry-v2.webp"));
+  // 모든 카테고리 사진 파일이 있다
+  for (const slug of SERVICE_KEYS) {
+    const c = CATEGORIES[slug];
+    const srcs = [
+      ...c.principles.items.flatMap((x) => (x.image ? [x.image.src] : [])),
+      ...(c.process?.gallery?.items.map((x) => x.image.src) ?? []),
+      ...(c.scope?.rooms.map((r) => r.image.src) ?? []),
+      ...(c.hero.image.src.startsWith("/") ? [c.hero.image.src] : []),
+    ];
+    for (const src of srcs) assert.ok(existsSync(`public${src}`), `${slug} ${src}`);
+  }
 });

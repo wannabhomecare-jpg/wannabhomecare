@@ -6,6 +6,7 @@ import {
   Eraser,
   Gauge,
   Hammer,
+  Layers,
   Leaf,
   MessagesSquare,
   PaintRoller,
@@ -14,6 +15,7 @@ import {
   ShieldCheck,
   Sparkles,
   Wind,
+  Wrench,
   type LucideIcon,
 } from "@/components/icons";
 
@@ -24,6 +26,7 @@ export const CATEGORY_ICONS: Record<string, LucideIcon> = {
   Eraser,
   Gauge,
   Hammer,
+  Layers,
   Leaf,
   MessagesSquare,
   PaintRoller,
@@ -32,4 +35,5 @@ export const CATEGORY_ICONS: Record<string, LucideIcon> = {
   ShieldCheck,
   Sparkles,
   Wind,
+  Wrench,
 };

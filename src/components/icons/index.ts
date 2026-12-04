@@ -50,5 +50,7 @@ export {
   ScanSearch,
   Sparkles,
   Wind,
+  Wrench,
+  Layers,
 } from "lucide-react";
 export type { LucideIcon } from "lucide-react";

@@ -2,14 +2,15 @@ import Image from "next/image";
 import { Container } from "@/components/ui/Container";
 import { RevealGroup, RevealItem } from "@/components/ui/Reveal";
 import type { CategoryContent } from "@/content/categories/types";
+import { principlesMode } from "@/lib/category-media";
 import { CATEGORY_ICONS } from "./icons";
 import { DraftBadge } from "./DraftBadge";
 import { SectionHead } from "./SectionHead";
 
-/** 원칙 카드 4개. 사진이 있으면 사진, 없으면 아이콘 판 */
+/** 원칙 카드 4개(사진 4장 또는 아이콘 4개 — principlesMode) */
 export function Principles({ c }: { c: CategoryContent }) {
   const p = c.principles;
-  const hasPhoto = p.items.some((it) => it.image);
+  const mode = principlesMode(p.items);
   return (
     <section id="principles" aria-labelledby="principles-title" className="scroll-mt-24 bg-brand-50 py-14 md:py-24">
       <Container>
@@ -18,16 +19,16 @@ export function Principles({ c }: { c: CategoryContent }) {
           kicker={p.kicker}
           title={p.title}
           badge={<DraftBadge draft={p.draft} />}
-          lead={hasPhoto ? "사진은 실제 작업 현장입니다." : undefined}
+          lead={mode.lead}
         />
         <RevealGroup stagger={0.06} className="mt-8 grid gap-4 sm:mt-12 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
           {p.items.map((it, i) => {
-            const Icon = it.icon ? CATEGORY_ICONS[it.icon] : undefined;
+            const Icon = (it.icon && CATEGORY_ICONS[it.icon]) || CATEGORY_ICONS.Sparkles;
             return (
               <RevealItem key={it.title} variant="up">
-                <article className="flex h-full flex-col overflow-hidden rounded-3xl border border-brand-200 bg-white">
-                  <div className={`relative border-b-2 border-brand-600 bg-brand-100 sm:aspect-[4/3] ${it.image ? "aspect-[16/10]" : "h-28 sm:h-auto"}`}>
-                    {it.image ? (
+                <article className="flex h-full flex-col overflow-hidden rounded-3xl border border-brand-200 bg-white" data-principle-card={mode.photo ? "photo" : "icon"}>
+                  <div className={`relative border-b-2 border-brand-600 bg-brand-100 sm:aspect-[4/3] ${mode.photo ? "aspect-[16/10]" : "h-28 sm:h-auto"}`}>
+                    {mode.photo && it.image ? (
                       <Image
                         src={it.image.src}
                         alt={it.image.alt}
@@ -39,7 +40,7 @@ export function Principles({ c }: { c: CategoryContent }) {
                     ) : (
                       <div className="flex h-full items-center justify-center">
                         <span className="flex size-16 items-center justify-center rounded-3xl bg-white text-brand-600 shadow-sm ring-1 ring-brand-200 sm:size-20">
-                          {Icon && <Icon aria-hidden className="size-10" strokeWidth={1.75} />}
+                          <Icon aria-hidden className="size-10" strokeWidth={1.75} />
                         </span>
                       </div>
                     )}

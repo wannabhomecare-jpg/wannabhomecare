@@ -34,7 +34,8 @@ test("MP4 검사: 날짜·위치·기기 태그를 찾고, 깨끗한 파일은 �
 test("public/real/ 의 사진·영상에 메타데이터가 없다", async () => {
   const walk = (d) => readdirSync(d).flatMap((n) => (statSync(path.join(d, n)).isDirectory() ? walk(path.join(d, n)) : [path.join(d, n)]));
   const files = walk("public/real");
-  assert.ok(files.length >= 24);
+  // Phase 2g: 원칙 사진 5장 · 예전 작업 과정 5장 · 예전 현관 1장을 지우고, 작업 과정 5장 · 현관 1장을 넣었다(26 → 21)
+  assert.ok(files.length >= 21);
   for (const f of files) {
     if (/\.(webp|jpe?g|png)$/i.test(f)) assert.deepEqual(await imageMetaProblems(f), [], f);
     if (/\.mp4$/i.test(f)) {

@@ -77,12 +77,7 @@ export const clean: CategoryContent = {
       {
         "title": "완전 탈거 청소",
         "body": "서랍, 환풍구, 조명 커버 등 파손 우려가 없는 탈거 가능한 부분은 모두 탈거해서 청소합니다.",
-        "image": {
-          "src": "/real/clean/principle-1.webp",
-          "alt": "청소를 위해 빼낸 수납장 서랍",
-          "focus": "center",
-          "kind": "real"
-        }
+        "icon": "Wrench"
       },
       {
         "title": "친환경 세제 사용",
@@ -92,12 +87,7 @@ export const clean: CategoryContent = {
       {
         "title": "자재 특성을 고려한 맞춤 케어",
         "body": "대리석, 마루, 타일 등 소재 특성을 고려한 전용 세정 케어.",
-        "image": {
-          "src": "/real/clean/principle-3.webp",
-          "alt": "청소 후 윤이 나는 거실 마루",
-          "focus": "center 60%",
-          "kind": "real"
-        }
+        "icon": "Layers"
       },
       {
         "title": "1:1 원스톱 전담 소통방 운영",
@@ -255,9 +245,9 @@ export const clean: CategoryContent = {
       {
         "name": "현관",
         "image": {
-          "src": "/real/clean/scope-entry.webp",
-          "alt": "현관에서 본 청소를 마친 복도",
-          "focus": "center 60%",
+          "src": "/real/clean/scope-entry-v2.webp",
+          "alt": "청소를 마친 현관 신발장 안쪽과 바닥 타일",
+          "focus": "center",
           "kind": "real"
         },
         "items": [
