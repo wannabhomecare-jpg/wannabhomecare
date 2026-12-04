@@ -34,19 +34,22 @@ export function CleanScope({ scope }: { scope: Scope }) {
         ))}
       </div>
       <div id="scope-panel" role="tabpanel" aria-labelledby={`scope-tab-${i}`} className="mt-6 grid gap-6 lg:grid-cols-[1.15fr_1fr] lg:items-center lg:gap-10">
-        <button
-          type="button"
-          onClick={() => setZoom(i)}
-          aria-label={`${room.image.alt} 크게 보기`}
-          data-zoom="scope"
-          className="relative block aspect-[4/3] w-full cursor-zoom-in overflow-hidden rounded-3xl bg-brand-100 focus-visible:outline-3 focus-visible:outline-offset-[-3px] focus-visible:outline-brand-600"
-        >
-          <Image key={room.image.src} src={room.image.src} alt={room.image.alt} fill sizes="(min-width: 1024px) 620px, 100vw" style={{ objectPosition: room.image.focus }} className="object-cover" />
-          <span className="absolute top-3 right-3 rounded-full bg-brand-950/70 px-2.5 py-1 text-[11px] font-bold text-white">실제 현장 사진</span>
-          <span aria-hidden className="absolute right-3 bottom-3 flex size-9 items-center justify-center rounded-full bg-brand-950/70 text-white">
-            <ZoomIn className="size-5" strokeWidth={2.5} />
-          </span>
-        </button>
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setZoom(i)}
+            aria-label={`${room.image.alt} 크게 보기`}
+            data-zoom="scope"
+            className="relative block aspect-[4/3] w-full cursor-zoom-in overflow-hidden rounded-3xl bg-brand-100 focus-visible:outline-3 focus-visible:outline-offset-[-3px] focus-visible:outline-brand-600"
+          >
+            <Image key={room.image.src} src={room.image.src} alt={room.image.alt} fill sizes="(min-width: 1024px) 620px, 100vw" style={{ objectPosition: room.image.focus }} className="object-cover" />
+            <span aria-hidden className="absolute right-3 bottom-3 flex size-9 items-center justify-center rounded-full bg-brand-950/70 text-white">
+              <ZoomIn className="size-5" strokeWidth={2.5} />
+            </span>
+          </button>
+          {/* 사진 종류 표시는 버튼 밖에 둔다(버튼 이름과 보이는 글자가 섞이지 않게). 누르면 아래 버튼으로 간다 */}
+          <span className="pointer-events-none absolute top-3 right-3 rounded-full bg-brand-950/70 px-2.5 py-1 text-[11px] font-bold text-white">실제 현장 사진</span>
+        </div>
         <div>
           <p className="text-[15px] font-extrabold text-brand-600">{room.items.length}개 항목</p>
           <ul className="mt-3 flex flex-wrap gap-2">

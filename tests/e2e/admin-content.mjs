@@ -5,7 +5,7 @@
  * 실행: BASE_URL=... node --env-file=.env.local tests/e2e/admin-content.mjs [캡처폴더]
  */
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import sharp from "sharp";
 
@@ -207,27 +207,50 @@ if (!PW || !service) {
       await sw.click();
       step("맨 위 스위치를 눌러 끄기");
       await until(async () => (await readKey("live_board"))?.enabled === false);
-      const rowsOnHome = async () => {
+      /** 메인 첫 화면 오른쪽 칸: 목록 줄 수 · 견적 시작 카드가 있는지 */
+      const home = async () => {
         const p = await ctx.newPage();
         await p.goto(`${BASE}/?t=${Date.now()}`, { waitUntil: "load" });
-        await p
-          .locator("[data-row-id]")
-          .first()
-          .waitFor({ timeout: 5000 })
-          .catch(() => {});
-        const n = await p.locator("[data-row-id]").count();
+        const aside = p.locator('aside[aria-label="견적 접수 현황"]');
+        await aside.waitFor();
+        const state = {
+          rows: await aside.locator("[data-row-id]").count(),
+          start: await aside.getByText("FREE QUOTE").count(),
+        };
         await p.close();
-        return n;
+        return state;
       };
-      await until(async () => (await rowsOnHome()) === 0);
+      await until(async () => {
+        const h = await home();
+        return h.rows === 0 && h.start > 0;
+      });
       await sw.click();
       step("다시 눌러 켜기");
       await until(async () => (await readKey("live_board"))?.enabled === true);
+      // 오픈 단계(production)는 실제 접수가 MIN_REAL_ROWS 줄보다 적으면 켜도 견적 시작 카드를 둔다(src/lib/live-board.ts planBoard)
+      const stage = (await (await fetch(`${BASE}/version.json?t=${Date.now()}`)).json()).stage;
+      const minReal = Number(
+        readFileSync("src/lib/live-board.ts", "utf8").match(/MIN_REAL_ROWS\s*=\s*(\d+)/)?.[1] ?? 5,
+      );
+      const realCount = (
+        await (
+          await fetch(`${supa}/rest/v1/quote_request_board?select=id&limit=40`, {
+            headers: { apikey: anon },
+          })
+        ).json()
+      ).length;
+      if (stage === "production" && realCount < minReal) {
+        await page.waitForTimeout(3000);
+        const h = await home();
+        assert.equal(h.rows, 0);
+        assert.ok(h.start > 0, "견적 시작 카드가 없음");
+        return `끔 → 견적 시작 카드 · 켬 → 저장됨(enabled true). 오픈 단계에서 실제 접수 ${realCount}줄 < ${minReal}줄이라 켜도 견적 시작 카드(규칙대로)`;
+      }
       const n = await until(async () => {
-        const c = await rowsOnHome();
+        const c = (await home()).rows;
         return c > 0 ? c : false;
       });
-      return `끔 → 목록 0줄 · 켬 → ${n}줄`;
+      return `끔 → 목록 0줄 · 견적 시작 카드 · 켬 → ${n}줄`;
     });
 
     await check(

@@ -38,17 +38,7 @@ export function BeforeAfterSide({
       <div className={`grid gap-3 sm:gap-4 ${portrait ? "grid-cols-2" : "grid-cols-1 sm:grid-cols-2"}`}>
         {(["before", "after"] as const).map((which, i) => {
           const alt = baAlt(item, which, badges);
-          const photo = (
-            <>
-              <Image src={item[which].url} alt={alt} fill sizes={sizes} className="object-cover" onLoad={imgLoaded} />
-              <span
-                className={`absolute top-2.5 left-2.5 z-10 rounded-full px-3 py-1 text-[13px] font-bold text-white sm:top-3 sm:left-3 ${i === 0 ? "bg-brand-950/85" : "bg-brand-600"}`}
-              >
-                {badges[i]}
-              </span>
-              <KindTag>{labels[i]}</KindTag>
-            </>
-          );
+          const photo = <Image src={item[which].url} alt={alt} fill sizes={sizes} className="object-cover" onLoad={imgLoaded} />;
           return (
             <figure key={which} data-ba-side-photo={which} className="relative overflow-hidden rounded-2xl bg-brand-100" style={{ aspectRatio: ratio }}>
               {onOpen ? (
@@ -63,6 +53,13 @@ export function BeforeAfterSide({
               ) : (
                 photo
               )}
+              {/* 전/후 배지와 사진 종류 표시는 버튼 밖에 둔다(버튼 이름과 보이는 글자가 섞이지 않게). 누르면 아래 버튼으로 간다 */}
+              <span
+                className={`pointer-events-none absolute top-2.5 left-2.5 z-10 rounded-full px-3 py-1 text-[13px] font-bold text-white sm:top-3 sm:left-3 ${i === 0 ? "bg-brand-950/85" : "bg-brand-600"}`}
+              >
+                {badges[i]}
+              </span>
+              <KindTag>{labels[i]}</KindTag>
             </figure>
           );
         })}
