@@ -8,7 +8,7 @@
 | --- | --- | --- | --- | --- |
 | 0 | 확인·준비, CLAUDE.md 규칙 변경 | 완료 | 0b59c3e | 12-04 |
 | 1 | 바로 고치는 사진(원칙 카드 · 에어컨 작업 과정 · 현관) | 완료 | 585b203 | 12-04 |
-| 2 | 전·후 사진 새 틀(가로로 크게 · 종류 표시 · 새 짝 · 예전 짝 정리) | 진행 중(코드 배포) | — | — |
+| 2 | 전·후 사진 새 틀(가로로 크게 · 종류 표시 · 새 짝 · 예전 짝 정리) | 완료 | 79062fa(코드) · 데이터 12-04 | 12-04 |
 | 3 | 사진 크게 보기 | 대기 | — | — |
 | 4 | 연출 이미지 준비(AI) | 대기 | — | — |
 | 5 | 연출 이미지 적용(에어컨 · 줄눈 · 탄성코트 · 새집증후군 효과 · 원칙 카드) | 대기 | — | — |
@@ -70,3 +70,67 @@
 새로 넣은 `public/real/` 파일 6개는 메타데이터(EXIF·XMP·ICC)가 없다(`tests/media-meta.test.mjs`).
 
 검증(실제 주소 585b203, 1440 · 390): `/clean` · `/aircon` · `/kirby` · `/newhome` 원칙 4칸 모두 아이콘 카드, `/aircon` 작업 과정 `process-1..5`, `/clean` 청소 범위 '현관' `scope-entry-v2`, 깨진 이미지 0, 콘솔 에러 0. 캡처 `docs/reports/phase-2g/step1-*`.
+
+## 2. 전·후 사진 새 틀
+
+### 코드 (79062fa — 데이터보다 먼저 배포)
+
+| 무엇을 | 바꾼 내용 |
+| --- | --- |
+| 데이터(2-1) | `BeforeAfterItem` 에 `display`(slider · side, 없으면 slider) · `kind`(real · staged · ai, 없으면 real) · `proof`(staged 의 실제 후 사진) · `effect`(fumes · sparkle) · `points`(0~1 좌표, 최대 24개). `normalizeBeforeAfter` 가 읽고 지킨다(틀린 값은 기본값 · 버림). 단위 테스트 2개 |
+| 겹쳐 보기(2-2) | 틀 너비 가로 `min(100%, 920px, 72svh × 비율)` · 세로 `min(100%, 480px, …)`, 휴대폰은 좌우 여백 12px 만 남김. `sizes` 가로 `(min-width: 1024px) 920px, 94vw` · 세로 `(min-width: 640px) 480px, 94vw`. 손잡이 PC 56px. 처음 보일 때 손잡이 50 → 38 → 62 → 50(1.2초) 한 번 — 만지면 멈춤, 화면당 한 번, 움직임 줄이기면 안 함 |
+| 나란히 보기(2-2) | `data-ba-side`, 최대 880px. 세로 사진 2칸, 가로 사진 휴대폰 1칸 · PC 2칸. 두 칸 비율은 후 사진 비율, `object-cover`. 사진마다 전/후 배지와 종류 표시 |
+| 종류 표시(2-2) | 겹쳐 보기 틀 안 왼쪽 아래(12px 이상, 어두운 반투명 바탕): real "실제 현장 사진" · staged "전: 실제 사진 · 후: 연출 이미지" · ai "AI 연출 이미지" · fumes "연출 이미지". 틀 아래 안내 문장도 종류별 고정(`src/lib/before-after-view.ts`). 대체 텍스트 끝에 "(연출 이미지)". 관리자에서 끄거나 고치는 길 없음 |
+| 구역 제목(2-2) | 공개된 짝에 real 이 없으면 `titleWhenStaged` — 줄눈 "줄눈 시공 전과 후, 한눈에 비교해 보세요" · 탄성코트 "탄성코트 시공 전과 후, 한눈에 비교해 보세요" · 새집증후군 "보이지 않는 유해물질, 시공 전과 후" |
+| 짝 바꾸기 | 새 짝 사진을 보이지 않게 먼저 불러온 뒤 한 번에 바꿈(빈 틀 깜빡임 없음, 느리면 2.5초 뒤 바꿈) |
+| 안내 문구(2-3) | 청소 `beforeAfter.note` → "실제 입주청소 현장 사진입니다. 같은 자리에서 찍은 전·후 사진을 비교하기 쉽게 각도와 크기만 맞췄습니다." 에어컨은 그대로 |
+| 관리자(2-4) | 맨 위 안내 "같은 자리·같은 각도에서, 휴대폰을 가로로 들고 찍은 전·후 사진이 가장 좋습니다." '새 짝 추가'와 목록 줄마다 보기 방식 · 사진 종류(도움말 포함), `후 사진만 연출`이면 '실제 작업 후 사진(선택)'. 목록 줄에 지금 보기 방식 · 종류 · 크기. 저장 액션 `updateBeforeAfterMeta` · `setBeforeAfterProof` · `removeBeforeAfterProof`(zod 확인, 효과는 그대로 둠). 삭제 때 실제 후 사진 파일도 지움 |
+
+### 데이터 (`scripts/phase2g-media.mjs`, 두 번 실행해도 같음)
+
+- 넣기(2-5): `--only=clean,aircon` 로 실행. 새집증후군 짝은 연무 효과 코드가 배포된 뒤 5단계에서 넣는다(코드보다 데이터가 먼저 보이지 않게).
+- 에어컨 사진 10장은 시계 방향 90° 회전만 함(1200×1600 → 1600×1200, WebP 품질 90, 메타데이터 없음). 확인: 송풍팬 전은 어두운 부분 위 · 민트 팬 아래, 필터 전은 큰 필터 위 · 흰 그릴 아래.
+- 같은 명령 두 번째 실행: 올림 0 · 이미 있음 18 · 더함 0 · 바꿈 0 · 같음 9.
+- 사진 주소 18개 모두 200.
+- 정리(2-6, `--cleanup`): 새 9쌍이 공개돼 있고 사진이 열리는지 확인한 뒤 실행. 실제 주소가 예전 사진을 더 이상 쓰지 않을 때까지 기다렸다가 파일을 지웠다(화면 캐시 60초 동안 깨진 사진이 보이지 않게).
+
+| 바꾸기 전 | 바꾼 뒤 |
+| --- | --- |
+| 청소: seed-clean-bath · kitchen · veranda · window (모두 공개, 세로·정사각 섞임) | 청소: p2f-clean-window · veranda · bath · bath-floor (공개, 1600×1200, 겹쳐 보기, real) · seed-clean-kitchen(비공개, 나란히 보기) |
+| 에어컨: seed-aircon-fan · fan-fin · vane · filter (모두 공개, 세로) | 에어컨: p2g-aircon-fan · drain · coil · vane · filter (공개, 1600×1200, 나란히 보기, real) · seed-aircon-fan-fin(비공개, 나란히 보기) |
+
+| id | 라벨 | 종류 | 보기 | 순서 | 저장 위치 |
+| --- | --- | --- | --- | --- | --- |
+| p2f-clean-window | 창틀 | real | slider | 1 | before-after/clean/p2f/window-* |
+| p2f-clean-veranda | 베란다 | real | slider | 2 | before-after/clean/p2f/veranda-* |
+| p2f-clean-bath | 욕실 | real | slider | 3 | before-after/clean/p2f/bath-* |
+| p2f-clean-bath-floor | 욕실 바닥 | real | slider | 4 | before-after/clean/p2f/bath-floor-* |
+| p2g-aircon-fan | 송풍팬 | real | side | 1 | before-after/aircon/p2g/fan-before · fan-after-real |
+| p2g-aircon-drain | 드레인판 | real | side | 2 | before-after/aircon/p2g/drain-* |
+| p2g-aircon-coil | 냉각핀 | real | side | 3 | before-after/aircon/p2g/coil-* |
+| p2g-aircon-vane | 토출구 날개 | real | side | 4 | before-after/aircon/p2g/vane-* |
+| p2g-aircon-filter | 필터 | real | side | 5 | before-after/aircon/p2g/filter-* |
+
+지운 항목 6개: `seed-clean-window` · `seed-clean-bath` · `seed-clean-veranda` · `seed-aircon-fan` · `seed-aircon-vane` · `seed-aircon-filter`(같은 자리를 새로 맞춘 사진으로 바꿈. 예전 베란다 '전' 사진에는 택배 송장과 창밖 간판이 보였다). 이전 실행 흔적(`p2e-` · `p2f-aircon-` · `v2/`)은 없었다.
+
+지운 파일 12개(모두 그 항목의 전·후 경로, `before-after/` 아래): `before-after/clean/{window,bath,veranda}-{before,after}.webp`, `before-after/aircon/{fan,vane,filter}-{before,after}.webp`.
+
+비공개로 남긴 항목: `seed-clean-kitchen` · `seed-aircon-fan-fin`(`published: false`, `display: side`). 목록에 없어 건드리지 않은 항목: 없음.
+
+새 베란다 '전' 사진의 상자 라벨 · 종이는 원본 해상도(1600×1200)에서도 글자를 읽을 수 없는 제품 표기다(확대해 확인).
+
+### 검증 (실제 주소)
+
+| 무엇을 | 결과 |
+| --- | --- |
+| `/clean` 탭 | 창틀 · 베란다 · 욕실 · 욕실 바닥 4개, 모두 겹쳐 보기, 표시 "실제 현장 사진", 안내 문장 새 문구 |
+| 겹쳐 보기 틀 너비 | 1440×1000 에서 920px(높이 690), 390×844 에서 366px(높이 275) — 4쌍 모두 |
+| 50% 이어짐 | 레일 4줄 · 바닥 줄눈 · 변기 · 세면대가 손잡이 선을 넘어 이어짐(캡처 + 두 장 50% 겹침 확인) |
+| 손잡이 | 키보드 50 → 60 → 40, Home/End, 마우스 끌기 → 20, 터치 끌기 → 85(e2e `category-flow` 14개 모두 통과, 실제 주소) |
+| 안내 움직임 | 50 → 38 → 62 → 50 한 번, 만지면 그 자리에 멈춤, 움직임 줄이기면 50 그대로 |
+| `/aircon` | 송풍팬 · 드레인판 · 냉각핀 · 토출구 날개 · 필터 5개, 가로 사진 나란히 보기(1440: 432×324 두 칸, 390: 366×275 위아래), 표시 "실제 현장 사진", 오른쪽 '전후' 바로가기 있음 |
+| `/kirby` · `/grout` · `/coating` · `/newhome` | 전·후 칸 숨김 |
+| 화면 캐시 | 데이터 바꾼 뒤 1분 넘게 지나 두 번 열어 새 항목 확인 |
+| 콘솔 에러 | 0 |
+
+캡처: `docs/reports/phase-2g/step2-clean-<짝>-0-50-100-{1440,390}.webp`(0 · 50 · 100% 가로로 이어 붙임), `step2-aircon-side-{1440,390}.webp`.
