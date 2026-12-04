@@ -58,6 +58,7 @@ const SECTION: Record<string, string> = {
 
 const WORD: Record<string, string> = {
   title: "제목",
+  titleWhenStaged: "제목(연출 사진만 있을 때)",
   body: "본문",
   kicker: "작은 제목",
   lead: "이끄는 문장",

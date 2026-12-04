@@ -14,9 +14,12 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getBeforeAfter, getReviewCaptures, setSiteContent } from "@/lib/site-content";
 import { SERVICE_KEYS, type ServiceKey } from "@/lib/services";
 import {
+  BA_DISPLAYS,
+  BA_KINDS,
   BEFORE_AFTER_KEY,
   REVIEWS_KEY,
   SITE_MEDIA_BUCKET,
+  beforeAfterPaths,
   moveItem,
   nextOrder,
   publicMediaUrl,
@@ -34,6 +37,8 @@ const serviceKey = z.enum(SERVICE_KEYS);
 const label = z.string().trim().min(1, "이름을 적어 주세요.").max(30, "이름은 30자 안으로 적어 주세요.");
 const caption = z.string().trim().max(60, "설명은 60자 안으로 적어 주세요.");
 const id = z.string().min(1).max(80);
+const display = z.enum(BA_DISPLAYS, { message: "보기 방식을 골라 주세요." });
+const kind = z.enum(BA_KINDS, { message: "사진 종류를 골라 주세요." });
 
 function fail(error: string): { ok: false; error: string } {
   return { ok: false, error };
@@ -90,21 +95,40 @@ async function run<T>(fn: () => Promise<T[]>): Promise<MediaResult<T>> {
 // 전·후 사진
 // ============================================================
 
+/** 폼에 실제 작업 후 사진(proof)이 들어 있는지 */
+const hasFile = (v: FormDataEntryValue | null) => v instanceof File && v.size > 0;
+
 export async function addBeforeAfter(fd: FormData): Promise<BaResult> {
   await assertAdmin();
   const parsed = z
-    .object({ service: serviceKey, label, caption })
-    .safeParse({ service: fd.get("service"), label: fd.get("label"), caption: fd.get("caption") ?? "" });
+    .object({ service: serviceKey, label, caption, display, kind })
+    .safeParse({
+      service: fd.get("service"),
+      label: fd.get("label"),
+      caption: fd.get("caption") ?? "",
+      display: fd.get("display") ?? "slider",
+      kind: fd.get("kind") ?? "real",
+    });
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "입력값을 확인해 주세요.");
   const { service } = parsed.data;
+  // 실제 작업 후 사진은 '후 사진만 연출'일 때만 받는다
+  const withProof = parsed.data.kind === "staged" && hasFile(fd.get("proof"));
   return run(async () => {
     const uid = randomUUID();
-    const before = await store(fd.get("before"), `before-after/${service}/${uid}-before.webp`);
-    let after: MediaFile;
+    const saved: string[] = [];
+    let before: MediaFile, after: MediaFile;
+    let proof: MediaFile | undefined;
     try {
+      before = await store(fd.get("before"), `before-after/${service}/${uid}-before.webp`);
+      saved.push(before.path);
       after = await store(fd.get("after"), `before-after/${service}/${uid}-after.webp`);
+      saved.push(after.path);
+      if (withProof) {
+        proof = await store(fd.get("proof"), `before-after/${service}/${uid}-proof.webp`);
+        saved.push(proof.path);
+      }
     } catch (e) {
-      await removeFiles([before.path]);
+      await removeFiles(saved);
       throw e;
     }
     const items = await getBeforeAfter();
@@ -118,6 +142,9 @@ export async function addBeforeAfter(fd: FormData): Promise<BaResult> {
       order: nextOrder(items.filter((x) => x.service === service)),
       // 새 짝은 확인한 뒤 공개한다
       published: false,
+      display: parsed.data.display,
+      kind: parsed.data.kind,
+      ...(proof ? { proof } : {}),
     };
     const next = [...items, item];
     await setSiteContent(BEFORE_AFTER_KEY, next);
@@ -126,9 +153,13 @@ export async function addBeforeAfter(fd: FormData): Promise<BaResult> {
   });
 }
 
-export async function updateBeforeAfterText(itemId: string, input: { label: string; caption: string }): Promise<BaResult> {
+/** 이름 · 설명 · 보기 방식 · 사진 종류 고치기. 효과(effect · points)는 관리자에서 고치지 않는다(그대로 둔다) */
+export async function updateBeforeAfterMeta(
+  itemId: string,
+  input: { label: string; caption: string; display: string; kind: string },
+): Promise<BaResult> {
   await assertAdmin();
-  const p = z.object({ itemId: id, label, caption }).safeParse({ itemId, ...input });
+  const p = z.object({ itemId: id, label, caption, display, kind }).safeParse({ itemId, ...input });
   if (!p.success) return fail(p.error.issues[0]?.message ?? "입력값을 확인해 주세요.");
   return run(async () => {
     const items = await getBeforeAfter();
@@ -138,9 +169,62 @@ export async function updateBeforeAfterText(itemId: string, input: { label: stri
       if (x.id !== itemId) return x;
       const { caption: _old, ...rest } = x;
       void _old;
-      return { ...rest, label: p.data.label, ...(p.data.caption ? { caption: p.data.caption } : {}) };
+      return {
+        ...rest,
+        label: p.data.label,
+        ...(p.data.caption ? { caption: p.data.caption } : {}),
+        display: p.data.display,
+        kind: p.data.kind,
+      };
     });
     await setSiteContent(BEFORE_AFTER_KEY, next);
+    refresh([target.service]);
+    return next;
+  });
+}
+
+/** '후 사진만 연출' 짝에 실제 작업 후 사진을 올리거나 바꾼다(예전 파일은 지운다) */
+export async function setBeforeAfterProof(fd: FormData): Promise<BaResult> {
+  await assertAdmin();
+  const itemId = fd.get("itemId");
+  if (!id.safeParse(itemId).success) return fail("입력값을 확인해 주세요.");
+  return run(async () => {
+    const items = await getBeforeAfter();
+    const target = items.find((x) => x.id === itemId);
+    if (!target) throw new Error("이미 지워진 항목이에요.");
+    if (target.kind !== "staged") throw new Error("'후 사진만 연출'인 짝에만 실제 작업 후 사진을 올릴 수 있어요.");
+    const proof = await store(fd.get("proof"), `before-after/${target.service}/${randomUUID()}-proof.webp`);
+    const old = target.proof?.path;
+    const next = items.map((x) => (x.id === target.id ? { ...x, proof } : x));
+    try {
+      await setSiteContent(BEFORE_AFTER_KEY, next);
+    } catch (e) {
+      await removeFiles([proof.path]);
+      throw e;
+    }
+    if (old) await removeFiles([old]).catch(() => {});
+    refresh([target.service]);
+    return next;
+  });
+}
+
+/** 실제 작업 후 사진 빼기(파일도 지운다) */
+export async function removeBeforeAfterProof(itemId: string): Promise<BaResult> {
+  await assertAdmin();
+  if (!id.safeParse(itemId).success) return fail("입력값을 확인해 주세요.");
+  return run(async () => {
+    const items = await getBeforeAfter();
+    const target = items.find((x) => x.id === itemId);
+    if (!target) throw new Error("이미 지워진 항목이에요.");
+    if (!target.proof) return items;
+    const next = items.map((x) => {
+      if (x.id !== itemId) return x;
+      const { proof: _p, ...rest } = x;
+      void _p;
+      return rest;
+    });
+    await setSiteContent(BEFORE_AFTER_KEY, next);
+    await removeFiles([target.proof.path]).catch(() => {});
     refresh([target.service]);
     return next;
   });
@@ -181,7 +265,7 @@ export async function deleteBeforeAfter(itemId: string): Promise<BaResult> {
     const items = await getBeforeAfter();
     const target = items.find((x) => x.id === itemId);
     if (!target) throw new Error("이미 지워진 항목이에요.");
-    await removeFiles([target.before.path, target.after.path]);
+    await removeFiles(beforeAfterPaths(target));
     const next = items.filter((x) => x.id !== itemId);
     await setSiteContent(BEFORE_AFTER_KEY, next);
     refresh([target.service]);

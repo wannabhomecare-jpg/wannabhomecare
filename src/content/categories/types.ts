@@ -74,6 +74,9 @@ export type CategoryContent = {
     | null;
   beforeAfter: {
     title: string;
+    /** 공개된 짝에 실제 사진(real)이 하나도 없을 때(연출 이미지만 있을 때)의 제목 */
+    titleWhenStaged?: string;
+    /** 실제 사진(real) 짝의 안내 문장. 연출 짝의 문장은 코드에 고정(before-after-view.ts) */
     note: string;
     customerSpots?: string[];
     tabs?: string[];

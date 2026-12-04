@@ -82,6 +82,19 @@ await check("전·후 슬라이더: 끌기", async () => {
   return `→ ${v}`;
 });
 
+await check("전·후 표시: 겹쳐 보기 틀 안 종류 표시와 아래 안내 문장(끄는 기능 없음)", async () => {
+  await page.goto(`${BASE}/clean`, { waitUntil: "networkidle" });
+  const frame = page.locator("#before-after [data-ba-pair]:not([aria-hidden]) [data-ba-frame]");
+  const kind = (await frame.getAttribute("data-ba-kind-value")) || "real";
+  const tag = (await frame.locator("[data-ba-kind]").innerText()).trim();
+  const want = { real: "실제 현장 사진", staged: "전: 실제 사진 · 후: 연출 이미지", ai: "AI 연출 이미지" }[kind];
+  assert.equal(tag, want);
+  const note = (await page.locator("#before-after [data-ba-note]").innerText()).trim();
+  assert.ok(note.length > 10, note);
+  const tabs = await page.locator("#before-after [role=tab]").allInnerTexts();
+  return `${kind} · '${tag}' · 탭 ${tabs.length}개(${tabs.join(", ")})`;
+});
+
 await check("견적 프리셋: 청소 → 청소", async () => {
   const r = await presetAfterQuote("/clean");
   assert.equal(r.service, "clean");
@@ -101,9 +114,9 @@ await check("견적 프리셋: 컬비 → 청소 + 컬비청소 체크", async (
 
 
 await check("전·후 슬라이더: 터치 끌기", async () => {
-  const tctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const tctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
   const tp = await tctx.newPage();
-  await tp.goto(`${BASE}/aircon`, { waitUntil: "networkidle" });
+  await tp.goto(`${BASE}/clean`, { waitUntil: "networkidle" });
   const frame = tp.locator("#before-after [data-ba-frame]");
   await frame.scrollIntoViewIfNeeded();
   const box = await frame.boundingBox();
@@ -171,7 +184,9 @@ if (existsSync(RAW)) {
     for (const slug of ["clean", "aircon", "kirby", "grout", "coating", "newhome"]) {
       const c = JSON.parse(readFileSync(`${RAW}/${slug}.json`, "utf8"));
       const add = (t) => typeof t === "string" && t.length >= 6 && pool.push([slug, t]);
-      [...c.hero.chips, ...c.hero.slogan, c.hero.lead, ...c.hero.hashtags, c.notice, c.cta.title, c.beforeAfter.title].forEach(add);
+      [...c.hero.chips, ...c.hero.slogan, c.hero.lead, ...c.hero.hashtags, c.notice, c.cta.title].forEach(add);
+      // 전·후 제목: 줄눈·탄성·새집은 연출 사진만 있으면 다른 제목(titleWhenStaged), 짝이 없으면 오픈 단계에서 숨김 — 청소·에어컨만 대조
+      if (slug === "clean" || slug === "aircon") add(c.beforeAfter.title);
       for (const w of [c.why.need, c.why.diff]) [w.kicker, w.title, w.body].forEach(add);
       [c.principles.title, ...c.principles.items.flatMap((x) => [x.title, x.body])].forEach(add);
       c.process?.steps.forEach((x) => [x.title, x.body].forEach(add));

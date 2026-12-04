@@ -7,8 +7,8 @@
 | 단계 | 내용 | 상태 | 커밋 | 끝난 시각(KST) |
 | --- | --- | --- | --- | --- |
 | 0 | 확인·준비, CLAUDE.md 규칙 변경 | 완료 | 0b59c3e | 12-04 |
-| 1 | 바로 고치는 사진(원칙 카드 · 에어컨 작업 과정 · 현관) | 진행 중(배포 확인) | — | — |
-| 2 | 전·후 사진 새 틀(가로로 크게 · 종류 표시 · 새 짝 · 예전 짝 정리) | 대기 | — | — |
+| 1 | 바로 고치는 사진(원칙 카드 · 에어컨 작업 과정 · 현관) | 완료 | 585b203 | 12-04 |
+| 2 | 전·후 사진 새 틀(가로로 크게 · 종류 표시 · 새 짝 · 예전 짝 정리) | 진행 중(코드 배포) | — | — |
 | 3 | 사진 크게 보기 | 대기 | — | — |
 | 4 | 연출 이미지 준비(AI) | 대기 | — | — |
 | 5 | 연출 이미지 적용(에어컨 · 줄눈 · 탄성코트 · 새집증후군 효과 · 원칙 카드) | 대기 | — | — |
@@ -68,3 +68,5 @@
 지운 `public/real/` 파일(참조 0 확인 뒤, 11개): `clean/principle-1.webp` · `clean/principle-3.webp` · `aircon/principle-2.webp` · `aircon/principle-3.webp` · `aircon/principle-4.webp` · `aircon/work-1..5.webp` · `clean/scope-entry.webp`.
 
 새로 넣은 `public/real/` 파일 6개는 메타데이터(EXIF·XMP·ICC)가 없다(`tests/media-meta.test.mjs`).
+
+검증(실제 주소 585b203, 1440 · 390): `/clean` · `/aircon` · `/kirby` · `/newhome` 원칙 4칸 모두 아이콘 카드, `/aircon` 작업 과정 `process-1..5`, `/clean` 청소 범위 '현관' `scope-entry-v2`, 깨진 이미지 0, 콘솔 에러 0. 캡처 `docs/reports/phase-2g/step1-*`.

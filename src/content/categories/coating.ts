@@ -78,6 +78,7 @@ export const coating: CategoryContent = {
   "process": null,
   "beforeAfter": {
     "title": "같은 자리, 탄성코트 시공 전과 후",
+    "titleWhenStaged": "탄성코트 시공 전과 후, 한눈에 비교해 보세요",
     "note": "실제 시공 사진입니다.",
     "waiting": "협력업체 미정 — 시공 사진 대기"
   },

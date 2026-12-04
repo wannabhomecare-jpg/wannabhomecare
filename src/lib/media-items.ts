@@ -3,7 +3,15 @@
  * DB(site_content)에는 배열 하나로 저장하고, 순서는 order 로 정한다.
  */
 import { DEFAULT_SERVICES, SERVICE_KEYS, type ServiceKey } from "@/lib/services";
-import type { BeforeAfterItem, LegacyReviewCapture, MediaFile, ReviewCaptureData } from "@/types/database";
+import type {
+  BeforeAfterDisplay,
+  BeforeAfterItem,
+  BeforeAfterKind,
+  BeforeAfterPoint,
+  LegacyReviewCapture,
+  MediaFile,
+  ReviewCaptureData,
+} from "@/types/database";
 
 export const SITE_MEDIA_BUCKET = "site-media";
 export const BEFORE_AFTER_KEY = "before_after";
@@ -62,12 +70,35 @@ export function normalizeReviews(raw: unknown): ReviewCaptureData[] {
   return sortByOrder(out);
 }
 
+export const BA_DISPLAYS = ["slider", "side"] as const satisfies readonly BeforeAfterDisplay[];
+export const BA_KINDS = ["real", "staged", "ai"] as const satisfies readonly BeforeAfterKind[];
+const BA_EFFECTS = ["fumes", "sparkle"] as const;
+const MAX_POINTS = 24;
+
+const unit = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1;
+
+/** 효과 좌표: 0~1 안의 점·선만, 최대 24개 */
+export function normalizePoints(raw: unknown): BeforeAfterPoint[] {
+  if (!Array.isArray(raw)) return [];
+  const out: BeforeAfterPoint[] = [];
+  for (const p of raw) {
+    if (out.length >= MAX_POINTS) break;
+    const v = p as Partial<BeforeAfterPoint> | null;
+    if (!v || !unit(v.x) || !unit(v.y)) continue;
+    const line = unit(v.x2) && unit(v.y2);
+    out.push(line ? { x: v.x, y: v.y, x2: v.x2, y2: v.y2 } : { x: v.x, y: v.y });
+  }
+  return out;
+}
+
 export function normalizeBeforeAfter(raw: unknown): BeforeAfterItem[] {
   if (!Array.isArray(raw)) return [];
   const out: BeforeAfterItem[] = [];
   raw.forEach((r, i) => {
     const v = r as Partial<BeforeAfterItem>;
     if (!v || typeof v.id !== "string" || !isServiceKey(v.service) || !isMediaFile(v.before) || !isMediaFile(v.after)) return;
+    const effect = (BA_EFFECTS as readonly string[]).includes(v.effect as string) ? (v.effect as BeforeAfterItem["effect"]) : undefined;
+    const points = normalizePoints(v.points);
     out.push({
       id: v.id,
       service: v.service,
@@ -77,9 +108,19 @@ export function normalizeBeforeAfter(raw: unknown): BeforeAfterItem[] {
       after: v.after,
       order: Number.isFinite(v.order) ? (v.order as number) : i + 1,
       published: v.published === true,
+      display: (BA_DISPLAYS as readonly string[]).includes(v.display as string) ? (v.display as BeforeAfterDisplay) : "slider",
+      kind: (BA_KINDS as readonly string[]).includes(v.kind as string) ? (v.kind as BeforeAfterKind) : "real",
+      ...(isMediaFile(v.proof) ? { proof: v.proof } : {}),
+      ...(effect ? { effect } : {}),
+      ...(points.length ? { points } : {}),
     });
   });
   return sortByOrder(out);
+}
+
+/** 이 짝이 쓰는 저장소 파일(지울 때) */
+export function beforeAfterPaths(item: Pick<BeforeAfterItem, "before" | "after" | "proof">): string[] {
+  return [item.before.path, item.after.path, item.proof?.path].filter((p): p is string => !!p);
 }
 
 export function sortByOrder<T extends { order: number }>(items: T[]): T[] {

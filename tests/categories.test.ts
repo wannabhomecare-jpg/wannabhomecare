@@ -31,7 +31,16 @@ function applyPhase2g(slug: string, raw: Json) {
     toIcon(raw.principles.items[2], "Layers");
     // 1-3 청소 범위 '현관' 사진
     raw.scope.rooms[5].image = { src: "/real/clean/scope-entry-v2.webp", alt: "청소를 마친 현관 신발장 안쪽과 바닥 타일", focus: "center", kind: "real" };
+    // 2-3 전·후 안내(실제 사진 짝)
+    raw.beforeAfter.note = "실제 입주청소 현장 사진입니다. 같은 자리에서 찍은 전·후 사진을 비교하기 쉽게 각도와 크기만 맞췄습니다.";
   }
+  // 2-2 연출 사진만 있을 때의 제목
+  const whenStaged: Record<string, string> = {
+    grout: "줄눈 시공 전과 후, 한눈에 비교해 보세요",
+    coating: "탄성코트 시공 전과 후, 한눈에 비교해 보세요",
+    newhome: "보이지 않는 유해물질, 시공 전과 후",
+  };
+  if (whenStaged[slug]) raw.beforeAfter.titleWhenStaged = whenStaged[slug];
   if (slug === "aircon") {
     toIcon(raw.principles.items[1], "Wrench");
     toIcon(raw.principles.items[2], "Leaf");

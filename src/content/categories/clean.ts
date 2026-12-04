@@ -131,7 +131,7 @@ export const clean: CategoryContent = {
   },
   "beforeAfter": {
     "title": "같은 자리, 청소 전과 후",
-    "note": "실제 작업 사진입니다. 같은 집, 같은 자리에서 찍었습니다.",
+    "note": "실제 입주청소 현장 사진입니다. 같은 자리에서 찍은 전·후 사진을 비교하기 쉽게 각도와 크기만 맞췄습니다.",
     "customerSpots": [
       "창틀",
       "주방",

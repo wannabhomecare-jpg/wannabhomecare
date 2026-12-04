@@ -161,6 +161,19 @@ export type MediaFile = {
   height: number;
 };
 
+/** 전·후 보기 방식: 겹쳐 보기(손잡이) / 나란히 보기 */
+export type BeforeAfterDisplay = "slider" | "side";
+
+/**
+ * 전·후 사진 종류(2026-12-04 규칙 변경).
+ * real: 전·후 모두 실제 현장 사진 / staged: 전은 실제, 후는 오염만 지운 연출 / ai: 전·후 모두 AI 연출.
+ * staged · ai 는 화면에 표시와 안내 문장이 항상 붙는다(끄는 기능 없음).
+ */
+export type BeforeAfterKind = "real" | "staged" | "ai";
+
+/** 효과용 점·선(0~1 비율 좌표). x2·y2 가 있으면 선 */
+export type BeforeAfterPoint = { x: number; y: number; x2?: number; y2?: number };
+
 /** 전·후 사진 한 짝(site_content 키: before_after) */
 export type BeforeAfterItem = {
   id: string;
@@ -171,6 +184,15 @@ export type BeforeAfterItem = {
   after: MediaFile;
   order: number;
   published: boolean;
+  /** 없으면 slider */
+  display?: BeforeAfterDisplay;
+  /** 없으면 real */
+  kind?: BeforeAfterKind;
+  /** staged 일 때 함께 보여 줄 실제 작업 후 사진(선택) */
+  proof?: MediaFile;
+  /** 연출 효과(관리자에서 고치지 않는다): fumes = 유해물질 연무, sparkle = 줄눈 반짝임 */
+  effect?: "fumes" | "sparkle";
+  points?: BeforeAfterPoint[];
 };
 
 /** 고객 후기 캡처(site_content 키: review_captures). 이름·프로필은 가린 것만 */

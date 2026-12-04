@@ -4,15 +4,73 @@ import Image from "next/image";
 import { useState, useTransition } from "react";
 import { ArrowDown, ArrowUp, Trash2 } from "@/components/icons";
 import type { ServiceKey } from "@/lib/services";
-import type { BeforeAfterItem } from "@/types/database";
+import type { BeforeAfterDisplay, BeforeAfterItem, BeforeAfterKind } from "@/types/database";
 import { ratioMismatch, sortByOrder } from "@/lib/media-items";
 import { toWebp, type PreparedImage } from "@/lib/image-webp";
-import { addBeforeAfter, deleteBeforeAfter, moveBeforeAfter, publishBeforeAfter, updateBeforeAfterText, type MediaResult } from "../media/actions";
+import {
+  addBeforeAfter,
+  deleteBeforeAfter,
+  moveBeforeAfter,
+  publishBeforeAfter,
+  removeBeforeAfterProof,
+  setBeforeAfterProof,
+  updateBeforeAfterMeta,
+  type MediaResult,
+} from "../media/actions";
 
 type Svc = { key: ServiceKey; name: string };
 const input = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
 const lbl = "block text-xs font-bold text-slate-700";
 const btn = "inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-bold transition disabled:opacity-50";
+
+export const DISPLAY_LABEL: Record<BeforeAfterDisplay, string> = { slider: "겹쳐 보기(손잡이)", side: "나란히 보기" };
+export const KIND_LABEL: Record<BeforeAfterKind, string> = { real: "실제 사진(전·후 모두)", staged: "후 사진만 연출", ai: "AI 연출(전·후 모두)" };
+export const DISPLAY_HELP = "두 사진의 구도가 같으면 '겹쳐 보기', 각도가 다르면 '나란히 보기'를 고르세요.";
+export const KIND_HELP = "연출을 고르면 사진에 '연출 이미지' 표시가 붙습니다. 실제 사진만 '실제 사진'으로 올려 주세요.";
+
+/** 보기 방식 · 사진 종류 고르기(새 짝 · 목록 공통) */
+export function DisplayKindFields({
+  display,
+  kind,
+  onDisplay,
+  onKind,
+  idPrefix,
+  compact = false,
+}: {
+  display: BeforeAfterDisplay;
+  kind: BeforeAfterKind;
+  onDisplay: (v: BeforeAfterDisplay) => void;
+  onKind: (v: BeforeAfterKind) => void;
+  idPrefix: string;
+  compact?: boolean;
+}) {
+  return (
+    <>
+      <label>
+        <span className={lbl}>보기 방식</span>
+        <select id={`${idPrefix}-display`} className={input} value={display} onChange={(e) => onDisplay(e.target.value as BeforeAfterDisplay)}>
+          {(Object.keys(DISPLAY_LABEL) as BeforeAfterDisplay[]).map((k) => (
+            <option key={k} value={k}>
+              {DISPLAY_LABEL[k]}
+            </option>
+          ))}
+        </select>
+        {!compact && <span className="mt-1 block text-xs text-slate-600">{DISPLAY_HELP}</span>}
+      </label>
+      <label>
+        <span className={lbl}>사진 종류</span>
+        <select id={`${idPrefix}-kind`} className={input} value={kind} onChange={(e) => onKind(e.target.value as BeforeAfterKind)}>
+          {(Object.keys(KIND_LABEL) as BeforeAfterKind[]).map((k) => (
+            <option key={k} value={k}>
+              {KIND_LABEL[k]}
+            </option>
+          ))}
+        </select>
+        {!compact && <span className="mt-1 block text-xs text-slate-600">{KIND_HELP}</span>}
+      </label>
+    </>
+  );
+}
 
 function Thumb({ src, alt }: { src: string; alt: string }) {
   return (
@@ -28,6 +86,9 @@ function AddForm({ services, onDone }: { services: Svc[]; onDone: (r: MediaResul
   const [caption, setCaption] = useState("");
   const [before, setBefore] = useState<PreparedImage | null>(null);
   const [after, setAfter] = useState<PreparedImage | null>(null);
+  const [proof, setProof] = useState<PreparedImage | null>(null);
+  const [display, setDisplay] = useState<BeforeAfterDisplay>("slider");
+  const [kind, setKind] = useState<BeforeAfterKind>("real");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pending, start] = useTransition();
@@ -80,6 +141,14 @@ function AddForm({ services, onDone }: { services: Svc[]; onDone: (r: MediaResul
           <span className={lbl}>후 사진</span>
           <input type="file" accept="image/jpeg,image/png,image/webp" className={input} onChange={(e) => pick(e.target.files?.[0], setAfter, "after.webp")} />
         </label>
+        <DisplayKindFields display={display} kind={kind} onDisplay={setDisplay} onKind={setKind} idPrefix="ba-new" />
+        {kind === "staged" && (
+          <label>
+            <span className={lbl}>실제 작업 후 사진(선택)</span>
+            <input type="file" accept="image/jpeg,image/png,image/webp" className={input} onChange={(e) => pick(e.target.files?.[0], setProof, "proof.webp")} />
+            <span className="mt-1 block text-xs text-slate-600">화면의 &apos;실제 … 후 사진 보기&apos; 버튼으로 보여 줍니다.</span>
+          </label>
+        )}
         <div className="flex items-end">
           <button
             type="button"
@@ -92,11 +161,15 @@ function AddForm({ services, onDone }: { services: Svc[]; onDone: (r: MediaResul
               fd.set("caption", caption);
               fd.set("before", before!.file);
               fd.set("after", after!.file);
+              fd.set("display", display);
+              fd.set("kind", kind);
+              if (kind === "staged" && proof) fd.set("proof", proof.file);
               start(async () => {
                 const r = await addBeforeAfter(fd);
                 if (r.ok) {
                   setLabel("");
                   setCaption("");
+                  setProof(null);
                   onDone(r, "저장했어요. 확인한 뒤 '공개'를 켜 주세요.");
                 } else setErr(r.error);
               });
@@ -125,9 +198,13 @@ function AddForm({ services, onDone }: { services: Svc[]; onDone: (r: MediaResul
 function Row({ item, first, last, onResult }: { item: BeforeAfterItem; first: boolean; last: boolean; onResult: (r: MediaResult<BeforeAfterItem>, ok?: string) => void }) {
   const [label, setLabel] = useState(item.label);
   const [caption, setCaption] = useState(item.caption ?? "");
+  const [display, setDisplay] = useState<BeforeAfterDisplay>(item.display ?? "slider");
+  const [kind, setKind] = useState<BeforeAfterKind>(item.kind ?? "real");
+  const [proofErr, setProofErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const dirty = label !== item.label || caption !== (item.caption ?? "");
+  const dirty = label !== item.label || caption !== (item.caption ?? "") || display !== (item.display ?? "slider") || kind !== (item.kind ?? "real");
   const act = (fn: () => Promise<MediaResult<BeforeAfterItem>>, ok?: string) => start(async () => onResult(await fn(), ok));
+  const savedKind = item.kind ?? "real";
   return (
     <li className="flex flex-wrap items-center gap-3 py-3" data-ba-row={item.id}>
       <Thumb src={item.before.url} alt={`${item.label} 전`} />
@@ -135,11 +212,63 @@ function Row({ item, first, last, onResult }: { item: BeforeAfterItem; first: bo
       <div className="grid min-w-[200px] flex-1 gap-1.5">
         <input aria-label="이름" className={input} value={label} maxLength={30} onChange={(e) => setLabel(e.target.value)} />
         <input aria-label="설명" className={input} value={caption} maxLength={60} placeholder="설명(선택)" onChange={(e) => setCaption(e.target.value)} />
+        <p className="text-xs font-semibold text-slate-600" data-ba-row-meta>
+          지금: {DISPLAY_LABEL[item.display ?? "slider"]} · {KIND_LABEL[savedKind]} · {item.after.width}×{item.after.height}
+          {item.effect ? " · 연출 효과 있음" : ""}
+        </p>
+        <div className="grid gap-1.5 sm:grid-cols-2">
+          <DisplayKindFields display={display} kind={kind} onDisplay={setDisplay} onKind={setKind} idPrefix={`ba-${item.id}`} compact />
+        </div>
+        {savedKind === "staged" && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {item.proof ? (
+              <>
+                <Thumb src={item.proof.url} alt={`${item.label} 실제 작업 후`} />
+                <button type="button" disabled={pending} className={`${btn} bg-slate-100 text-slate-800`} onClick={() => act(() => removeBeforeAfterProof(item.id), "실제 작업 후 사진을 뺐어요.")}>
+                  실제 작업 후 사진 빼기
+                </button>
+              </>
+            ) : (
+              <span className="font-semibold text-slate-600">실제 작업 후 사진 없음</span>
+            )}
+            <label className="font-bold text-slate-700">
+              {item.proof ? "바꾸기" : "올리기"}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                aria-label="실제 작업 후 사진 올리기"
+                className="ml-2 text-xs"
+                disabled={pending}
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!f) return;
+                  setProofErr(null);
+                  try {
+                    const prepared = await toWebp(f, { name: "proof.webp", maxBytes: 2 * 1024 * 1024 });
+                    const fd = new FormData();
+                    fd.set("itemId", item.id);
+                    fd.set("proof", prepared.file);
+                    act(() => setBeforeAfterProof(fd), "실제 작업 후 사진을 올렸어요.");
+                  } catch (er) {
+                    setProofErr(er instanceof Error ? er.message : "사진을 준비하지 못했어요.");
+                  }
+                }}
+              />
+            </label>
+            {proofErr && <span className="font-bold text-live">{proofErr}</span>}
+          </div>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         {dirty && (
-          <button type="button" disabled={pending} className={`${btn} bg-brand-600 text-white`} onClick={() => act(() => updateBeforeAfterText(item.id, { label, caption }), "글을 저장했어요.")}>
-            글 저장
+          <button
+            type="button"
+            disabled={pending}
+            className={`${btn} bg-brand-600 text-white`}
+            onClick={() => act(() => updateBeforeAfterMeta(item.id, { label, caption, display, kind }), "저장했어요.")}
+          >
+            바꾼 내용 저장
           </button>
         )}
         <button type="button" disabled={pending || first} aria-label="위로" className={`${btn} bg-slate-100 text-slate-800`} onClick={() => act(() => moveBeforeAfter(item.id, -1))}>
@@ -205,7 +334,13 @@ export function BeforeAfterManager({ initial, services }: { initial: BeforeAfter
             ) : (
               <ul className="mt-2 divide-y divide-slate-100">
                 {list.map((it, i) => (
-                  <Row key={`${it.id}-${it.order}-${it.published}`} item={it} first={i === 0} last={i === list.length - 1} onResult={onResult} />
+                  <Row
+                    key={`${it.id}-${it.order}-${it.published}-${it.display}-${it.kind}-${it.proof?.path ?? ""}-${it.label}-${it.caption ?? ""}`}
+                    item={it}
+                    first={i === 0}
+                    last={i === list.length - 1}
+                    onResult={onResult}
+                  />
                 ))}
               </ul>
             )}

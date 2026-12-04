@@ -148,6 +148,7 @@ export const newhome: CategoryContent = {
   },
   "beforeAfter": {
     "title": "시공 전과 후, 측정값으로 확인합니다",
+    "titleWhenStaged": "보이지 않는 유해물질, 시공 전과 후",
     "note": "실제 측정 사진입니다.",
     "waiting": "측정기 화면·리포트 사진 대기"
   },

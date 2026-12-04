@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   beforeAfterBadges,
+  beforeAfterPaths,
   moveItem,
   normalizeBeforeAfter,
+  normalizePoints,
   normalizeReviews,
   publishedBeforeAfter,
   publishedReviews,
@@ -67,4 +69,52 @@ test("배지와 비율 경고", () => {
   assert.deepEqual(beforeAfterBadges("coating"), ["시공 전", "시공 후"]);
   assert.equal(ratioMismatch({ width: 1200, height: 1600 }, { width: 600, height: 800 }), false);
   assert.equal(ratioMismatch({ width: 1600, height: 1200 }, { width: 1200, height: 1600 }), true);
+});
+
+test("전·후 새 칸: 보기 방식(없으면 slider) · 종류(없으면 real) · 실제 후 사진 · 효과 · 좌표", () => {
+  const [a] = normalizeBeforeAfter([{ id: "x", service: "clean", label: "창틀", before: m("1"), after: m("2"), order: 1, published: true }]);
+  assert.equal(a.display, "slider");
+  assert.equal(a.kind, "real");
+  assert.equal(a.proof, undefined);
+  assert.equal(a.effect, undefined);
+  assert.equal(a.points, undefined);
+
+  const [b] = normalizeBeforeAfter([
+    {
+      id: "y",
+      service: "aircon",
+      label: "송풍팬",
+      before: m("3", 1600, 1200),
+      after: m("4", 1600, 1200),
+      order: 1,
+      published: true,
+      display: "side",
+      kind: "staged",
+      proof: m("5", 1600, 1200),
+      effect: "sparkle",
+      points: [{ x: 0.2, y: 0.3 }, { x: 0.1, y: 0.1, x2: 0.1, y2: 0.9 }, { x: 1.2, y: 0.5 }, { x: "a", y: 0 }, null, { x: 0.5, y: 0.5, x2: 2 }],
+    },
+  ]);
+  assert.equal(b.display, "side");
+  assert.equal(b.kind, "staged");
+  assert.equal(b.proof?.path, "5");
+  assert.equal(b.effect, "sparkle");
+  // 0~1 밖·글자·빈 값은 버리고, x2 만 틀린 선은 점으로
+  assert.deepEqual(b.points, [{ x: 0.2, y: 0.3 }, { x: 0.1, y: 0.1, x2: 0.1, y2: 0.9 }, { x: 0.5, y: 0.5 }]);
+
+  const [c] = normalizeBeforeAfter([
+    { id: "z", service: "newhome", label: "방", before: m("6"), after: m("7"), order: 1, published: true, display: "grid", kind: "fake", proof: { url: 1 }, effect: "fire" },
+  ]);
+  assert.equal(c.display, "slider");
+  assert.equal(c.kind, "real");
+  assert.equal(c.proof, undefined);
+  assert.equal(c.effect, undefined);
+  // 좌표는 24개까지만
+  const many = Array.from({ length: 40 }, (_, i) => ({ x: i / 40, y: 0.5 }));
+  assert.equal(normalizePoints(many).length, 24);
+});
+
+test("짝을 지울 때 쓰는 파일 경로: 전 · 후 · 실제 후 사진", () => {
+  assert.deepEqual(beforeAfterPaths({ before: m("a"), after: m("b") }), ["a", "b"]);
+  assert.deepEqual(beforeAfterPaths({ before: m("a"), after: m("b"), proof: m("c") }), ["a", "b", "c"]);
 });
