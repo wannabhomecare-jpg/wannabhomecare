@@ -30,6 +30,7 @@ import {
   type StepId,
 } from "@/lib/quote";
 import { prepareImages } from "@/lib/image-resize";
+import { OVERSEAS_REFUSAL, PRIVACY_ITEMS, PRIVACY_PURPOSES, PRIVACY_RETENTION } from "@/content/privacy";
 
 const DRAFT_KEY = "wb-quote-draft";
 /** 세션 저장소에 두지 않는 항목(개인정보) */
@@ -690,10 +691,38 @@ function StepBody({
               onChange={(e) => update({ phone: e.target.value })}
             />
           </label>
+          {/* 동의 받을 때 알릴 것(항목 · 목적 · 보관 기간 · 거부 방법과 결과) — 개인정보처리방침 문장 그대로 */}
+          <dl
+            id="consent-info"
+            data-consent-info
+            className="space-y-1.5 rounded-lg bg-slate-50 p-3 text-[13px] leading-5 text-slate-600 ring-1 ring-slate-200"
+          >
+            <div>
+              <dt className="font-bold text-slate-700">받는 개인정보</dt>
+              <dd>
+                필수: {PRIVACY_ITEMS.required}
+                <br />
+                선택: {PRIVACY_ITEMS.optional}
+              </dd>
+            </div>
+            <div>
+              <dt className="font-bold text-slate-700">쓰는 곳</dt>
+              <dd>{PRIVACY_PURPOSES.join(" · ")}</dd>
+            </div>
+            <div>
+              <dt className="font-bold text-slate-700">보관 기간</dt>
+              <dd>{PRIVACY_RETENTION}</dd>
+            </div>
+            <div>
+              <dt className="font-bold text-slate-700">거부하는 방법과 그 결과</dt>
+              <dd>{OVERSEAS_REFUSAL}</dd>
+            </div>
+          </dl>
           <label className="flex cursor-pointer items-start gap-2.5 rounded-lg py-1">
             <input
               type="checkbox"
               className="mt-0.5 size-5 accent-brand-600"
+              aria-describedby="consent-info"
               checked={a.consent === true}
               onChange={(e) => update({ consent: e.target.checked })}
             />

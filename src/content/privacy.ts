@@ -1,10 +1,27 @@
 /**
- * 개인정보처리방침 — 국외 이전 절(Phase 3, 2026-11-30).
- * draft 가 true 인 동안은 사람 확인 전 초안이다. 미리보기에서만 '초안' 표시가 보이고, check:launch 가 실패로 센다.
- * 확인이 끝나면 draft 를 false 로 바꾼다.
+ * 개인정보처리방침의 문장 — 방침 화면(/privacy)과 견적 폼의 동의 안내가 같은 문장을 쓴다.
+ * - 국외 이전 절(Phase 3, 2026-11-30). draft 가 true 인 동안은 사람 확인 전 초안이다.
+ *   미리보기에서만 '초안' 표시가 보이고, check:launch 가 실패로 센다. 2026-12-04 확인됨 → false.
+ * - 문장을 바꾸면 방침 화면의 시행일(src/app/privacy/page.tsx)도 함께 바꾼다.
  */
 
-export const PRIVACY_OVERSEAS_DRAFT = true;
+export const PRIVACY_OVERSEAS_DRAFT = false;
+
+/** 1. 받는 개인정보 */
+export const PRIVACY_ITEMS = {
+  required:
+    "성함, 휴대폰 번호, 작업할 주소(시·도, 시·군·구, 나머지 주소), 원하시는 날짜, 공급 평수, 고르신 견적 항목",
+  optional: "특이사항·요청사항, 현장 사진(최대 3장)",
+  /** 2026-12-04 더함(리포트 안건, 고객 확인) */
+  auto: "접속 기록(서버 운영사 보관)",
+};
+
+/** 2. 쓰는 곳 */
+export const PRIVACY_PURPOSES = ["견적 안내와 상담", "작업 일정 조율과 진행 안내"];
+
+/** 3. 보관 기간 */
+export const PRIVACY_RETENTION = "작업이 끝난 날부터 1년 동안 보관한 뒤 지웁니다.";
+export const PRIVACY_RETENTION_LAW = "법령에서 따로 정한 보관 기간이 있으면 그 기간을 따릅니다.";
 
 export type OverseasTransfer = {
   company: string;

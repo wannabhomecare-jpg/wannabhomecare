@@ -5,7 +5,15 @@ import { Header } from "@/components/landing/Header";
 import { Footer } from "@/components/landing/Footer";
 import { BUSINESS } from "@/lib/business";
 import { DraftBadge } from "@/components/category/DraftBadge";
-import { OVERSEAS_REFUSAL, OVERSEAS_TRANSFERS, PRIVACY_OVERSEAS_DRAFT } from "@/content/privacy";
+import {
+  OVERSEAS_REFUSAL,
+  OVERSEAS_TRANSFERS,
+  PRIVACY_ITEMS,
+  PRIVACY_OVERSEAS_DRAFT,
+  PRIVACY_PURPOSES,
+  PRIVACY_RETENTION,
+  PRIVACY_RETENTION_LAW,
+} from "@/content/privacy";
 
 export const metadata: Metadata = pageMetadata({
   title: "개인정보처리방침",
@@ -34,20 +42,21 @@ export default function PrivacyPage() {
 
             <h2>1. 받는 개인정보</h2>
             <ul>
-              <li>필수: 성함, 휴대폰 번호, 작업할 주소(시·도, 시·군·구, 나머지 주소), 원하시는 날짜, 공급 평수, 고르신 견적 항목</li>
-              <li>선택: 특이사항·요청사항, 현장 사진(최대 3장)</li>
+              <li>필수: {PRIVACY_ITEMS.required}</li>
+              <li>선택: {PRIVACY_ITEMS.optional}</li>
+              <li>자동으로 남는 정보: {PRIVACY_ITEMS.auto}</li>
             </ul>
 
             <h2>2. 쓰는 곳</h2>
             <ul>
-              <li>견적 안내와 상담</li>
-              <li>작업 일정 조율과 진행 안내</li>
+              {PRIVACY_PURPOSES.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
             </ul>
 
             <h2>3. 보관 기간</h2>
             <p>
-              작업이 끝난 날부터 1년 동안 보관한 뒤 지웁니다. 법령에서 따로 정한 보관 기간이 있으면 그
-              기간을 따릅니다.
+              {PRIVACY_RETENTION} {PRIVACY_RETENTION_LAW}
             </p>
 
             <h2>4. 다른 곳에 주는 경우</h2>
