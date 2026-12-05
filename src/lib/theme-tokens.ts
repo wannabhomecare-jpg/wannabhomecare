@@ -34,3 +34,9 @@ export type CoatingSwatchKey = keyof typeof COATING_SWATCHES;
  * 컴포넌트에는 색 값을 적지 않고 이 이름으로 부른다.
  */
 export const FUMES_COLOR = "#17140F";
+
+/**
+ * 줄눈 '시공 후' 펄 반짝임(연출) 색 — 흰색에서 아주 옅은 금색 사이. 캔버스에서 작은 빛 점으로 그린다.
+ * 컴포넌트에는 색 값을 적지 않고 이 이름으로 부른다.
+ */
+export const SPARKLE_COLORS = { white: "#FFFFFF", pearlGold: "#FFF3D6" } as const;

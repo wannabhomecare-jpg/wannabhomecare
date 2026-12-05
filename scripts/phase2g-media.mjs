@@ -143,7 +143,8 @@ async function airconPairs() {
 /** 줄눈 · 탄성코트: 사이트용 AI 전·후가 둘 다 있을 때만(AI 연출, 겹쳐 보기) */
 function aiPairs() {
   const defs = [
-    { id: "p2g-grout-bath", service: "grout", name: "grout-bath", file: "bath", label: "욕실 바닥", order: 1 },
+    // 욕실 바닥만 '시공 후' 펄 반짝임(보완 2 · 2026-12-05): 바닥 줄눈 선 14개는 scripts/data/grout-bath-lines.json(후 사진의 밝은 골로 잰 자리)
+    { id: "p2g-grout-bath", service: "grout", name: "grout-bath", file: "bath", label: "욕실 바닥", order: 1, sparkle: "grout-bath-lines.json" },
     { id: "p2g-grout-entry", service: "grout", name: "grout-entry", file: "entry", label: "현관 바닥", order: 2 },
     { id: "p2g-coating-veranda", service: "coating", name: "coating-veranda", file: "veranda", label: "베란다 벽", order: 1 },
     { id: "p2g-coating-laundry", service: "coating", name: "coating-laundry", file: "laundry", label: "세탁실 벽", order: 2 },
@@ -153,7 +154,7 @@ function aiPairs() {
     const b = `${READY}/${d.name}-before.webp`;
     const a = `${READY}/${d.name}-after.webp`;
     if (!existsSync(b) || !existsSync(a)) continue;
-    const sparkle = existsSync(`${READY}/${d.name}-points.json`) ? JSON.parse(readFileSync(`${READY}/${d.name}-points.json`, "utf8")) : null;
+    const sparkle = d.sparkle ? readLines(d.sparkle) : null;
     out.push({
       id: d.id,
       service: d.service,
@@ -172,12 +173,17 @@ function aiPairs() {
   return out;
 }
 
-/** 새집증후군 AI 침실의 연기 선(where 는 설명이라 저장하지 않는다) */
-const NEWHOME_ROOM_POINTS = JSON.parse(readFileSync(new URL("./data/newhome-room-points.json", import.meta.url), "utf8")).map((entry) => {
-  const { where, ...p } = entry;
-  void where;
-  return p;
-});
+/** scripts/data/ 의 효과 선(where 는 어디인지 적은 설명이라 저장하지 않는다) */
+function readLines(file) {
+  return JSON.parse(readFileSync(new URL(`./data/${file}`, import.meta.url), "utf8")).map((entry) => {
+    const { where, ...p } = entry;
+    void where;
+    return p;
+  });
+}
+
+/** 새집증후군 AI 침실의 연기 선 */
+const NEWHOME_ROOM_POINTS = readLines("newhome-room-points.json");
 
 /**
  * 새집증후군 연무 효과의 바탕 사진. newhome-room(AI)이 준비됐으면 그것, 없으면 밝은 빈 거실 실제 사진.

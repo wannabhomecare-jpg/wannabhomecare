@@ -53,7 +53,8 @@ export function BeforeAfterSlider({
   onReady?: () => void;
   beforeLayer?: ReactNode;
   beforeClassName?: string;
-  afterLayer?: ReactNode;
+  /** 후 사진 위에 얹는 층. 함수면 손잡이 위치(0 – 100)를 받아 그린다(반짝임처럼 후 쪽에만 그리는 것) */
+  afterLayer?: ReactNode | ((pos: number) => ReactNode);
   afterGlow?: boolean;
   /** 처음 보일 때 안내 대신 쓸 움직임(효과용). t(0~1) → 손잡이 위치, ms 는 걸리는 시간 */
   intro?: { ms: number; at: (t: number) => number };
@@ -163,7 +164,7 @@ export function BeforeAfterSlider({
           draggable={false}
           onLoad={imgLoaded}
         />
-        {afterLayer}
+        {typeof afterLayer === "function" ? afterLayer(pos) : afterLayer}
         {afterGlow && !reduced && (
           <div
             aria-hidden
