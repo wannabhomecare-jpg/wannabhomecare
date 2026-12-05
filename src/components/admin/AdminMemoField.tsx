@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { updateRequestMemo } from "@/app/admin/requests/actions";
+import { useSaving } from "@/components/admin/useSaving";
 
 export function AdminMemoField({ id, initial }: { id: string; initial: string }) {
   const [value, setValue] = useState(initial);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [saving, run] = useSaving();
   const debounceRef = useRef<number | null>(null);
   const lastSavedRef = useRef<string>(initial);
 
@@ -21,8 +22,8 @@ export function AdminMemoField({ id, initial }: { id: string; initial: string })
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = window.setTimeout(() => {
       if (next === lastSavedRef.current) return;
-      startTransition(async () => {
-        const r = await updateRequestMemo(id, next);
+      void run(async () => {
+        const r = await updateRequestMemo(id, next).catch(() => ({ ok: false as const, error: "메모 저장 실패" }));
         if (r.ok) {
           lastSavedRef.current = next;
           setSavedAt(Date.now());
@@ -39,8 +40,8 @@ export function AdminMemoField({ id, initial }: { id: string; initial: string })
       <label htmlFor={`memo-${id}`} className="mb-1.5 flex items-baseline justify-between text-sm font-bold text-slate-800">
         <span>관리자 메모</span>
         <span className="text-xs font-normal text-slate-500">
-          {pending && "저장 중..."}
-          {!pending && savedAt && "저장됨"}
+          {saving && "저장 중..."}
+          {!saving && savedAt && "저장됨"}
           {error && <span className="text-live">{error}</span>}
         </span>
       </label>

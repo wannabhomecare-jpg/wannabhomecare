@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { ClipboardCopy, Copy, MessageCircle, Phone } from "@/components/icons";
 import { markContacted, updateRequestStatus } from "@/app/admin/requests/actions";
+import { REQUEST_STATUS_EVENT, type RequestStatusEventDetail } from "@/components/admin/RequestStatusSelect";
+import { useSaving } from "@/components/admin/useSaving";
 import { fillTemplate, smsHref, telHref, type Platform, type ReplyTemplate, type ReplyVars } from "@/lib/leads";
 import type { RequestStatus } from "@/types/database";
 
@@ -12,8 +14,9 @@ const btn = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg
  * 견적 상세의 '빠른 연락': [전화 걸기] [문자 보내기](고른 문구가 채워짐) [내용 복사](답한 내용을 여러 줄 글로).
  * PC 에서는 문자 앱이 없어 [문자 보내기] 대신 [문구 복사](고른 문구)를 둔다.
  * 전화 · 문자를 누르면 첫 연락 시각을 적는다(비어 있을 때만). 누른 동작을 막거나 늦추지 않는다.
- * 연락했는데 아직 견적접수면 '상담진행'으로 바꾸라고 알린다. [바꾸기]는 상태 저장 함수를 그대로 쓴다
- * (그 함수가 이 화면을 다시 그려 위의 상태 칸도 바뀐다).
+ * 연락했는데 아직 견적접수면 '상담진행'으로 바꾸라고 알린다. [바꾸기]는 상태 저장 함수를 그대로 쓴다.
+ * 저장되면 위의 상태 칸을 신호로 바로 맞춘다. 저장 함수가 함께 보낸 새 화면을 브라우저가 적용하지 않고
+ * 기다리기만 하는 때가 있어서다(useSaving 설명 참고).
  */
 export function QuickContact({
   id,
@@ -46,7 +49,7 @@ export function QuickContact({
   }
   const [copied, setCopied] = useState<"template" | "answers" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [saving, run] = useSaving();
 
   const template = templates.find((t) => t.id === selected);
   const text = template ? fillTemplate(template.body, vars) : "";
@@ -141,13 +144,18 @@ export function QuickContact({
           <button
             type="button"
             className={`${btn} mt-2 bg-brand-600 text-white hover:bg-brand-700`}
-            disabled={pending}
+            disabled={saving}
             onClick={() =>
-              start(async () => {
+              void run(async () => {
                 setError(null);
-                const r = await updateRequestStatus(id, "quote");
-                if (r.ok) setChanged(true);
-                else setError(r.error);
+                const r = await updateRequestStatus(id, "quote").catch(() => ({ ok: false as const, error: "상태 변경 실패" }));
+                if (!r.ok) {
+                  setError(r.error);
+                  return;
+                }
+                setChanged(true);
+                const detail: RequestStatusEventDetail = { id, status: "quote" };
+                window.dispatchEvent(new CustomEvent(REQUEST_STATUS_EVENT, { detail }));
               })
             }
           >

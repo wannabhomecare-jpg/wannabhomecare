@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, useTransition } from "react";
+import { useId, useRef, useState } from "react";
 import { AlertCircle } from "@/components/icons";
 import {
   NOTICE_MAX,
@@ -12,6 +12,7 @@ import {
   type NoticeLink,
 } from "@/lib/notice";
 import { saveNoticeBar } from "./actions";
+import { useSaving } from "@/components/admin/useSaving";
 
 const btn =
   "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
@@ -53,13 +54,13 @@ export function NoticeEditor({
   const [saved, setSaved] = useState<NoticeBar | null>(initial);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [confirmWords, setConfirmWords] = useState<string[] | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, run] = useSaving();
   const count = charCount(oneLine(text));
 
   const save = (confirmed: boolean) => {
     // 지난 저장의 안내는 누르자마자 지운다(전환 안에서 지우면 저장이 끝날 때까지 남아 있다)
     setMessage(null);
-    startTransition(async () => {
+    void run(async () => {
       const input = { enabled, text, link, start: startDay, end: endDay };
       const r = await saveNoticeBar(input, confirmed);
       if (r.ok) {

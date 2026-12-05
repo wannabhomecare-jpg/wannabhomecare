@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Plus, Trash2, Undo2 } from "@/components/icons";
 import {
   EXAMPLE_VARS,
@@ -13,6 +13,7 @@ import {
   type ReplyTemplate,
 } from "@/lib/leads";
 import { resetReplyTemplates, saveReplyTemplates } from "./actions";
+import { useSaving } from "@/components/admin/useSaving";
 
 const btn =
   "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
@@ -29,7 +30,7 @@ export function RepliesEditor({ initial, customized }: { initial: ReplyTemplate[
   const [isDefault, setIsDefault] = useState(!customized);
   const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, run] = useSaving();
 
   const update = (i: number, patch: Partial<ReplyTemplate>) => {
     setList((l) => l.map((t, j) => (j === i ? { ...t, ...patch } : t)));
@@ -43,7 +44,7 @@ export function RepliesEditor({ initial, customized }: { initial: ReplyTemplate[
       setMessage({ tone: "error", text: err });
       return;
     }
-    start(async () => {
+    void run(async () => {
       const r = await saveReplyTemplates(list);
       if (!r.ok) setMessage({ tone: "error", text: r.error });
       else {
@@ -57,7 +58,7 @@ export function RepliesEditor({ initial, customized }: { initial: ReplyTemplate[
 
   const reset = () => {
     if (!window.confirm("기본 문구 3개로 되돌릴까요? 지금 문구는 사라집니다.")) return;
-    start(async () => {
+    void run(async () => {
       const r = await resetReplyTemplates();
       if (r.ok) {
         setList(r.templates);

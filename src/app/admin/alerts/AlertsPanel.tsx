@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Bell, BellOff, Send, Share, Smartphone, SquarePlus, Trash2 } from "@/components/icons";
 import type { AlertsMode } from "@/lib/push/config";
 import { deviceLabelFromUA } from "@/lib/push/content";
 import type { DeviceView } from "@/lib/push/store";
 import { formatDateTimeYMDHM, formatDateYMD } from "@/lib/time";
 import { registerDevice, removeDevice, removeThisDevice, saveMorningDigest, sendTestPushAction } from "./actions";
+import { useSaving } from "@/components/admin/useSaving";
 
 const SW_URL = "/admin-sw.js";
 const SW_SCOPE = "/admin";
@@ -95,8 +96,8 @@ export function AlertsPanel({
   const [digest, setDigest] = useState(initialMorningDigest);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   // 기기 버튼과 아침 요약 스위치는 따로 기다린다(한쪽이 늦어도 다른 쪽은 쓸 수 있게)
-  const [pending, start] = useTransition();
-  const [digestPending, startDigest] = useTransition();
+  const [pending, run] = useSaving();
+  const [digestPending, runDigest] = useSaving();
   const off = mode === "off";
 
   const refresh = useCallback(async () => setEnv(await detect()), []);
@@ -124,7 +125,7 @@ export function AlertsPanel({
     // 권한 요청은 누른 그 순간에 해야 한다(아이폰). 서비스 워커 등록 → 권한 → 구독 → 저장
     const registering = navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE });
     const asking = Notification.requestPermission();
-    start(async () => {
+    void run(async () => {
       try {
         await registering;
         const permission = await asking;
@@ -157,7 +158,7 @@ export function AlertsPanel({
 
   const disable = () => {
     setMessage(null);
-    start(async () => {
+    void run(async () => {
       try {
         const sub = await currentSubscription();
         if (sub) {
@@ -176,7 +177,7 @@ export function AlertsPanel({
 
   const test = () => {
     setMessage(null);
-    start(async () => {
+    void run(async () => {
       const r = await sendTestPushAction();
       if (r.ok) {
         setDevices(r.devices);
@@ -188,7 +189,7 @@ export function AlertsPanel({
   const remove = (d: DeviceView) => {
     if (!window.confirm(`'${d.label}'(${formatDateYMD(d.created_at)} 등록) 기기를 지울까요? 이 기기로는 알림이 가지 않습니다.`)) return;
     setMessage(null);
-    start(async () => {
+    void run(async () => {
       const r = await removeDevice(d.id);
       if (r.ok) setDevices(r.devices);
       else setMessage({ tone: "error", text: r.error });
@@ -199,7 +200,7 @@ export function AlertsPanel({
   const toggleDigest = () => {
     const next = !digest;
     setDigest(next);
-    startDigest(async () => {
+    void runDigest(async () => {
       const r = await saveMorningDigest(next);
       if (!r.ok) {
         setDigest(!next);

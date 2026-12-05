@@ -1,8 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 import { updateRequestStatus } from "@/app/admin/requests/actions";
+import { useSaving } from "@/components/admin/useSaving";
 import { STATUS_LABEL, STATUS_ORDER, type RequestStatus } from "@/types/database";
+
+/** 다른 버튼(빠른 연락의 [바꾸기])이 상태를 저장했을 때 이 칸도 바로 맞추는 신호 */
+export const REQUEST_STATUS_EVENT = "wb:request-status";
+export type RequestStatusEventDetail = { id: string; status: RequestStatus };
 
 export function RequestStatusSelect({
   id,
@@ -15,7 +20,18 @@ export function RequestStatusSelect({
 }) {
   const [status, setStatus] = useState(initial);
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [saving, run] = useSaving();
+
+  useEffect(() => {
+    const onSaved = (e: Event) => {
+      const d = (e as CustomEvent<RequestStatusEventDetail>).detail;
+      if (d?.id !== id) return;
+      setStatus(d.status);
+      setError(null);
+    };
+    window.addEventListener(REQUEST_STATUS_EVENT, onSaved);
+    return () => window.removeEventListener(REQUEST_STATUS_EVENT, onSaved);
+  }, [id]);
 
   const cls =
     size === "md"
@@ -27,15 +43,15 @@ export function RequestStatusSelect({
       <select
         aria-label="진행 상태"
         value={status}
-        disabled={pending}
+        disabled={saving}
         className={`${cls} disabled:cursor-not-allowed disabled:opacity-60`}
         onChange={(e) => {
           const next = e.target.value as RequestStatus;
           const prev = status;
           setStatus(next);
           setError(null);
-          startTransition(async () => {
-            const r = await updateRequestStatus(id, next);
+          void run(async () => {
+            const r = await updateRequestStatus(id, next).catch(() => ({ ok: false as const, error: "상태 변경 실패" }));
             if (!r.ok) {
               setStatus(prev);
               setError(r.error);

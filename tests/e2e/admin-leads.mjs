@@ -244,6 +244,27 @@ try {
     return "상담진행 → 적힘 · 견적접수로 되돌려도 그대로";
   });
 
+  await check("상태 칸: 한 화면에서 4번 연달아 바꿔도 저장할 때마다 바로 다시 쓸 수 있다", async () => {
+    // 2026-12-05: 저장 함수가 보낸 새 화면이 적용되지 않으면 칸이 계속 꺼져 있던 문제(16번 중 7–8번)의 확인
+    await page.goto(`${BASE}/admin/requests/${TEST_ID}`, { waitUntil: "load" });
+    const select = page.getByRole("combobox", { name: "진행 상태" });
+    for (const want of ["quote", "pending", "quote", "pending"]) {
+      await select.selectOption(want);
+      await waitRow("status", (v) => v === want);
+      await page.waitForFunction(
+        (w) => {
+          const s = document.querySelector("select[aria-label='진행 상태']");
+          return !!s && !s.disabled && s.value === w;
+        },
+        want,
+        { timeout: 5000 },
+      );
+    }
+    // 다음 확인을 위해 비운다(시험 행만)
+    await sb.from("quote_requests").update({ first_contact_at: null }).eq("id", TEST_ID);
+    return "견적접수 ↔ 상담진행 4번 · 저장마다 5초 안에 다시 쓸 수 있음";
+  });
+
   await check("[전화 걸기]: 첫 연락 시각을 한 번만 적고 '바꾸기' 안내", async () => {
     await page.goto(`${BASE}/admin/requests/${TEST_ID}`, { waitUntil: "load" });
     const before = (await sb.from("quote_requests").select("first_contact_at").eq("id", TEST_ID).single()).data;
@@ -307,13 +328,29 @@ try {
     await page.getByRole("button", { name: "바꾸기" }).click();
     await page.locator("[data-contact-nudge]").waitFor({ state: "detached" });
     await waitRow("status", (v) => v === "quote");
-    // 상태 저장 함수가 화면을 다시 그려 위의 상태 칸도 '상담진행'
-    await page.waitForFunction(() => document.querySelector("select[aria-label='진행 상태']")?.value === "quote", null, {
-      timeout: 15000,
-    });
+    // 위의 상태 칸도 바로 '상담진행'이고 다시 쓸 수 있다(화면 다시 그리기를 기다리지 않는다)
+    await page.waitForFunction(
+      () => {
+        const s = document.querySelector("select[aria-label='진행 상태']");
+        return !!s && !s.disabled && s.value === "quote";
+      },
+      null,
+      { timeout: 5000 },
+    );
     await page.goto(`${BASE}/admin`, { waitUntil: "load" });
     assert.equal(await page.locator(`[data-first-contact] [data-request-row='${TEST_ID}']`).count(), 0);
     return "상담진행(상태 칸도) · 목록에서 빠짐";
+  });
+
+  await check("관리자 메모: 적으면 저장되고 '저장됨'(저장 중에 멈추지 않음)", async () => {
+    // 시험 행의 메모만 쓴다(공개 목록과 상관없는 칸). 공개 목록 노출 단추는 실제 주소의 공개 목록에 닿을 수 있어 누르지 않는다
+    await page.goto(`${BASE}/admin/requests/${TEST_ID}`, { waitUntil: "load" });
+    const memo = page.getByLabel("관리자 메모");
+    await memo.fill("시험 메모 한 줄");
+    await waitRow("admin_memo", (v) => v === "시험 메모 한 줄");
+    await page.getByText("저장됨", { exact: true }).waitFor({ timeout: 5000 });
+    assert.equal(await page.getByText("저장 중...", { exact: true }).count(), 0);
+    return "DB 에 저장 · '저장됨'";
   });
   await ctx.close();
 

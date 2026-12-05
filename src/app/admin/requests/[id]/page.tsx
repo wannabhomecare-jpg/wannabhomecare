@@ -98,7 +98,7 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-xs font-semibold text-slate-600">상태</p>
           <div className="mt-2">
-            {/* [바꾸기]로 상태가 바뀌어 화면이 다시 그려지면 새 값으로 다시 연다 */}
+            {/* 화면이 새 상태로 다시 그려지면 새 값으로 다시 연다. [바꾸기]는 신호로 바로 맞춘다 */}
             <RequestStatusSelect key={row.status} id={row.id} initial={row.status as RequestStatus} size="md" />
           </div>
           {row.first_contact_at ? (

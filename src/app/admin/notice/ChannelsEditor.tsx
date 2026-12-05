@@ -1,8 +1,9 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import { CHANNEL_FIELDS, type ChannelKey, type Channels } from "@/lib/notice";
 import { saveChannels } from "./actions";
+import { useSaving } from "@/components/admin/useSaving";
 
 const btn =
   "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
@@ -16,11 +17,11 @@ export function ChannelsEditor({ initial }: { initial: Channels }) {
   const [errors, setErrors] = useState<Partial<Record<ChannelKey, string>>>({});
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [saves, setSaves] = useState(0);
-  const [pending, startTransition] = useTransition();
+  const [pending, run] = useSaving();
 
   const save = () => {
     setMessage(null);
-    startTransition(async () => {
+    void run(async () => {
       const r = await saveChannels(values);
       if (r.ok) {
         setSaves((n) => n + 1);

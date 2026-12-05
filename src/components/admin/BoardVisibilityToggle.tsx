@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toggleBoardVisibility } from "@/app/admin/requests/actions";
+import { useSaving } from "@/components/admin/useSaving";
 
 export function BoardVisibilityToggle({
   id,
@@ -11,19 +12,19 @@ export function BoardVisibilityToggle({
   initial: boolean;
 }) {
   const [visible, setVisible] = useState(initial);
-  const [pending, startTransition] = useTransition();
+  const [saving, run] = useSaving();
 
   return (
     <button
       type="button"
-      disabled={pending}
+      disabled={saving}
       aria-pressed={visible}
       onClick={() => {
         const next = !visible;
         const prev = visible;
         setVisible(next);
-        startTransition(async () => {
-          const r = await toggleBoardVisibility(id, next);
+        void run(async () => {
+          const r = await toggleBoardVisibility(id, next).catch(() => ({ ok: false as const }));
           if (!r.ok) setVisible(prev);
         });
       }}
