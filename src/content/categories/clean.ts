@@ -77,22 +77,46 @@ export const clean: CategoryContent = {
       {
         "title": "완전 탈거 청소",
         "body": "서랍, 환풍구, 조명 커버 등 파손 우려가 없는 탈거 가능한 부분은 모두 탈거해서 청소합니다.",
-        "icon": "Wrench"
+        "icon": "Wrench",
+        "image": {
+          "src": "/photos/ai/principle-clean-1.webp",
+          "alt": "흰 장갑을 낀 손이 떼어 낸 서랍과 커버를 천 위에 올려 닦는 모습 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       },
       {
         "title": "친환경 세제 사용",
         "body": "인증을 받은 친환경 세정제를 사용합니다. 아이와 반려동물이 있는 가정에서도 안심할 수 있습니다.",
-        "icon": "Leaf"
+        "icon": "Leaf",
+        "image": {
+          "src": "/photos/ai/principle-clean-2.webp",
+          "alt": "주방 상판 위에서 흰 분무병과 마른 천을 쓰는 장갑 낀 손 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       },
       {
         "title": "자재 특성을 고려한 맞춤 케어",
         "body": "대리석, 마루, 타일 등 소재 특성을 고려한 전용 세정 케어.",
-        "icon": "Layers"
+        "icon": "Layers",
+        "image": {
+          "src": "/photos/ai/principle-clean-3.webp",
+          "alt": "대리석 바닥과 마루가 만나는 곳을 천으로 닦는 장갑 낀 손 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       },
       {
         "title": "1:1 원스톱 전담 소통방 운영",
         "body": "견적·현장 공유·A/S까지 한 번에, 1:1 원스톱 소통방.",
-        "icon": "MessagesSquare"
+        "icon": "MessagesSquare",
+        "image": {
+          "src": "/photos/ai/principle-clean-4.webp",
+          "alt": "창틀을 휴대폰으로 찍는 장갑 낀 손 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       }
     ]
   },

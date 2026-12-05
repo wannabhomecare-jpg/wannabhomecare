@@ -59,6 +59,12 @@ function applyPhase2g(slug: string, raw: Json) {
       image: { src: `/real/aircon/process-${i + 1}.webp`, alt: alts[i], focus: "center", kind: "real" },
     }));
   }
+  // 5-5 원칙 카드: AI 연출 사진 네 장(아이콘 · 문구는 그대로). 사진 경로 · 종류 · 설명 끝맺음은 '원칙 카드' 시험이 본다
+  if (slug === "clean" || slug === "aircon") {
+    raw.principles.items.forEach((item: Json, i: number) => {
+      item.image = CATEGORIES[slug].principles.items[i].image;
+    });
+  }
 }
 
 test("문구는 묶음 JSON 과 한 글자도 다르지 않다(색 값만 토큰 이름으로)", { skip: !existsSync(RAW) && "자료 묶음이 없어 건너뜀" }, () => {
@@ -136,9 +142,17 @@ test("원칙 카드: 사진 4장 또는 아이콘 4개(섞지 않음), 모든 �
     const items = CATEGORIES[slug].principles.items;
     assert.equal(items.length, 4, slug);
     for (const it of items) assert.ok(it.icon && CATEGORY_ICONS[it.icon], `${slug} ${it.title} 아이콘`);
-    // 지금은 여섯 화면 모두 아이콘 카드(5단계에서 네 장이 다 준비되면 사진 카드)
     const mode = principlesMode(items);
     assert.ok(!mode.photo || items.every((it) => it.image), slug);
+    // 청소 · 에어컨청소는 AI 연출 사진 카드(2g 5-5), 나머지는 아이콘 카드
+    if (slug === "clean" || slug === "aircon") {
+      assert.deepEqual(mode, { photo: true, lead: "사진은 이해를 돕기 위한 AI 연출 이미지입니다." }, slug);
+      items.forEach((it, i) => {
+        assert.equal(it.image?.src, `/photos/ai/principle-${slug}-${i + 1}.webp`);
+        assert.equal(it.image?.kind, "ai");
+        assert.ok(it.image?.alt.endsWith("(AI 연출 이미지)"), it.image?.alt);
+      });
+    } else assert.equal(mode.photo, false, slug);
   }
 });
 

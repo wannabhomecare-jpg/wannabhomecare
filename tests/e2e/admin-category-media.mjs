@@ -154,13 +154,16 @@ if (!PW || !service) {
       return `원래 사진(scope-entry-v2) · 설명 "${await img.getAttribute("alt")}" · 파일 지움`;
     });
 
-    await check("원칙 카드: 4칸을 채우면 사진 카드, 한 칸을 되돌리면 아이콘 카드", async () => {
+    // 청소 원칙 카드는 기본이 AI 연출 사진 4장(2g 5-5). 올린 사진을 되돌리면 그 칸은 기본 AI 사진으로 돌아간다
+    const principlesLead = () => page.locator("#principles").innerText();
+    await check("원칙 카드: 4칸을 실제 사진으로 바꾸면 실제 안내, 한 칸을 되돌리면 그 칸은 AI 사진 + AI 안내", async () => {
       step("'원칙 카드 사진' 4칸에 차례로 [사진 바꾸기] → 설명 → '실제 현장 사진' → [저장]");
       const files = ["clean-window-before.webp", "clean-veranda-after.webp", "clean-bath-after.webp", "clean-bath-floor-after.webp"];
       for (let i = 0; i < 4; i++) await upload(PRINCIPLES[i], `${RAW}/${files[i]}`, `시험 원칙 사진 ${i + 1}`, "real");
       await cleanPage();
       const modes = await page.locator("[data-principle-card]").evaluateAll((els) => els.map((e) => e.getAttribute("data-principle-card")));
       assert.deepEqual(modes, ["photo", "photo", "photo", "photo"]);
+      assert.ok((await principlesLead()).includes("사진은 실제 작업 현장입니다."), "실제 안내");
       if (SHOTS) {
         await settle("#principles");
         await shot(page.locator("#principles"), "step6-principles-photo", 1280);
@@ -169,8 +172,11 @@ if (!PW || !service) {
       await reset(PRINCIPLES[3]);
       await cleanPage();
       const modes2 = await page.locator("[data-principle-card]").evaluateAll((els) => els.map((e) => e.getAttribute("data-principle-card")));
-      assert.deepEqual(modes2, ["icon", "icon", "icon", "icon"]);
-      return "4칸 → 사진 카드 4개, 한 칸 되돌림 → 아이콘 카드 4개";
+      assert.deepEqual(modes2, ["photo", "photo", "photo", "photo"]);
+      const last = await page.locator("[data-principle-card]").nth(3).locator("img").getAttribute("src");
+      assert.ok(decodeURIComponent(last || "").includes("/photos/ai/principle-clean-4.webp"), last);
+      assert.ok((await principlesLead()).includes("사진은 이해를 돕기 위한 AI 연출 이미지입니다."), "AI 안내");
+      return "4칸 실제 → 사진 카드 4개 + 실제 안내, 한 칸 되돌림 → 그 칸 기본 AI 사진 + AI 안내";
     });
 
     await check("원칙 카드: 모두 되돌리기", async () => {

@@ -55,22 +55,46 @@ export const aircon: CategoryContent = {
       {
         "title": "1:1 원스톱 전담 소통방 운영",
         "body": "작업 전·중·후 사진 및 영상 공유, 사후 A/S까지 한곳에서 투명하게 소통합니다.",
-        "icon": "MessagesSquare"
+        "icon": "MessagesSquare",
+        "image": {
+          "src": "/photos/ai/principle-aircon-1.webp",
+          "alt": "열어 둔 천장형 에어컨을 휴대폰으로 찍는 장갑 낀 손 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       },
       {
         "title": "기종별 맞춤 완전 분해 세척",
         "body": "벽걸이·스탠드·시스템(천장형) 등 기종과 부품 특성에 맞춘 전문 분해 공법으로 손상 없이 케어합니다.",
-        "icon": "Wrench"
+        "icon": "Wrench",
+        "image": {
+          "src": "/photos/ai/principle-aircon-2.webp",
+          "alt": "분해한 벽걸이 에어컨 부품(커버 · 필터 · 송풍팬)을 거실 바닥 방수포 위에 늘어놓은 모습 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       },
       {
         "title": "아이·반려동물 안심 친환경 세제",
         "body": "검증된 친환경 세제와 고압 헹굼으로 세제 잔여물과 곰팡이 냄새를 말끔히 제거합니다.",
-        "icon": "Leaf"
+        "icon": "Leaf",
+        "image": {
+          "src": "/photos/ai/principle-aircon-3.webp",
+          "alt": "열어 둔 천장형 에어컨 냉각핀에 흰 분무병을 대는 장갑 낀 손 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       },
       {
         "title": "현장 책임자 최종 검수 & 5일 무상 A/S",
         "body": "조립 후 정상 작동 여부를 꼼꼼히 확인하며, 완료 후 5일 이내 무상 A/S를 보장합니다.",
-        "icon": "ClipboardCheck"
+        "icon": "ClipboardCheck",
+        "image": {
+          "src": "/photos/ai/principle-aircon-4.webp",
+          "alt": "조립을 마친 천장형 에어컨에 리모컨을 대는 장갑 낀 손 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       }
     ]
   },
