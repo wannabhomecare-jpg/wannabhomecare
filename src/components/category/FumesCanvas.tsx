@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { createFumes, FUMES, fumeLook, prewarmFumes, seededRandom, stepFumes, type Fume, type FumeKind, type FumeLook, type FumeState } from "@/lib/fumes";
+import { createFumes, FUMES, fumeLook, prewarmFumes, seededRandom, seepLines, stepFumes, type Fume, type FumeKind, type FumeLook, type FumeState } from "@/lib/fumes";
 import { FUMES_COLOR } from "@/lib/theme-tokens";
 import type { BeforeAfterPoint } from "@/types/database";
 
@@ -94,7 +94,7 @@ const DRAW_ORDER: readonly FumeKind[] = ["haze", "body", "core"];
 /**
  * 새집증후군 전·후의 연무(연출). 겹쳐 보기의 '전' 층 위에 얹어 전 사진과 함께 잘린다(손잡이 왼쪽에서만 보인다).
  * - 틈(points)의 분출구에서 검은 연기가 숨 쉬듯 뿜어져 나와 굽이치며 올라가고, 천장 쪽에 옅게 고인다(계산은 src/lib/fumes.ts)
- * - 그리는 순서: 옅은 안개 → 몸통 → 속 줄기(줄기가 맨 위에 또렷하게)
+ * - 그리는 순서: 틈 선(가늘고 가장 짙음, 세게 뿜을 때 더 짙게) → 옅은 안개 → 몸통 → 속 줄기
  * - 약 30fps, PC 300개 · 휴대폰 170개까지, 화면 픽셀 배율 최대 1.5
  * - 화면에 가까워질 때(위아래 600px 안) 무늬를 만들고 미리 흘려 둔다 — 처음 화면을 여는 데 시간을 쓰지 않게
  * - 화면에 보일 때만 그리고, 화면 밖이거나 탭이 숨으면 멈춘다
@@ -144,10 +144,34 @@ export function FumesCanvas({ points, aspect = 4 / 3 }: { points: BeforeAfterPoi
       state = createFumes(points, rand, aspect);
       prewarmFumes(state, FUMES.prewarm, max, rand, SPRITE_SLOTS, aspect);
     };
+    // 틈 선: 선을 따라 짙기가 바뀌는 그러데이션(양 끝 0), 넓고 옅은 테두리 + 가는 선
+    const drawSeeps = (s: FumeState) => {
+      const S = FUMES.seep;
+      ctx.lineCap = "round";
+      for (const l of seepLines(points, s.jets, s.time)) {
+        const x1 = l.x1 * W * dpr;
+        const y1 = l.y1 * H * dpr;
+        const x2 = l.x2 * W * dpr;
+        const y2 = l.y2 * H * dpr;
+        const g = ctx.createLinearGradient(x1, y1, x2, y2);
+        for (const st of l.stops) g.addColorStop(st.t, color(Math.min(1, st.a * alphaScale)));
+        ctx.strokeStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.globalAlpha = S.haloAlpha;
+        ctx.lineWidth = S.halo * W * dpr;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = Math.max(1.2 * dpr, S.width * W * dpr);
+        ctx.stroke();
+      }
+    };
     const draw = () => {
       if (!state || !sets) return;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawSeeps(state);
       for (const kind of DRAW_ORDER) for (const f of state.list) if (f.kind === kind) drawOne(f, sets);
       ctx.globalAlpha = 1;
       ctx.setTransform(1, 0, 0, 1, 0, 0);

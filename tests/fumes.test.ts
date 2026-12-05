@@ -11,6 +11,7 @@ import {
   prewarmFumes,
   pulseLevel,
   seededRandom,
+  seepLines,
   spawnFume,
   stepFume,
   stepFumes,
@@ -55,6 +56,39 @@ test("연무: 선마다 분출구 1~4개, 세로 틈 구분, 칸이 선을 빈�
   }
   // 주기가 분출구마다 어긋난다
   assert.ok(new Set(jets.map((j) => j.offset.toFixed(3))).size > jets.length / 2);
+});
+
+test("연무: 세로 틈은 길이 몫을 줄인다(한쪽에 몰려 뭉치지 않게)", () => {
+  assert.ok(FUMES.verticalWeight > 0 && FUMES.verticalWeight < 1);
+  const rand = seededRandom(9);
+  // 같은 길이의 가로 · 세로 틈 하나씩(틀 비율 4:3 에서 가로 0.15 = 세로 0.2)
+  const jets = fumeJets([{ x: 0.2, y: 0.8, x2: 0.35, y2: 0.8 }, { x: 0.7, y: 0.3, x2: 0.7, y2: 0.5 }], rand);
+  const sum = (v: boolean) => jets.filter((j) => j.vertical === v).reduce((s, j) => s + j.weight, 0);
+  assert.ok(Math.abs(sum(true) / sum(false) - FUMES.verticalWeight) < 1e-9, `${sum(true)} / ${sum(false)}`);
+});
+
+test("연무: 틈 선은 선마다 하나, 양 끝은 0, 세게 뿜는 분출구 자리가 더 짙다, 점은 그리지 않는다", () => {
+  const jets = fumeJets(LINES, seededRandom(5));
+  const S = FUMES.seep;
+  assert.ok(S.width < S.halo && S.width < 0.01, "가늘다");
+  // 분출구마다 세게 뿜는 때 · 평소인 때를 찾아 그 자리의 짙기를 본다
+  const lines = (time: number) => seepLines(LINES, jets, time);
+  const at0 = lines(0);
+  assert.equal(at0.length, 3, "점은 빼고 선 3개");
+  for (const l of at0) {
+    assert.equal(l.stops[0].a, 0);
+    assert.equal(l.stops.at(-1)!.a, 0);
+    for (let i = 1; i < l.stops.length; i++) assert.ok(l.stops[i].t >= l.stops[i - 1].t, "선을 따라 차례대로");
+  }
+  const jet = jets.find((j) => j.line === 0)!;
+  const idx = jets.filter((j) => j.line === 0).sort((a, b) => a.t - b.t).indexOf(jet) + 1;
+  const strongT = jet.period - jet.offset + jet.on / 2; // 세게 뿜는 한가운데
+  const calmT = jet.period - jet.offset + (jet.on + jet.period) / 2; // 평소
+  const strong = lines(strongT)[0].stops[idx].a;
+  const calm = lines(calmT)[0].stops[idx].a;
+  assert.ok(Math.abs(calm - S.base) < 1e-9, `평소 ${calm}`);
+  assert.ok(Math.abs(strong - (S.base + S.pulse)) < 1e-9, `세게 ${strong}`);
+  assert.ok(strong <= 1);
 });
 
 test("연무: 숨 쉬듯 — 주기마다 0.8~1.2초 동안 평소의 3배, 나머지는 평소", () => {

@@ -9,6 +9,8 @@
  *   - 몸통(body): 중간 크기. 줄기를 감싸며 올라가 퍼진다
  *   - 옅은 안개(haze): 크고 아주 옅다. 천장 쪽(위 35%)에 천천히 고인다
  * - 올라가는 길은 좌우로 굽이친다(높이 · 시간에 따라 바뀌는 옆 흐름)
+ * - 틈 선(seep): 나오는 곳 선 자체를 가는 검은 선으로 — 가장 짙고 가는 곳. 세게 뿜는 분출구 자리가 더 짙어진다
+ * - 세로 틈(문틈 · 바람 구멍)은 길어서 몫을 줄인다(verticalWeight) — 한쪽에만 몰려 뭉치지 않게
  * - 한꺼번에 PC 300개 · 휴대폰 170개까지
  */
 import type { BeforeAfterPoint } from "@/types/database";
@@ -77,9 +79,9 @@ export const FUMES = {
       fadeOut: 0.12,
       thin: 0.5,
       lead: 0,
-      stretch: 2.4,
+      stretch: 1.8,
       spread: 0.35,
-      share: 0.4,
+      share: 0.32,
     },
     body: {
       rMin: 0.03,
@@ -91,7 +93,7 @@ export const FUMES = {
       speedMin: 0.08,
       speedMax: 0.16,
       drag: 0.9,
-      lift: 0.015,
+      lift: 0.04,
       swirl: 0.14,
       grow: 2.2,
       fadeIn: 0.14,
@@ -100,7 +102,7 @@ export const FUMES = {
       lead: 0.045,
       stretch: 1,
       spread: 0.9,
-      share: 0.42,
+      share: 0.32,
     },
     haze: {
       rMin: 0.08,
@@ -130,6 +132,13 @@ export const FUMES = {
   pulseSpeed: 1.25,
   /** 분출구 사이 간격(선 길이, 틀 높이 비율) — 선 하나에 1~4개. 넓을수록 줄기 하나에 입자가 많아 또렷하다 */
   jetSpacing: 0.13,
+  /**
+   * 틈 선: 연기가 나오는 틈을 가는 검은 선으로(가장 짙고 가는 곳). 분출구가 세게 뿜을 때 그 자리가 더 짙어진다.
+   * width · halo 는 틀 너비 비율, base · pulse 는 불투명도
+   */
+  seep: { width: 0.0035, halo: 0.011, haloAlpha: 0.35, base: 0.3, pulse: 0.45 },
+  /** 세로 틈(문틈 · 바람 구멍)은 길어서 연기를 많이 가져간다 — 길이 몫을 이만큼 줄여 다른 틈과 고르게 */
+  verticalWeight: 0.28,
   /** 안개가 고이는 곳(위에서부터 틀 높이 비율) */
   hazeTop: 0.04,
   hazeBottom: 0.35,
@@ -148,7 +157,7 @@ export type FumeJet = {
   /** 이 분출구가 맡은 칸(선을 n 칸으로 나눈 한 칸의 방향과 길이) */
   sx: number;
   sy: number;
-  /** 선 길이 몫(선이 길수록 많이 나온다) */
+  /** 선 길이 몫(선이 길수록 많이 나온다. 세로 틈은 verticalWeight 배) */
   weight: number;
   /** 세로선(에어컨 바람 구멍 · 문틈)은 양옆으로 퍼진다 */
   vertical: boolean;
@@ -159,6 +168,9 @@ export type FumeJet = {
   phase: number;
   /** 기울기: 가로 틈의 줄기가 곧게 서지 않고 조금 비스듬히 뿜어진다(속도에 대한 옆 비율) */
   lean: number;
+  /** 어느 선(points 의 순서)의 몇 % 자리인지 — 틈 선을 그릴 때 */
+  line: number;
+  t: number;
 };
 
 export type Fume = {
@@ -200,10 +212,11 @@ export const smoothstep = (e0: number, e1: number, v: number) => {
 export function fumeJets(points: BeforeAfterPoint[], rand: () => number, aspect = 4 / 3): FumeJet[] {
   const P = FUMES.pulse;
   const jets: FumeJet[] = [];
-  for (const p of points) {
+  points.forEach((p, line) => {
     const dx = (p.x2 ?? p.x) - p.x;
     const dy = (p.y2 ?? p.y) - p.y;
     const len = Math.hypot(dx * aspect, dy);
+    const vertical = Math.abs(dy) > Math.abs(dx * aspect);
     const n = clamp(Math.round(len / FUMES.jetSpacing), 1, 4);
     for (let i = 0; i < n; i++) {
       // 선을 n 칸으로 나눈 칸마다 하나, 칸 안에서 조금 비켜서
@@ -214,16 +227,18 @@ export function fumeJets(points: BeforeAfterPoint[], rand: () => number, aspect 
         y: p.y + dy * t,
         sx: dx / n,
         sy: dy / n,
-        weight: len / n + 0.03,
-        vertical: Math.abs(dy) > Math.abs(dx * aspect),
+        weight: (len / n + 0.03) * (vertical ? FUMES.verticalWeight : 1),
+        vertical,
         period,
         on: lerp(P.onMin, P.onMax, rand()),
         offset: rand() * period,
         phase: rand() * Math.PI * 2,
         lean: (rand() - 0.5) * 0.9,
+        line,
+        t,
       });
     }
-  }
+  });
   return jets;
 }
 
@@ -242,6 +257,29 @@ export function meanPulse(jet: Pick<FumeJet, "period" | "on">): number {
   return 1 + ((P.boost - 1) * (jet.on - P.ramp)) / jet.period;
 }
 
+export type SeepLine = { x1: number; y1: number; x2: number; y2: number; stops: { t: number; a: number }[] };
+
+/**
+ * 틈 선(그릴 것): 선마다 양 끝은 0, 분출구 자리마다 지금 세기에 따른 불투명도.
+ * 선을 따라 부드럽게 이어 그리므로 점 · 계단이 생기지 않는다. 점(x2 없음)은 그리지 않는다.
+ */
+export function seepLines(points: BeforeAfterPoint[], jets: FumeJet[], time: number): SeepLine[] {
+  const S = FUMES.seep;
+  const out: SeepLine[] = [];
+  points.forEach((p, line) => {
+    if (p.x2 === undefined || p.y2 === undefined) return;
+    const mine = jets.filter((j) => j.line === line).sort((a, b) => a.t - b.t);
+    const stops = [{ t: 0, a: 0 }];
+    for (const j of mine) {
+      const strong = (pulseLevel(j, time) - 1) / (FUMES.pulse.boost - 1);
+      stops.push({ t: clamp(j.t, 0.04, 0.96), a: S.base + S.pulse * strong });
+    }
+    stops.push({ t: 1, a: 0 });
+    out.push({ x1: p.x, y1: p.y, x2: p.x2, y2: p.y2, stops });
+  });
+  return out;
+}
+
 /** 옆으로 굽이치는 흐름(초당 틀 너비 비율): 높이와 시간에 따라 바뀌어 줄기가 S 자로 굽는다 */
 export function swirlAt(y: number, time: number, phase: number, amp: number): number {
   return amp * (Math.sin(y * 18 + time * 1.6 + phase) + 0.5 * Math.sin(y * 37 - time * 2.3 + phase * 2));
@@ -251,7 +289,8 @@ export function swirlAt(y: number, time: number, phase: number, amp: number): nu
 export function spawnFume(kind: FumeKind, jet: FumeJet, level: number, rand: () => number, sprites: number, aspect = 4 / 3): Fume {
   const k = FUMES.kinds[kind];
   // 맡은 칸 안 아무 데서나(속 줄기는 칸 가운데 쪽, 몸통은 칸 전체) — 틈을 따라 끊기지 않는 띠가 된다
-  const along = (rand() - 0.5) * k.spread;
+  // 세로 틈의 속 줄기는 틈 전체에서(틈이 가는 검은 선으로 보이게)
+  const along = (rand() - 0.5) * (jet.vertical && kind === "core" ? 1 : k.spread);
   let x = jet.x + jet.sx * along + (rand() - 0.5) * 0.004;
   let y = jet.y + jet.sy * along + (rand() - 0.5) * 0.004;
   // 몸통은 속 줄기가 지나는 길(틈 위 lead 안)에서 생긴다. 세로 틈은 옆으로
@@ -267,10 +306,10 @@ export function spawnFume(kind: FumeKind, jet: FumeJet, level: number, rand: () 
   const boosted = kind === "core" ? 1 + (FUMES.pulseSpeed - 1) * ((level - 1) / (FUMES.pulse.boost - 1)) : 1;
   const speed = lerp(k.speedMin, k.speedMax, rand()) * boosted;
   const side = rand() < 0.5 ? -1 : 1;
-  // 세로선(바람 구멍 · 문틈)은 양옆으로 튀어나오며 올라가고, 가로선은 거의 곧게 위로
+  // 세로선(문틈 · 바람 구멍)은 양옆으로 조금 새어 나와 올라가고, 가로선은 거의 곧게 위로(분출구마다 조금 기울어)
   const fan = kind === "core" ? 0.3 : 1.6;
-  const vx = jet.vertical ? (side * speed * lerp(0.45, 0.8, rand())) / aspect : ((jet.lean + (rand() - 0.5) * fan) * speed) / aspect;
-  const vy = -speed * (jet.vertical ? 0.6 : 1);
+  const vx = jet.vertical ? (side * speed * lerp(0.18, 0.42, rand())) / aspect : ((jet.lean + (rand() - 0.5) * fan) * speed) / aspect;
+  const vy = -speed * (jet.vertical ? 0.85 : 1);
   return {
     kind,
     x: clamp(x, 0, 1),
