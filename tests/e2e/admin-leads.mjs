@@ -278,7 +278,9 @@ try {
       await sb.from("quote_requests").update({ created_at: at }).eq("id", TEST_ID);
     }
     await page.goto(`${BASE}/admin`, { waitUntil: "load" });
-    const box = page.locator("[data-first-contact]");
+    // 스트리밍: 내용이 숨은 자리에서 main 안으로 옮겨진 뒤에 읽는다
+    await page.locator("main [data-dash='recent']").waitFor();
+    const box = page.locator("main [data-first-contact]");
     await box.waitFor();
     const row = box.locator(`[data-request-row='${TEST_ID}']`);
     await row.waitFor();

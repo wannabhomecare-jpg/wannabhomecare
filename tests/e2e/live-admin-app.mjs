@@ -132,6 +132,8 @@ try {
       page.on("pageerror", (e) => errors.push(String(e).slice(0, 120)));
       await login(page);
       await page.goto(bust("/admin"), { waitUntil: "load" });
+      // 스트리밍: 내용이 숨은 자리에서 main 안으로 옮겨진 뒤에 읽는다
+      await page.locator("main [data-dash='recent']").waitFor();
       const order = await page.evaluate(() => [...document.querySelectorAll("main [data-dash]")].map((e) => e.getAttribute("data-dash")));
       // 다른 단계가 사이에 구역을 더해도 이 순서는 지킨다
       const want = ["summary", "first-contact", "sync", "visits", "recent"];
