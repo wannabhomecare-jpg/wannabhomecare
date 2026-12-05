@@ -5,13 +5,16 @@
  * - 끝나면 시험으로 만든 덮어쓰기 0개, category/clean 폴더 파일 0개
  * 대표님이 이미 올린 사진이 그 칸에 있으면 건드리지 않고 멈춘다.
  * 실행: BASE_URL=... node --env-file=.env.local tests/e2e/admin-category-media.mjs [캡처폴더]
+ * 값을 쓰는 시험이다 — 격리된 로컬 e2e 서버(SITE_CONTENT_NS=e2e)에서만 돈다. site_content 는 'e2e:<키>' 만 읽고 쓴다(npm run test:e2e).
  */
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import sharp from "sharp";
+import { assertWriteTarget, nsKey } from "./lib/isolation.mjs";
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
+await assertWriteTarget(BASE);
 const PW = process.env.ADMIN_PASSWORD;
 const SHOTS = process.argv[2];
 const RAW = "materials/raw/phase2f/seed/before-after";
@@ -34,7 +37,7 @@ async function check(name, fn) {
 }
 const step = (s) => steps.push(s);
 async function readKey(key) {
-  const r = await fetch(`${supa}/rest/v1/site_content?select=value&key=eq.${encodeURIComponent(key)}`, { headers: { apikey: anon } });
+  const r = await fetch(`${supa}/rest/v1/site_content?select=value&key=eq.${encodeURIComponent(nsKey(key))}`, { headers: { apikey: anon } });
   return (await r.json())[0]?.value ?? {};
 }
 async function listFiles(prefix) {

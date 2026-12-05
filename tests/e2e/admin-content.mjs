@@ -3,13 +3,16 @@
  * 로그인 없이 거부되는지 본 뒤, 화면에서 실제로 바꾸고 → 공개 화면에 보이는지 → 처음 값으로 되돌린다.
  * 끝나면(실패해도) 시작 전 DB 값을 그대로 다시 넣는다.
  * 실행: BASE_URL=... node --env-file=.env.local tests/e2e/admin-content.mjs [캡처폴더]
+ * 값을 쓰는 시험이다 — 격리된 로컬 e2e 서버(SITE_CONTENT_NS=e2e)에서만 돈다. site_content 는 'e2e:<키>' 만 읽고 쓴다(npm run test:e2e).
  */
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import sharp from "sharp";
+import { assertWriteTarget, nsKey } from "./lib/isolation.mjs";
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
+await assertWriteTarget(BASE);
 const PW = process.env.ADMIN_PASSWORD;
 const SHOTS = process.argv[2];
 const supa = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -35,7 +38,7 @@ async function check(name, fn) {
 const step = (s) => steps.push(s);
 async function readKey(key) {
   const r = await fetch(
-    `${supa}/rest/v1/site_content?select=value&key=eq.${encodeURIComponent(key)}`,
+    `${supa}/rest/v1/site_content?select=value&key=eq.${encodeURIComponent(nsKey(key))}`,
     { headers: { apikey: anon } },
   );
   return (await r.json())[0]?.value;
@@ -49,7 +52,7 @@ async function writeKey(key, value) {
       "Content-Type": "application/json",
       Prefer: "resolution=merge-duplicates,return=minimal",
     },
-    body: JSON.stringify({ key, value }),
+    body: JSON.stringify({ key: nsKey(key), value }),
   });
   assert.ok(r.ok, `되돌리기 실패 ${key} ${r.status}`);
 }

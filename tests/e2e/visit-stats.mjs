@@ -17,8 +17,17 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import sharp from "sharp";
+import { refuseReason } from "./lib/isolation.mjs";
 
 const BASE = (process.env.BASE_URL || "http://localhost:3101").replace(/\/$/, "");
+// 숫자를 올렸다가 되돌리는 시험(값을 씀) — 실제 주소 · 프리뷰 주소에서는 돌리지 않는다
+{
+  const why = refuseReason(BASE);
+  if (why) {
+    console.error(why);
+    process.exit(2);
+  }
+}
 const STAGE_ONLY = process.env.MODE === "stage";
 const PW = process.env.ADMIN_PASSWORD;
 const SHOTS = process.argv[2];

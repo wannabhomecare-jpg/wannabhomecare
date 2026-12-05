@@ -16,6 +16,7 @@ import { chromium, devices, webkit } from "playwright";
 import AxeBuilder from "@axe-core/playwright";
 import { createClient } from "@supabase/supabase-js";
 import sharp from "sharp";
+import { isIsolatedServer, refuseReason } from "./lib/isolation.mjs";
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
 const SHOTS = process.argv[2];
@@ -25,7 +26,8 @@ const STAGE = await fetch(`${BASE}/version.json?t=${Date.now()}`)
   .then((r) => r.json())
   .then((j) => j.stage ?? "unknown")
   .catch(() => "unknown");
-const SUBMIT = STAGE !== "production";
+// 견적 제출(값을 씀)은 격리된 로컬 e2e 서버(SITE_CONTENT_NS=e2e)에서만. 실제 주소 · 프리뷰 · 그 밖의 서버에서는 제출 직전까지만
+const SUBMIT = STAGE !== "production" && !refuseReason(BASE) && (await isIsolatedServer(BASE));
 const PAGES = [
   "/",
   "/clean",

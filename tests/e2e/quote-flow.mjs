@@ -1,9 +1,11 @@
 /**
  * 30초 무료 견적 — 세 가지 길(집 청소 · 상가청소 · 줄눈)을 화면으로 끝까지 제출하고
- * 관리자 목록·상세·상태 변경, 공개 목록 반영을 확인한 뒤 시험 행과 사진을 지운다.
+ * 관리자 목록·상세·상태 변경을 확인하고, 시험 접수가 공개 목록에 보이지 않는지(가린 이름 · 시/구는 DB 에서) 본 뒤
+ * 시험 행과 사진을 지운다.
  *
- * 실행: BASE_URL=http://localhost:3000 node --env-file=.env.local tests/e2e/quote-flow.mjs [캡처폴더]
- * 서버는 SYNC_DISABLED=1 로 띄운다(SYNC_DISABLED=1 npm run start) — 테스트에서 시트·메일을 보내지 않는다.
+ * 값을 쓰는 시험이다 — 격리된 로컬 e2e 서버(SITE_CONTENT_NS=e2e · SYNC_DISABLED=1)에서만 돈다(npm run test:e2e).
+ * 그 서버는 시험 접수를 공개 목록에 보이지 않게(visible_on_board=false) 저장하고, 시트·메일을 보내지 않는다.
+ * 실행: BASE_URL=http://localhost:3200 SITE_CONTENT_NS=e2e node --env-file=.env.local tests/e2e/quote-flow.mjs [캡처폴더]
  * 시험 행 표시: 성함 '시험…' + 휴대폰 010-0000-0000
  */
 import assert from "node:assert/strict";
@@ -11,8 +13,10 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { createClient } from "@supabase/supabase-js";
 import sharp from "sharp";
+import { assertWriteTarget } from "./lib/isolation.mjs";
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
+await assertWriteTarget(BASE);
 const SHOTS = process.argv[2];
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {
@@ -198,15 +202,19 @@ async function run() {
   assert.equal(after.status, "quote");
   results.push(["관리자 로그인·목록·상세·상태 변경", "통과"]);
 
-  // 공개 목록: 가린 이름과 시/구
+  // 공개 목록: 격리 서버의 시험 접수는 보이지 않는다(visible_on_board=false). 가린 이름 · 시/구는 DB 에서 확인
+  const ids = [house.id, shop.id, grout.id];
+  const { data: saved } = await admin.from("quote_requests").select("id, masked_name, sido, sigungu, visible_on_board").in("id", ids);
+  const houseRow = saved.find((r) => r.id === house.id);
+  assert.equal(houseRow.masked_name, "시○○");
+  assert.equal(`${houseRow.sido} ${houseRow.sigungu}`, "서울 중구");
+  assert.ok(saved.length === 3 && saved.every((r) => r.visible_on_board === false), "시험 접수는 공개 목록에 보이지 않게 저장");
+  const { data: onView } = await admin.from("quote_request_board").select("id").in("id", ids);
+  assert.equal(onView.length, 0, "공개 목록 뷰에 시험 접수 없음");
   const board = await (await fetch(`${BASE}/api/board`, { cache: "no-store" })).json();
-  const mine = board.find((b) => b.id === house.id);
-  assert.ok(mine, "공개 목록에 보여야 한다");
-  assert.equal(mine.masked_name, "시○○");
-  assert.equal(mine.region, "서울 중구");
-  assert.equal(mine.status, "quote");
-  assert.deepEqual(Object.keys(mine).sort(), ["created_at", "id", "masked_name", "region", "service_label", "status"]);
-  results.push(["공개 목록에 가린 이름·시/구로 반영", "통과"]);
+  assert.ok(!board.some((b) => ids.includes(b.id)), "공개 목록(/api/board)에 시험 접수 없음");
+  for (const b of board) assert.deepEqual(Object.keys(b).sort(), ["created_at", "id", "masked_name", "region", "service_label", "status"]);
+  results.push([`공개 목록: 시험 접수 0건(visible_on_board=false) · 가린 이름 '${houseRow.masked_name}' · '${houseRow.sido} ${houseRow.sigungu}'(DB) · 목록 ${board.length}건의 열은 6개뿐`, "통과"]);
 
   await browser.close();
 }

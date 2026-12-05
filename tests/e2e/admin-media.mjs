@@ -5,13 +5,16 @@
  * - 고객 후기: 가리기 → 올리기 → 공개 켜기 → 끄기 → 삭제.
  * 시험 항목 이름은 '시험'. 다른 항목은 건드리지 않는다.
  * 실행: BASE_URL=... node --env-file=.env.local tests/e2e/admin-media.mjs [캡처폴더]
+ * 값을 쓰는 시험이다 — 격리된 로컬 e2e 서버(SITE_CONTENT_NS=e2e)에서만 돈다. site_content 는 'e2e:<키>' 만 읽고 쓴다(npm run test:e2e).
  */
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import sharp from "sharp";
+import { assertWriteTarget, nsKey } from "./lib/isolation.mjs";
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
+await assertWriteTarget(BASE);
 const PW = process.env.ADMIN_PASSWORD;
 const SHOTS = process.argv[2];
 const RAW = "materials/raw/phase2/seed";
@@ -30,7 +33,7 @@ async function check(name, fn) {
   }
 }
 async function readKey(key) {
-  const r = await fetch(`${supa}/rest/v1/site_content?select=value&key=eq.${key}`, { headers: { apikey: anon } });
+  const r = await fetch(`${supa}/rest/v1/site_content?select=value&key=eq.${encodeURIComponent(nsKey(key))}`, { headers: { apikey: anon } });
   return (await r.json())[0]?.value ?? [];
 }
 const step = (s) => steps.push(s);
@@ -75,7 +78,10 @@ if (!PW) {
 
   await check("전·후 사진 목록: 청소 순서 창틀 · 베란다 · 욕실 · 욕실 바닥 · 주방(숨김)", async () => {
     await page.goto(`${BASE}/admin/before-after`, { waitUntil: "networkidle" });
-    const labels = await page.locator("[data-ba-row] input[aria-label='이름']").evaluateAll((els) => els.map((e) => e.value));
+    // 청소 짝만(id 가 p2f-clean-* · seed-clean-*) — 줄눈에도 '욕실 바닥' 짝이 있다(2g 5-2)
+    const labels = await page
+      .locator("[data-ba-row]")
+      .evaluateAll((els) => els.filter((e) => /^(p2f|seed)-clean-/.test(e.getAttribute("data-ba-row") || "")).map((e) => e.querySelector("input[aria-label='이름']")?.value));
     const clean = labels.filter((l) => ["창틀", "베란다", "욕실", "욕실 바닥", "주방"].includes(l));
     assert.deepEqual(clean, ["창틀", "베란다", "욕실", "욕실 바닥", "주방"]);
     return clean.join(" · ");
@@ -185,10 +191,10 @@ if (!PW) {
     const row = page.locator(`[data-ba-row="${baItem.id}"]`);
     await row.getByRole("switch").click();
     step("목록의 '시험' 줄에서 [숨김] → '공개 중'");
-    await page.waitForFunction(async ([u, k, id]) => {
-      const r = await fetch(`${u}/rest/v1/site_content?select=value&key=eq.before_after`, { headers: { apikey: k } });
+    await page.waitForFunction(async ([u, k, id, key]) => {
+      const r = await fetch(`${u}/rest/v1/site_content?select=value&key=eq.${key}`, { headers: { apikey: k } });
       return (await r.json())[0].value.find((x) => x.id === id)?.published === true;
-    }, [supa, anon, baItem.id], { timeout: 15000, polling: 500 });
+    }, [supa, anon, baItem.id, encodeURIComponent(nsKey("before_after"))], { timeout: 15000, polling: 500 });
     await page.goto(`${BASE}/clean?t=${Date.now()}`, { waitUntil: "load" });
     const tab = page.locator("#before-after").getByRole("tab", { name: "시험" });
     await tab.waitFor({ timeout: 20000 });
@@ -330,16 +336,16 @@ if (!PW) {
     const row = page.locator(`[data-review-row="${added.id}"]`);
     await row.getByRole("switch").click();
     step("목록의 '시험' 줄에서 [숨김] → '공개 중'");
-    await page.waitForFunction(async ([u, k, id]) => {
-      const r = await fetch(`${u}/rest/v1/site_content?select=value&key=eq.review_captures`, { headers: { apikey: k } });
+    await page.waitForFunction(async ([u, k, id, key]) => {
+      const r = await fetch(`${u}/rest/v1/site_content?select=value&key=eq.${key}`, { headers: { apikey: k } });
       return (await r.json())[0].value.find((x) => x.id === id)?.published === true;
-    }, [supa, anon, added.id], { timeout: 15000, polling: 500 });
+    }, [supa, anon, added.id, encodeURIComponent(nsKey("review_captures"))], { timeout: 15000, polling: 500 });
     await page.locator(`[data-review-row="${added.id}"]`).getByRole("switch").click();
     step("[공개 중] → '숨김'");
-    await page.waitForFunction(async ([u, k, id]) => {
-      const r = await fetch(`${u}/rest/v1/site_content?select=value&key=eq.review_captures`, { headers: { apikey: k } });
+    await page.waitForFunction(async ([u, k, id, key]) => {
+      const r = await fetch(`${u}/rest/v1/site_content?select=value&key=eq.${key}`, { headers: { apikey: k } });
       return (await r.json())[0].value.find((x) => x.id === id)?.published === false;
-    }, [supa, anon, added.id], { timeout: 15000, polling: 500 });
+    }, [supa, anon, added.id, encodeURIComponent(nsKey("review_captures"))], { timeout: 15000, polling: 500 });
     await page.locator(`[data-review-row="${added.id}"]`).getByRole("button", { name: "삭제" }).click();
     step("[삭제] → 확인 창 [확인]");
     await page.getByText("지웠어요").waitFor({ timeout: 15000 });

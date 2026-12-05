@@ -1,0 +1,118 @@
+/**
+ * 시험 격리(Phase 2g 보완 1, 2026-12-05) — 값을 쓰는 시험의 공통 도구.
+ *
+ * 사이트가 열린 뒤에는 시험이 실제 주소가 읽는 값을 바꾸지 않는다. 값을 쓰는 시험은
+ * SITE_CONTENT_NS=e2e 로 띄운 로컬 서버(격리 서버)에서만 돌고, site_content 는 "e2e:<키>" 만 읽고 쓴다.
+ * - assertWriteTarget(주소): 실제 주소 · *.vercel.app · 로컬이 아닌 주소, 격리 서버가 아닌 곳이면 멈춘다
+ * - nsKey(키): 시험이 읽고 쓰는 키("e2e:<키>")
+ * - 실제 키 적어 두기 · 복사 · 지우기 · 비교: tests/e2e/run-isolated.mjs 가 쓴다
+ */
+import { createClient } from "@supabase/supabase-js";
+
+export const NS = "e2e";
+export const REFUSE = "값을 쓰는 시험은 실제 주소에서 돌리지 않습니다";
+const ONLY_ISOLATED = "값을 쓰는 시험은 격리된 로컬 e2e 서버에서만 돌립니다";
+export const LIVE_HOSTS = ["wannabhomecare.com", "www.wannabhomecare.com"];
+const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
+export const TEST_PHONE = "010-0000-0000";
+
+/** 실제 주소가 읽는 키 — 시험 전후로 한 글자도 바뀌면 안 된다 */
+export const REAL_EXACT = ["services", "before_after", "review_captures", "live_board", "hero_slides", "promise_section"];
+export const REAL_PREFIX = ["category_text:", "category_media:"];
+export const isRealKey = (k) => REAL_EXACT.includes(k) || REAL_PREFIX.some((p) => k.startsWith(p));
+
+export const nsKey = (key) => `${NS}:${key}`;
+
+/** 값을 쓰면 안 되는 주소면 그 까닭, 괜찮으면 null */
+export function refuseReason(base) {
+  let u;
+  try {
+    u = new URL(base);
+  } catch {
+    return `${REFUSE} — 주소를 읽지 못했습니다: ${base}`;
+  }
+  if (LIVE_HOSTS.includes(u.hostname) || u.hostname.endsWith(".vercel.app")) return REFUSE;
+  if (!LOCAL.has(u.hostname)) return `${REFUSE} — 로컬 주소(localhost)에서만 돌립니다`;
+  return null;
+}
+
+/** 그 주소의 서버가 격리 서버인가(/api/e2e → { ns: "e2e" }) */
+export async function isIsolatedServer(base) {
+  try {
+    const r = await fetch(`${base.replace(/\/$/, "")}/api/e2e?t=${Date.now()}`, { cache: "no-store" });
+    if (!r.ok) return false;
+    return (await r.json())?.ns === NS;
+  } catch {
+    return false;
+  }
+}
+
+/** 값을 쓰는 시험의 첫 줄: 실제 주소면 멈추고, 격리 서버가 아니어도 멈춘다 */
+export async function assertWriteTarget(base) {
+  const why = refuseReason(base);
+  if (why) {
+    console.error(why);
+    process.exit(2);
+  }
+  if (process.env.SITE_CONTENT_NS !== NS) {
+    console.error(`${ONLY_ISOLATED} — SITE_CONTENT_NS=${NS} 로 돌려 주세요(npm run test:e2e)`);
+    process.exit(2);
+  }
+  if (!(await isIsolatedServer(base))) {
+    console.error(`${ONLY_ISOLATED} — ${base} 는 격리 서버가 아닙니다(SITE_CONTENT_NS=${NS} 로 띄운 서버: npm run e2e:server)`);
+    process.exit(2);
+  }
+}
+
+export function adminClient() {
+  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+/** 이름표 없는 키(실제 키)마다 저장된 글자 그대로(jsonb → text) */
+export async function snapshotReal(sb) {
+  const { data, error } = await sb.from("site_content").select("key, text:value::text").order("key");
+  if (error) throw new Error(`site_content 읽기 실패: ${error.message}`);
+  return new Map(data.filter((r) => !r.key.startsWith(`${NS}:`)).map((r) => [r.key, r.text]));
+}
+
+/** 'e2e:' 키를 모두 지운다(실제 키는 'e2e:' 로 시작하지 않는다). 지운 개수 */
+export async function dropNsKeys(sb) {
+  const { data, error } = await sb.from("site_content").delete().like("key", `${NS}:%`).select("key");
+  if (error) throw new Error(`'${NS}:' 키 지우기 실패: ${error.message}`);
+  return data?.length ?? 0;
+}
+
+/** 실제 키를 모두 'e2e:' 키로 복사한다(예전 시험이 남긴 'e2e:' 키는 먼저 지운다). 복사한 개수 */
+export async function copyRealToNs(sb) {
+  await dropNsKeys(sb);
+  const { data, error } = await sb.from("site_content").select("key, value");
+  if (error) throw new Error(`site_content 읽기 실패: ${error.message}`);
+  const rows = data.filter((r) => !r.key.startsWith(`${NS}:`)).map((r) => ({ key: nsKey(r.key), value: r.value }));
+  if (rows.length) {
+    const { error: e2 } = await sb.from("site_content").upsert(rows, { onConflict: "key" });
+    if (e2) throw new Error(`'${NS}:' 키 복사 실패: ${e2.message}`);
+  }
+  return rows.length;
+}
+
+/** 시험 전과 지금의 실제 키 비교: 바뀐 키 · 없어진 키 · 생긴 키 */
+export function diffReal(before, now) {
+  const changed = [];
+  for (const [k, v] of before) if (!now.has(k)) changed.push(`${k}(없어짐)`);
+  else if (now.get(k) !== v) changed.push(k);
+  for (const k of now.keys()) if (!before.has(k)) changed.push(`${k}(새로 생김)`);
+  return changed;
+}
+
+/** 시험 접수(휴대폰 010-0000-0000) 개수와, 그 가운데 공개 목록(뷰)에 보이는 개수 */
+export async function testQuotes(sb) {
+  const { data, error } = await sb.from("quote_requests").select("id").eq("phone", TEST_PHONE);
+  if (error) throw new Error(`접수 읽기 실패: ${error.message}`);
+  const ids = data.map((r) => r.id);
+  if (!ids.length) return { rows: 0, onBoard: 0 };
+  const { data: board, error: e2 } = await sb.from("quote_request_board").select("id").in("id", ids);
+  if (e2) throw new Error(`공개 목록 읽기 실패: ${e2.message}`);
+  return { rows: ids.length, onBoard: board.length };
+}

@@ -16,8 +16,10 @@
     "build:font": "node scripts/build-font.mjs",
     "check:launch": "node --env-file-if-exists=.env.local --import tsx scripts/check-launch.ts",
     "launch": "node --env-file-if-exists=.env.local --import tsx scripts/launch.ts",
-    "test:e2e": "node --env-file-if-exists=.env.local tests/e2e/quote-flow.mjs && node tests/e2e/category-flow.mjs",
-    "test:e2e:admin": "node --env-file-if-exists=.env.local tests/e2e/admin-content.mjs"
+    "e2e:server": "SITE_CONTENT_NS=e2e SYNC_DISABLED=1 next start -p 3200",
+    "test:e2e": "next build && node --env-file-if-exists=.env.local tests/e2e/run-isolated.mjs",
+    "test:e2e:admin": "next build && node --env-file-if-exists=.env.local tests/e2e/run-isolated.mjs --only=admin-content,admin-media,admin-category-media",
+    "test:e2e:live": "BASE_URL=https://wannabhomecare.com node --env-file-if-exists=.env.local tests/e2e/category-flow.mjs && BASE_URL=https://wannabhomecare.com node tests/e2e/fumes-visibility.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.106.0",
