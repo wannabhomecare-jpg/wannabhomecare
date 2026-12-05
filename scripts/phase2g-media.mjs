@@ -172,6 +172,13 @@ function aiPairs() {
   return out;
 }
 
+/** 새집증후군 AI 침실의 연기 선(where 는 설명이라 저장하지 않는다) */
+const NEWHOME_ROOM_POINTS = JSON.parse(readFileSync(new URL("./data/newhome-room-points.json", import.meta.url), "utf8")).map((entry) => {
+  const { where, ...p } = entry;
+  void where;
+  return p;
+});
+
 /**
  * 새집증후군 연무 효과의 바탕 사진. newhome-room(AI)이 준비됐으면 그것, 없으면 밝은 빈 거실 실제 사진.
  * 연무가 나오는 곳(points)은 사진을 보고 실제 틈 위에 정했다.
@@ -180,21 +187,10 @@ const NEWHOME_BASES = [
   {
     local: `${READY}/newhome-room.webp`,
     kind: "ai",
-    // 1600×1200 침실(AI 연출, 2026-12-05 · 사진의 밝기 골로 잰 자리 — materials/photos/ai/README.md '연기 나오는 곳'):
-    // 오른쪽 붙박이장 문 사이 세로 틈 5(위 → 손잡이 아래), 붙박이장 아래 걸레받이(오른쪽 아래 생성 표시 앞에서 멈춤),
-    // 왼쪽 협탁 서랍 틈, 침대 프레임 아래 틈, 새 마루 틈 2(바닥 가운데는 비운다 — 방이 보이게)
-    points: [
-      { x: 0.698, y: 0.175, x2: 0.6945, y2: 0.645 },
-      { x: 0.727, y: 0.13, x2: 0.7235, y2: 0.668 },
-      { x: 0.7645, y: 0.075, x2: 0.758, y2: 0.7 },
-      { x: 0.8085, y: 0.005, x2: 0.8065, y2: 0.74 },
-      { x: 0.877, y: 0, x2: 0.8705, y2: 0.8 },
-      { x: 0.675, y: 0.63, x2: 0.925, y2: 0.89 },
-      { x: 0.224, y: 0.72, x2: 0.309, y2: 0.7 },
-      { x: 0.315, y: 0.695, x2: 0.625, y2: 0.695 },
-      { x: 0.175, y: 0.868, x2: 0.245, y2: 0.866 },
-      { x: 0.76, y: 0.876, x2: 0.85, y2: 0.872 },
-    ],
+    // 1600×1200 침실(AI 연출) — 선 15개와 선마다 세기(gain)는 scripts/data/newhome-room-points.json(사진의 밝기 골로 잰 자리).
+    // 보완 2(2026-12-05): 손잡이가 50% 에 멈춘 화면에서도 연기가 보이게 왼쪽 절반에 5개를 더하고 협탁 서랍 틈을 실제 틈에 맞췄다.
+    // 왼쪽 절반(x < 0.5)에서 나오는 몫 45 – 55% 는 tests/fumes.test.ts 가 같은 파일로 확인한다
+    points: NEWHOME_ROOM_POINTS,
   },
   {
     local: "public/real/clean/hero.webp",

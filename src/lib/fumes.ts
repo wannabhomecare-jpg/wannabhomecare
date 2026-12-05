@@ -150,6 +150,15 @@ export const FUMES = {
   prewarm: 6,
 };
 
+/** 선 세기(gain)의 범위. 숫자가 아니거나 범위 밖이면 쓰지 않는다(= 1) */
+export const POINT_GAIN = { min: 0.25, max: 4 } as const;
+
+/** 선 하나의 세기(분출 몫에 곱한다) */
+export function pointGain(p: Pick<BeforeAfterPoint, "gain">): number {
+  const g = p.gain;
+  return typeof g === "number" && Number.isFinite(g) && g >= POINT_GAIN.min && g <= POINT_GAIN.max ? g : 1;
+}
+
 export type FumeJet = {
   /** 선 위 분출구 자리 */
   x: number;
@@ -157,7 +166,7 @@ export type FumeJet = {
   /** 이 분출구가 맡은 칸(선을 n 칸으로 나눈 한 칸의 방향과 길이) */
   sx: number;
   sy: number;
-  /** 선 길이 몫(선이 길수록 많이 나온다. 세로 틈은 verticalWeight 배) */
+  /** 선 길이 몫(선이 길수록 많이 나온다. 세로 틈은 verticalWeight 배, 선의 gain 배) */
   weight: number;
   /** 세로선(에어컨 바람 구멍 · 문틈)은 양옆으로 퍼진다 */
   vertical: boolean;
@@ -218,6 +227,7 @@ export function fumeJets(points: BeforeAfterPoint[], rand: () => number, aspect 
     const len = Math.hypot(dx * aspect, dy);
     const vertical = Math.abs(dy) > Math.abs(dx * aspect);
     const n = clamp(Math.round(len / FUMES.jetSpacing), 1, 4);
+    const gain = pointGain(p);
     for (let i = 0; i < n; i++) {
       // 선을 n 칸으로 나눈 칸마다 하나, 칸 안에서 조금 비켜서
       const t = n === 1 ? 0.5 : (i + 0.5 + (rand() - 0.5) * 0.5) / n;
@@ -227,7 +237,7 @@ export function fumeJets(points: BeforeAfterPoint[], rand: () => number, aspect 
         y: p.y + dy * t,
         sx: dx / n,
         sy: dy / n,
-        weight: (len / n + 0.03) * (vertical ? FUMES.verticalWeight : 1),
+        weight: (len / n + 0.03) * (vertical ? FUMES.verticalWeight : 1) * gain,
         vertical,
         period,
         on: lerp(P.onMin, P.onMax, rand()),
@@ -240,6 +250,23 @@ export function fumeJets(points: BeforeAfterPoint[], rand: () => number, aspect 
     }
   });
   return jets;
+}
+
+/**
+ * 연기 몫: 분출구 몫(weight)을, 그 분출구가 맡은 칸(선 위 구간)이 x0 – x1 에 걸친 만큼 나눠 더한 비율(0 – 1).
+ * 손잡이가 50% 에 멈췄을 때 전 사진이 보이는 왼쪽 절반(0 – 0.5)의 몫을 확인할 때 쓴다
+ */
+export function emissionShare(jets: FumeJet[], x0: number, x1: number): number {
+  let inside = 0;
+  let total = 0;
+  for (const j of jets) {
+    total += j.weight;
+    const a = j.x - Math.abs(j.sx) / 2;
+    const b = j.x + Math.abs(j.sx) / 2;
+    const frac = b - a < 1e-6 ? (j.x >= x0 && j.x < x1 ? 1 : 0) : Math.max(0, Math.min(b, x1) - Math.max(a, x0)) / (b - a);
+    inside += j.weight * frac;
+  }
+  return total > 0 ? inside / total : 0;
 }
 
 /** 분출구의 지금 세기(1 = 평소, boost = 세게). 앞뒤를 ramp 초 동안 부드럽게 잇는다 */

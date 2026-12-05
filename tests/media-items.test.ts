@@ -135,3 +135,34 @@ test("자르지 않은 실제 전 사진(proofBefore)은 실제 후 사진(proof
   assert.equal(bad.proof?.path, "real");
   assert.equal(bad.proofBefore, undefined);
 });
+
+test("효과 좌표의 세기(gain): 0.25 – 4 의 숫자만 지키고 아니면 버린다(= 1). 세기가 없는 예전 값은 그대로", () => {
+  const pts = normalizePoints([
+    { x: 0.1, y: 0.2, x2: 0.3, y2: 0.2, gain: 2 },
+    { x: 0.1, y: 0.3, x2: 0.3, y2: 0.3, gain: 0.25 },
+    { x: 0.1, y: 0.4, x2: 0.3, y2: 0.4, gain: 4 },
+    { x: 0.1, y: 0.5, x2: 0.3, y2: 0.5, gain: 0.2 },
+    { x: 0.1, y: 0.6, x2: 0.3, y2: 0.6, gain: 4.5 },
+    { x: 0.1, y: 0.7, x2: 0.3, y2: 0.7, gain: "2" },
+    { x: 0.1, y: 0.8, gain: Number.NaN },
+    { x: 0.2, y: 0.9, gain: 1.5 },
+  ]);
+  assert.deepEqual(
+    pts.map((p) => p.gain),
+    [2, 0.25, 4, undefined, undefined, undefined, undefined, 1.5],
+  );
+  for (const i of [3, 4, 5, 6]) assert.equal("gain" in pts[i], false, `${i}: 버린 세기는 칸도 없다`);
+  // 세기가 없는 예전 값(보완 1 의 선)은 한 글자도 바뀌지 않는다
+  const old = [
+    { x: 0.698, y: 0.175, x2: 0.6945, y2: 0.645 },
+    { x: 0.5, y: 0.5 },
+  ];
+  assert.deepEqual(normalizePoints(old), old);
+  // 저장 → 다시 읽기(관리자가 이름 · 순서 · 공개를 고쳐 저장해도 세기가 남는다)
+  const [item] = normalizeBeforeAfter([
+    { id: "n", service: "newhome", label: "방", before: m("1"), after: m("2"), order: 1, published: true, effect: "fumes", points: [{ x: 0.1, y: 0.1, x2: 0.1, y2: 0.9, gain: 2 }] },
+  ]);
+  const again = normalizeBeforeAfter(JSON.parse(JSON.stringify([{ ...item, label: "새 방", published: false }])))[0];
+  assert.deepEqual(again.points, [{ x: 0.1, y: 0.1, x2: 0.1, y2: 0.9, gain: 2 }]);
+  assert.equal(again.effect, "fumes");
+});

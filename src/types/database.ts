@@ -171,8 +171,11 @@ export type BeforeAfterDisplay = "slider" | "side";
  */
 export type BeforeAfterKind = "real" | "staged" | "ai";
 
-/** 효과용 점·선(0~1 비율 좌표). x2·y2 가 있으면 선 */
-export type BeforeAfterPoint = { x: number; y: number; x2?: number; y2?: number };
+/**
+ * 효과용 점·선(0~1 비율 좌표). x2·y2 가 있으면 선.
+ * gain: 이 선에서 나오는 양(연무의 분출 몫에 곱한다). 0.25 – 4, 없으면 1. 관리자에서 고치지 않는다
+ */
+export type BeforeAfterPoint = { x: number; y: number; x2?: number; y2?: number; gain?: number };
 
 /** 전·후 사진 한 짝(site_content 키: before_after) */
 export type BeforeAfterItem = {

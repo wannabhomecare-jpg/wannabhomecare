@@ -2,6 +2,7 @@
  * 전·후 사진과 후기 캡처 목록을 다루는 순수 함수(서버·브라우저·테스트 공통).
  * DB(site_content)에는 배열 하나로 저장하고, 순서는 order 로 정한다.
  */
+import { POINT_GAIN } from "@/lib/fumes";
 import { DEFAULT_SERVICES, SERVICE_KEYS, type ServiceKey } from "@/lib/services";
 import type {
   BeforeAfterDisplay,
@@ -76,6 +77,8 @@ const BA_EFFECTS = ["fumes", "sparkle"] as const;
 const MAX_POINTS = 24;
 
 const unit = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1;
+/** 선 세기: 숫자이고 0.25 – 4 안이면 지킨다. 아니면 버린다(= 1) */
+const gainOk = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= POINT_GAIN.min && n <= POINT_GAIN.max;
 
 /** 효과 좌표: 0~1 안의 점·선만, 최대 24개 */
 export function normalizePoints(raw: unknown): BeforeAfterPoint[] {
@@ -86,7 +89,8 @@ export function normalizePoints(raw: unknown): BeforeAfterPoint[] {
     const v = p as Partial<BeforeAfterPoint> | null;
     if (!v || !unit(v.x) || !unit(v.y)) continue;
     const line = unit(v.x2) && unit(v.y2);
-    out.push(line ? { x: v.x, y: v.y, x2: v.x2, y2: v.y2 } : { x: v.x, y: v.y });
+    const base: BeforeAfterPoint = line ? { x: v.x, y: v.y, x2: v.x2, y2: v.y2 } : { x: v.x, y: v.y };
+    out.push(gainOk(v.gain) ? { ...base, gain: v.gain } : base);
   }
   return out;
 }

@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fumesIntroPosition, FUMES_INTRO_MS } from "../src/lib/before-after-view";
 import {
   createFumes,
+  emissionShare,
   FUME_KINDS,
   FUMES,
   fumeJets,
   fumeLook,
   meanPulse,
+  POINT_GAIN,
+  pointGain,
   prewarmFumes,
   pulseLevel,
   seededRandom,
@@ -17,6 +21,7 @@ import {
   stepFumes,
   type FumeKind,
 } from "../src/lib/fumes";
+import { normalizePoints } from "../src/lib/media-items";
 
 const LINES = [
   { x: 0.135, y: 0.519, x2: 0.37, y2: 0.507 }, // 앞 벽 걸레받이
@@ -65,6 +70,53 @@ test("연무: 세로 틈은 길이 몫을 줄인다(한쪽에 몰려 뭉치지 �
   const jets = fumeJets([{ x: 0.2, y: 0.8, x2: 0.35, y2: 0.8 }, { x: 0.7, y: 0.3, x2: 0.7, y2: 0.5 }], rand);
   const sum = (v: boolean) => jets.filter((j) => j.vertical === v).reduce((s, j) => s + j.weight, 0);
   assert.ok(Math.abs(sum(true) / sum(false) - FUMES.verticalWeight) < 1e-9, `${sum(true)} / ${sum(false)}`);
+});
+
+test("연무: 선마다 세기(gain)를 분출 몫에 곱한다 — 숫자가 아니거나 0.25 – 4 밖이면 1", () => {
+  assert.deepEqual(POINT_GAIN, { min: 0.25, max: 4 });
+  const line = { x: 0.2, y: 0.8, x2: 0.35, y2: 0.8 };
+  const sum = (p: typeof line & { gain?: number }) => fumeJets([p], seededRandom(3)).reduce((s, j) => s + j.weight, 0);
+  const base = sum(line);
+  assert.ok(Math.abs(sum({ ...line, gain: 2 }) / base - 2) < 1e-9);
+  assert.ok(Math.abs(sum({ ...line, gain: 0.25 }) / base - 0.25) < 1e-9);
+  assert.ok(Math.abs(sum({ ...line, gain: 4 }) / base - 4) < 1e-9);
+  for (const bad of [0.2, 4.5, Number.NaN, Number.POSITIVE_INFINITY, "2" as unknown as number]) assert.equal(sum({ ...line, gain: bad }), base, String(bad));
+  assert.equal(pointGain({}), 1);
+});
+
+test("연무: 연기 몫은 분출구가 맡은 칸이 걸친 만큼 나눈다", () => {
+  const rand = seededRandom(5);
+  // 분출구 하나(칸 0.45 – 0.55)가 가운데에 걸치면 왼쪽 절반 몫은 정확히 절반
+  assert.ok(Math.abs(emissionShare(fumeJets([{ x: 0.45, y: 0.7, x2: 0.55, y2: 0.7 }], rand), 0, 0.5) - 0.5) < 1e-9);
+  // 세로선은 선이 있는 쪽에 모두
+  const v = fumeJets([{ x: 0.3, y: 0.2, x2: 0.3, y2: 0.8 }], rand);
+  assert.equal(emissionShare(v, 0, 0.5), 1);
+  assert.equal(emissionShare(v, 0.5, 1), 0);
+  // 세기 2 인 선은 몫도 두 배
+  const two = fumeJets([{ x: 0.1, y: 0.7, x2: 0.2, y2: 0.7, gain: 2 }, { x: 0.8, y: 0.7, x2: 0.9, y2: 0.7 }], rand);
+  assert.ok(Math.abs(emissionShare(two, 0, 0.5) - 2 / 3) < 1e-9);
+  assert.equal(emissionShare([], 0, 0.5), 0);
+});
+
+test("새집증후군 침실 선(scripts/data/newhome-room-points.json): 24개 이하 · 저장해도 그대로 · 왼쪽 절반 몫 45 – 55%", () => {
+  const raw: { where: string; x: number; y: number; x2?: number; y2?: number; gain?: number }[] = JSON.parse(
+    readFileSync(new URL("../scripts/data/newhome-room-points.json", import.meta.url), "utf8"),
+  );
+  assert.ok(raw.length > 10 && raw.length <= 24, `${raw.length}개`);
+  for (const p of raw) assert.ok(typeof p.where === "string" && p.where.length > 0, "선마다 어디인지 적는다");
+  const points = raw.map((entry) => {
+    const { where, ...p } = entry;
+    void where;
+    return p;
+  });
+  // 저장하고 다시 읽어도(관리자가 다른 칸을 고쳐도) 좌표와 세기가 그대로
+  assert.deepEqual(normalizePoints(points), points);
+  assert.ok(points.every((p) => p.x2 !== undefined && p.y2 !== undefined), "모두 선");
+  // 분출구 자리의 작은 흔들림(시드)과 상관없이
+  for (let seed = 1; seed <= 12; seed++) {
+    const left = emissionShare(fumeJets(points, seededRandom(seed)), 0, 0.5);
+    assert.ok(left >= 0.45 && left <= 0.55, `시드 ${seed}: 왼쪽 몫 ${(left * 100).toFixed(1)}%`);
+  }
 });
 
 test("연무: 틈 선은 선마다 하나, 양 끝은 0, 세게 뿜는 분출구 자리가 더 짙다, 점은 그리지 않는다", () => {
