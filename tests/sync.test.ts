@@ -262,6 +262,18 @@ test("설정 값 읽기", () => {
   assert.equal(readSyncConfig({ ...fullEnv, GOOGLE_SERVICE_ACCOUNT_KEY_B64: "bm90IGpzb24=" }).sheets, null);
 });
 
+test("격리된 로컬 e2e 서버(SITE_CONTENT_NS=e2e)도 키가 있어도 둘 다 끈다 — Vercel 에서는 그 값을 쓰지 않는다", () => {
+  const c = readSyncConfig({ ...fullEnv, SITE_CONTENT_NS: "e2e" });
+  assert.equal(c.sheets, null);
+  assert.equal(c.mail, null);
+  assert.deepEqual(c.missing, { sheets: ["SITE_CONTENT_NS"], mail: ["SITE_CONTENT_NS"] });
+  const onVercel = readSyncConfig({ ...fullEnv, SITE_CONTENT_NS: "e2e", VERCEL: "1" });
+  assert.ok(onVercel.sheets && onVercel.mail, "Vercel 에서는 그대로");
+  // 값이 없으면 예전과 똑같다
+  const plain = readSyncConfig(fullEnv);
+  assert.ok(plain.sheets && plain.mail);
+});
+
 test("SYNC_DISABLED=1 이면 키가 있어도 둘 다 끈다(e2e 서버용)", () => {
   const c = readSyncConfig({ ...fullEnv, SYNC_DISABLED: "1" });
   assert.equal(c.sheets, null);

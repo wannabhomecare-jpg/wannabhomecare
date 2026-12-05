@@ -2,6 +2,7 @@
  * Phase 3 — 시트·메일 설정 읽기(서버 전용). 하나라도 없으면 그 기능만 '설정 전'으로 둔다.
  * 값은 로그·화면에 내보내지 않는다. 화면에는 있는지·개수·보내는 주소만 보인다.
  */
+import { contentNamespace } from "@/lib/content-ns";
 
 export type ServiceAccount = { client_email: string; private_key: string; token_uri?: string };
 
@@ -74,12 +75,14 @@ export function readSyncConfig(env: Env = process.env): SyncConfig {
   if (!from) missing.mail.push("MAIL_FROM");
   if (!to.length) missing.mail.push("NOTIFY_EMAILS");
 
-  // 자동 테스트(e2e)용 서버는 SYNC_DISABLED=1 로 띄운다 — 테스트에서 시트·메일을 보내지 않는다
-  if (env.SYNC_DISABLED === "1") {
-    missing.sheets = ["SYNC_DISABLED"];
-    missing.mail = ["SYNC_DISABLED"];
+  // 자동 테스트(e2e)용 서버는 SYNC_DISABLED=1 로 띄운다 — 테스트에서 시트·메일을 보내지 않는다.
+  // 격리된 로컬 e2e 서버(SITE_CONTENT_NS=e2e)도 늘 끈다
+  const off = env.SYNC_DISABLED === "1" || contentNamespace(env) !== null;
+  if (off) {
+    const why = env.SYNC_DISABLED === "1" ? "SYNC_DISABLED" : "SITE_CONTENT_NS";
+    missing.sheets = [why];
+    missing.mail = [why];
   }
-  const off = env.SYNC_DISABLED === "1";
   const siteUrl = (clean(env.NEXT_PUBLIC_SITE_URL) ?? "http://localhost:3000").replace(/\/+$/, "");
   return {
     sheets: !off && account && spreadsheetId ? { account, spreadsheetId } : null,

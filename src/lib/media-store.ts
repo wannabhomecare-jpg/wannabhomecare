@@ -5,6 +5,7 @@
  */
 import sharp from "sharp";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { contentNamespace, deletablePaths } from "@/lib/content-ns";
 import { SITE_MEDIA_BUCKET, publicMediaUrl } from "@/lib/media-items";
 import type { MediaFile } from "@/types/database";
 
@@ -41,11 +42,21 @@ export async function store(file: unknown, path: string): Promise<MediaFile> {
   return { url: publicMediaUrl(process.env.NEXT_PUBLIC_SUPABASE_URL!, path), path, width: meta.width, height: meta.height };
 }
 
-/** 이 기능들이 만든 폴더의 파일만 지운다 */
+/**
+ * 이 기능들이 만든 폴더의 파일만 지운다.
+ * 격리된 로컬 e2e 서버에서는 실제 키의 값이 쓰는 파일을 지우지 않는다(시험용 복사본이 같은 파일을 가리킨다)
+ */
 export async function removeFiles(paths: string[]): Promise<void> {
-  const safe = paths.filter((p) => /^(before-after|reviews|category)\/[\w./-]+$/.test(p) && !p.includes(".."));
+  let safe = paths.filter((p) => /^(before-after|reviews|category)\/[\w./-]+$/.test(p) && !p.includes(".."));
   if (safe.length === 0) return;
   const sb = createSupabaseAdminClient();
+  const ns = contentNamespace();
+  if (ns) {
+    const { data, error } = await sb.from("site_content").select("key, value");
+    if (error || !data) throw new Error("저장소 파일을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+    safe = deletablePaths(safe, data, ns);
+    if (safe.length === 0) return;
+  }
   const { error } = await sb.storage.from(SITE_MEDIA_BUCKET).remove(safe);
   if (error) throw new Error("저장소 파일을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.");
 }

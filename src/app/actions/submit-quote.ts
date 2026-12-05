@@ -1,6 +1,7 @@
 "use server";
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { contentNamespace } from "@/lib/content-ns";
 import { formatPhone } from "@/lib/quote";
 import { quotePayloadSchema } from "@/lib/quote-schema";
 import { isValidRegion } from "@/lib/regions-kr";
@@ -110,6 +111,8 @@ export async function submitQuote(_prev: SubmitQuoteState, formData: FormData): 
     message: p.message || null,
     image_paths: paths,
     consent_at: new Date().toISOString(),
+    // 격리된 로컬 e2e 서버의 시험 접수는 공개 목록에 보이지 않게
+    ...(contentNamespace() ? { visible_on_board: false } : {}),
   };
 
   const { data: saved, error } = await supabase.from("quote_requests").insert(row).select("id").single();

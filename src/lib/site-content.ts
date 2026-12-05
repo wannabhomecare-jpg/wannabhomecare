@@ -1,5 +1,6 @@
 import { createSupabaseAnonClient } from "@/lib/supabase/anon";
 import { isSupabaseConfigured } from "@/lib/env";
+import { contentKey } from "@/lib/content-ns";
 import { applyServiceOverrides, type ServiceItem } from "@/lib/services";
 import { CATEGORIES, isCategorySlug } from "@/content/categories";
 import type { CategoryContent } from "@/content/categories/types";
@@ -150,6 +151,7 @@ export const DEFAULT_LIVE_BOARD: LiveBoardSettings = { enabled: true };
 
 // ============================================================
 // 읽기 (공개 — 공개 키)
+// 격리된 로컬 e2e 서버(SITE_CONTENT_NS=e2e)는 "e2e:<키>" 를 읽고 쓴다(src/lib/content-ns.ts). 그 밖에는 키 그대로
 // ============================================================
 
 export async function getSiteContent<T>(key: string, fallback: T): Promise<T> {
@@ -159,7 +161,7 @@ export async function getSiteContent<T>(key: string, fallback: T): Promise<T> {
     const { data } = await supabase
       .from("site_content")
       .select("value")
-      .eq("key", key)
+      .eq("key", contentKey(key))
       .maybeSingle();
     if (data?.value) return data.value as T;
   } catch {
@@ -177,7 +179,7 @@ export async function setSiteContent(key: string, value: unknown): Promise<void>
   const supabase = createSupabaseAdminClient();
   const { error } = await supabase
     .from("site_content")
-    .upsert({ key, value: value as never }, { onConflict: "key" });
+    .upsert({ key: contentKey(key), value: value as never }, { onConflict: "key" });
   if (error) throw new Error(`site_content 저장 실패: ${error.message}`);
 }
 
