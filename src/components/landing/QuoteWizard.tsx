@@ -8,6 +8,8 @@ import { ContactAction } from "@/components/common/ContactAction";
 import { QUOTE_PRESET_EVENT, QUOTE_PRESET_KEY } from "@/components/common/QuoteLink";
 import { RegionStepPicker } from "./RegionStepPicker";
 import { submitQuote, type SubmitQuoteState } from "@/app/actions/submit-quote";
+// Phase 4c 3단계: 세는 코드만 더한다(화면 · 문구 · 흐름은 그대로)
+import { trackQuoteStep, visitSource } from "@/lib/visit-client";
 import {
   BALCONY_COUNTS,
   BATH_COUNTS,
@@ -216,9 +218,11 @@ export function QuoteWizard({ hints, phone, kakaoUrl, preview }: Props) {
   const go = useCallback(
     (delta: number) => {
       moved.current = true;
+      // 세기: 지금 질문을 넘어가면 '답함'(방문당 한 번)
+      if (delta > 0) trackQuoteStep(step);
       setStepIdx((i) => Math.max(0, Math.min(i + delta, stepsFor(answers).length - 1)));
     },
-    [answers],
+    [answers, step],
   );
 
   const choose = (patch: Partial<QuoteAnswers>, advance = AUTO_ADVANCE.includes(step)) => {
@@ -226,6 +230,8 @@ export function QuoteWizard({ hints, phone, kakaoUrl, preview }: Props) {
     setAnswers(next);
     if (advance) {
       moved.current = true;
+      // 세기: 고르면 바로 넘어가는 질문의 '답함'(방문당 한 번)
+      trackQuoteStep(step);
       const path = stepsFor(next);
       setTimeout(() => setStepIdx(Math.min(path.indexOf(step) + 1, path.length - 1)), 120);
     }
@@ -257,8 +263,12 @@ export function QuoteWizard({ hints, phone, kakaoUrl, preview }: Props) {
       }
       setPreparing(false);
     }
+    // 세기: 마지막 질문(요청사항)을 넘어 접수를 눌렀다
+    trackQuoteStep(step);
     const fd = new FormData();
     fd.set("payload", JSON.stringify(pruneAnswers(answers)));
+    // 들어온 곳 묶음 이름 하나만 함께 보낸다(서버가 접수 뒤 숫자만 올리고, 견적 요청 행에는 넣지 않는다)
+    fd.set("src", visitSource());
     for (const f of prepared) fd.append("images", f);
     moved.current = true;
     startTransition(() => formAction(fd));

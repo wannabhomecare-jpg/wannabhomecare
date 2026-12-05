@@ -19,6 +19,12 @@ import { chromium } from "playwright";
 import sharp from "sharp";
 import { refuseReason } from "./lib/isolation.mjs";
 
+// 오픈(2026-12-04) 뒤에는 돌리지 않는다: 이 시험은 오늘 날짜의 실제 숫자를 올렸다가 되돌리므로,
+// 그사이 실제 대시보드가 읽는 값이 바뀐다. 같은 확인은 격리 서버의 tests/e2e/source-stats.mjs 가
+// 시험 날짜(2000-01-01)에만 숫자를 올려서 한다(Phase 4c 3단계, npm run test:e2e).
+console.error("방문 통계 시험(2g 7-6)은 오픈 뒤 쓰지 않습니다 — 실제 숫자를 바꿉니다. npm run test:e2e 의 source-stats 를 쓰세요.");
+process.exit(2);
+
 const BASE = (process.env.BASE_URL || "http://localhost:3101").replace(/\/$/, "");
 // 숫자를 올렸다가 되돌리는 시험(값을 씀) — 실제 주소 · 프리뷰 주소에서는 돌리지 않는다
 {

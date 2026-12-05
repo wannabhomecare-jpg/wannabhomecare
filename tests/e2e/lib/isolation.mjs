@@ -166,3 +166,32 @@ export async function testQuotes(sb) {
   if (e2) throw new Error(`공개 목록 읽기 실패: ${e2.message}`);
   return { rows: ids.length, onBoard: board.length };
 }
+
+/**
+ * 방문 통계 · 들어온 곳 숫자의 시험 날짜(src/lib/visit-stats.ts 의 TEST_STATS_DAY).
+ * 격리 서버는 숫자를 이 날짜에만 올린다. 실제 대시보드는 최근 30일만 읽으므로 실제 주소에 보이지 않는다.
+ */
+export const TEST_STATS_DAY = "2000-01-01";
+export const STAT_TABLES = ["page_stats", "source_stats"];
+
+/** 시험 날짜의 줄 수(표마다) */
+export async function testDayStatCount(sb) {
+  const out = {};
+  for (const t of STAT_TABLES) {
+    const { count, error } = await sb.from(t).select("day", { count: "exact", head: true }).eq("day", TEST_STATS_DAY);
+    if (error) throw new Error(`${t} 읽기 실패: ${error.message}`);
+    out[t] = count ?? 0;
+  }
+  return out;
+}
+
+/** 시험 날짜의 줄만 지운다(실제 날짜의 줄은 건드리지 않는다). 지운 줄 수 */
+export async function dropTestDayStats(sb) {
+  let n = 0;
+  for (const t of STAT_TABLES) {
+    const { data, error } = await sb.from(t).delete().eq("day", TEST_STATS_DAY).select("day");
+    if (error) throw new Error(`${t} 시험 날짜 줄 지우기 실패: ${error.message}`);
+    n += data?.length ?? 0;
+  }
+  return n;
+}

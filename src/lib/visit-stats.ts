@@ -1,8 +1,11 @@
 /**
  * 방문 통계 — 순수 함수(테스트로 고정).
  * 숫자만 센다: 방문자를 구분하는 값(IP · 쿠키 · 기기 정보 · 접속 경로)은 저장하지 않는다.
- * 브라우저에는 sessionStorage 에 '이번 방문을 이미 셌음'(값 1) 하나만 둔다.
+ * 브라우저에는 sessionStorage 에 '이번 방문을 이미 셌음'(값 1)과 들어온 곳 묶음 이름(Phase 4c),
+ * 이번 방문에 답한 견적 질문 이름만 둔다.
  */
+import { STEP_LABEL, type StepId } from "@/lib/quote";
+import { normalizeSource, type SourceId } from "@/lib/source";
 
 export const VISIT_KINDS = ["view", "visit", "tel", "kakao", "quote"] as const;
 export type VisitKind = (typeof VISIT_KINDS)[number];
@@ -40,8 +43,34 @@ export function normalizeKind(k: unknown): VisitKind | null {
     : null;
 }
 
-/** 본문 `{ "p": "<경로>", "k": "<종류>" }`(300바이트 이하)만 받는다 */
-export function parseVisitBody(text: string): { path: string; kind: VisitKind } | null {
+// ---------------------------------------------------------------- 들어온 곳별(Phase 4c 3단계)
+
+/** 견적 질문에 답함: 'a:<질문>'(방문당 한 번) */
+export type StepKind = `a:${StepId}`;
+export const STEP_IDS = Object.keys(STEP_LABEL) as StepId[];
+export const stepKind = (step: StepId): StepKind => `a:${step}`;
+export function isStepKind(k: unknown): k is StepKind {
+  return typeof k === "string" && k.startsWith("a:") && (STEP_IDS as string[]).includes(k.slice(2));
+}
+
+/** 들어온 곳별로 세는 종류. 화면 조회(view)는 세지 않는다. 견적 접수(submit)는 서버가 접수 뒤에만 센다 */
+export const SOURCE_KINDS = ["visit", "tel", "kakao", "quote", "submit"] as const;
+export type SourceKind = (typeof SOURCE_KINDS)[number];
+export function countsBySource(k: VisitKind | StepKind): boolean {
+  return isStepKind(k) || (SOURCE_KINDS as readonly string[]).includes(k);
+}
+
+/** 브라우저가 이번 방문에 답한 질문을 적어 두는 sessionStorage 이름(값은 질문 이름을 쉼표로) */
+export const STEPS_SESSION_KEY = "wb-steps";
+
+/**
+ * 시험 날짜: 격리된 로컬 e2e 서버(SITE_CONTENT_NS)는 숫자를 이 날짜에만 올린다.
+ * 실제 대시보드는 최근 30일만 읽으므로 이 날짜의 숫자는 실제 주소에 보이지 않고, 시험이 끝나면 이 날짜의 줄만 지운다.
+ */
+export const TEST_STATS_DAY = "2000-01-01";
+
+/** 본문 `{ "p": "<경로>", "k": "<종류>", "s": "<묶음 이름>" }`(300바이트 이하)만 받는다. s 는 없어도 된다 */
+export function parseVisitBody(text: string): { path: string; kind: VisitKind | StepKind; source: SourceId } | null {
   if (new TextEncoder().encode(text).length > VISIT_BODY_MAX) return null;
   let body: unknown;
   try {
@@ -50,10 +79,10 @@ export function parseVisitBody(text: string): { path: string; kind: VisitKind } 
     return null;
   }
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
-  const { p, k } = body as Record<string, unknown>;
-  const kind = normalizeKind(k);
+  const { p, k, s } = body as Record<string, unknown>;
+  const kind = normalizeKind(k) ?? (isStepKind(k) ? k : null);
   if (!kind) return null;
-  return { path: normalizePath(p), kind };
+  return { path: normalizePath(p), kind, source: normalizeSource(s) };
 }
 
 /**
@@ -83,16 +112,26 @@ export function sameOrigin(
 
 export type VisitSkip = "stage" | "origin" | "bot" | "admin" | "rate" | "body";
 
-/** 세지 않는 경우를 앞에서부터 확인한다(횟수 제한은 마지막에 따로) */
+/**
+ * 세지 않는 경우를 앞에서부터 확인한다(횟수 제한은 마지막에 따로).
+ * isolated(격리된 로컬 e2e 서버)일 때만 단계를 보지 않고, Origin 은 그 서버 자신의 주소와 비교한다
+ * (숫자는 TEST_STATS_DAY 에만 올린다). 실제 배포에는 격리 값이 없어(Vercel 에서는 늘 꺼짐) 동작이 그대로다.
+ */
 export function visitSkipReason(r: {
   stage: string | undefined;
   siteUrl: string | undefined;
   origin: string | null;
   userAgent: string | null;
   hasAdminCookie: boolean;
+  isolated?: boolean;
+  requestOrigin?: string | null;
 }): VisitSkip | null {
-  if (r.stage !== "production") return "stage";
-  if (!sameOrigin(r.origin, r.siteUrl)) return "origin";
+  if (r.isolated) {
+    if (!sameOrigin(r.origin, r.requestOrigin ?? undefined)) return "origin";
+  } else {
+    if (r.stage !== "production") return "stage";
+    if (!sameOrigin(r.origin, r.siteUrl)) return "origin";
+  }
   if (isBotUserAgent(r.userAgent)) return "bot";
   if (r.hasAdminCookie) return "admin";
   return null;
@@ -103,6 +142,11 @@ const KST_MS = 9 * 60 * 60 * 1000;
 /** 한국 날짜(YYYY-MM-DD). 한국은 서머타임이 없어 UTC+9 로 계산한다 */
 export function kstDay(now: Date = new Date()): string {
   return new Date(now.getTime() + KST_MS).toISOString().slice(0, 10);
+}
+
+/** 숫자를 올리고 읽는 날짜: 격리 서버는 시험 날짜, 그 밖은 오늘(한국 날짜) */
+export function statsDay(isolated: boolean, now: Date = new Date()): string {
+  return isolated ? TEST_STATS_DAY : kstDay(now);
 }
 
 /** 한국 날짜에서 n 일 더한 날짜 */

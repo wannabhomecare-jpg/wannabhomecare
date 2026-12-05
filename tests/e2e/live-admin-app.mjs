@@ -159,6 +159,37 @@ try {
       await ctx.close();
       return `${order.join(" → ")} · 먼저 연락할 견적 ${rows}줄(버튼 · 접수 후 표시 ${rows}) · 답장 문구 ${templates}개${isDefault ? "(기본 문구)" : ""}`;
     });
+
+    await check("3단계: '어디서 오셨나' · '견적 문의 어디까지 가나' · '정확히 세는 주소'(읽기만)", async () => {
+      const ctx = await browser.newContext();
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(String(e).slice(0, 120)));
+      await login(page);
+      await page.goto(bust("/admin"), { waitUntil: "load" });
+      await page.locator("main [data-dash='recent']").waitFor();
+      const order = await page.evaluate(() => [...document.querySelectorAll("main [data-dash]")].map((e) => e.getAttribute("data-dash")));
+      const want = ["visits", "sources", "funnel", "links", "recent"];
+      assert.deepEqual(order.filter((x) => want.includes(x)), want);
+      const lines = await page.locator("main [data-source-row]").count();
+      const empty = await page.locator("main [data-source-empty]").count();
+      assert.ok(lines > 0 ? empty === 0 : empty === 1, `줄 ${lines} · 빈 안내 ${empty}`);
+      if (lines > 0) {
+        const heads = (await page.locator("main [data-source-stats] thead th").allTextContents()).map((t) => t.trim());
+        assert.deepEqual(heads, ["들어온 곳", "방문", "전화", "카톡", "견적 버튼", "견적 접수"]);
+      }
+      const few = await page.locator("main [data-funnel-few]").count();
+      const steps = await page.locator("main [data-funnel-step]").evaluateAll((els) => els.map((e) => e.getAttribute("data-funnel-step")));
+      assert.ok(few === 1 ? steps.length === 0 : steps[0] === "service" && steps.at(-1) === "submit", `견적 진행 ${few} · ${steps.join(",")}`);
+      const links = await page.locator("main [data-tracking-link] code").allTextContents();
+      assert.deepEqual(
+        links.map((t) => t.trim()),
+        ["instagram", "naver_place", "naver_blog", "daangn", "kakao_channel", "flyer"].map((u) => `https://wannabhomecare.com/?utm_source=${u}`),
+      );
+      assert.deepEqual(errors, []);
+      await ctx.close();
+      return `${order.join(" → ")} · 들어온 곳 ${lines}줄 · 견적 진행 ${few ? "'아직 숫자가 적습니다.'" : `${steps.length}칸`} · 정확히 세는 주소 6개`;
+    });
   }
 } finally {
   await browser.close();

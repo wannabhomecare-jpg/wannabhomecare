@@ -242,6 +242,14 @@ export type ServiceOverride = {
 /** 방문 통계 한 줄: 한국 날짜 · 경로 · 종류(view · visit · tel · kakao · quote) · 숫자 */
 export type PageStat = { day: string; path: string; kind: string; count: number };
 
+/** Phase 4c — 들어온 곳(묶음 이름)별 숫자. 서버 키로만 읽고 쓴다 */
+export type SourceStat = {
+  day: string;
+  source: string;
+  kind: string;
+  count: number;
+};
+
 /** Phase 4c — 휴대폰 알림을 받는 관리자 기기(서버 키로만 읽고 쓴다. endpoint 는 화면 · 기록에 쓰지 않는다) */
 export type AdminPushSubscription = {
   id: string;
@@ -286,6 +294,12 @@ export type Database = {
         Update: Partial<PageStat>;
         Relationships: [];
       };
+      source_stats: {
+        Row: SourceStat;
+        Insert: SourceStat;
+        Update: Partial<SourceStat>;
+        Relationships: [];
+      };
       /** 휴대폰 알림 기기 — 서버 키로만 읽고 쓴다 */
       admin_push_subscriptions: {
         Row: AdminPushSubscription;
@@ -298,6 +312,7 @@ export type Database = {
     Views: { quote_request_board: { Row: QuoteBoardItem; Relationships: [] } };
     Functions: {
       bump_page_stat: { Args: { day: string; path: string; kind: string }; Returns: undefined };
+      bump_source_stat: { Args: { day: string; source: string; kind: string }; Returns: undefined };
     };
   };
 };

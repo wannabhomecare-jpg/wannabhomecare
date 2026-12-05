@@ -10,6 +10,9 @@ import { headers } from "next/headers";
 import { after } from "next/server";
 import { syncRequest } from "@/lib/sync";
 import { notifyNewQuote } from "@/lib/push/notify";
+import { COOKIE_NAME } from "@/lib/auth";
+import { normalizeSource } from "@/lib/source";
+import { statsDay, visitSkipReason } from "@/lib/visit-stats";
 import type { QuoteRequestInsert } from "@/types/database";
 
 /** 30초 무료 견적 문의 — 13번 화면에서 한 번에 제출한다. 저장은 서버(서버 키)에서만 한다. */
@@ -141,6 +144,30 @@ export async function submitQuote(_prev: SubmitQuoteState, formData: FormData): 
       console.warn("[submit-quote] push:", e instanceof Error ? e.name : "unknown");
     }
   });
+
+  // 들어온 곳별 '견적 접수' 숫자(Phase 4c 3단계). 폼이 보낸 묶음 이름 하나만 쓰고, 견적 요청 행에는 넣지 않는다.
+  // 세지 않는 조건은 방문 통계(/api/visit)와 같다: 단계 · Origin · 봇 · 관리자 쿠키. 격리 서버는 시험 날짜에만 센다.
+  const source = normalizeSource(formData.get("src"));
+  const isolated = !!contentNamespace();
+  const skip = visitSkipReason({
+    isolated,
+    requestOrigin: isolated ? `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host") ?? ""}` : null,
+    stage: process.env.NEXT_PUBLIC_SITE_STAGE,
+    siteUrl: process.env.NEXT_PUBLIC_SITE_URL,
+    origin: h.get("origin"),
+    userAgent: h.get("user-agent"),
+    hasAdminCookie: new RegExp(`(?:^|;\\s*)${COOKIE_NAME}=`).test(h.get("cookie") ?? ""),
+  });
+  if (!skip) {
+    const day = statsDay(isolated);
+    after(async () => {
+      try {
+        await supabase.rpc("bump_source_stat", { day, source, kind: "submit" });
+      } catch {
+        // 숫자는 접수에 영향을 주지 않는다
+      }
+    });
+  }
 
   return { status: "success" };
 }

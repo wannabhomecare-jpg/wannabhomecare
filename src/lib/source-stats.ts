@@ -1,0 +1,66 @@
+/**
+ * 어디서 오셨나(Phase 4c 3단계) — 대시보드 표 · 견적 진행 계산(순수 함수, 테스트로 고정).
+ */
+import { STEP_LABEL, type StepId } from "@/lib/quote";
+import { normalizeSource, SOURCE_IDS, type SourceId } from "@/lib/source";
+
+export type SourceStatRow = { day: string; source: string; kind: string; count: number };
+
+export const SOURCE_COLUMNS = [
+  { kind: "visit", label: "방문" },
+  { kind: "tel", label: "전화" },
+  { kind: "kakao", label: "카톡" },
+  { kind: "quote", label: "견적 버튼" },
+  { kind: "submit", label: "견적 접수" },
+] as const;
+export type SourceColumn = (typeof SOURCE_COLUMNS)[number]["kind"];
+
+export type SourceLine = { source: SourceId } & Record<SourceColumn, number>;
+
+/** 묶음별 합계: 방문 많은 순(같으면 견적 접수 · 고정 목록 순), 모두 0 인 줄은 뺀다 */
+export function summarizeSources(rows: SourceStatRow[], from: string, to: string): SourceLine[] {
+  const lines = new Map<SourceId, SourceLine>();
+  for (const r of rows) {
+    if (r.day < from || r.day > to) continue;
+    const col = SOURCE_COLUMNS.find((c) => c.kind === r.kind)?.kind;
+    if (!col) continue;
+    const source = normalizeSource(r.source);
+    const line = lines.get(source) ?? { source, visit: 0, tel: 0, kakao: 0, quote: 0, submit: 0 };
+    line[col] += Number(r.count) || 0;
+    lines.set(source, line);
+  }
+  return [...lines.values()]
+    .filter((l) => SOURCE_COLUMNS.some((c) => l[c.kind] > 0))
+    .sort(
+      (a, b) =>
+        b.visit - a.visit || b.submit - a.submit || SOURCE_IDS.indexOf(a.source) - SOURCE_IDS.indexOf(b.source),
+    );
+}
+
+/** 모든 손님이 지나는 질문(늘 보인다) · 청소 견적에서만 나오는 질문(답한 수가 있을 때만 보인다) */
+export const COMMON_STEPS: StepId[] = ["service", "area", "address", "date", "contact", "message"];
+export const FUNNEL_MIN = 20;
+
+export type FunnelStep = { step: StepId; label: string; count: number; cleanOnly: boolean };
+export type Funnel = { steps: FunnelStep[]; submitted: number; first: number; enough: boolean };
+
+/** 견적 진행: 질문 순서대로 답한 수, 마지막에 접수 수. 첫 질문에 답한 수가 20 미만이면 enough=false */
+export function summarizeFunnel(rows: SourceStatRow[], from: string, to: string): Funnel {
+  const byStep = new Map<string, number>();
+  let submitted = 0;
+  for (const r of rows) {
+    if (r.day < from || r.day > to) continue;
+    const n = Number(r.count) || 0;
+    if (r.kind === "submit") submitted += n;
+    else if (r.kind.startsWith("a:")) byStep.set(r.kind.slice(2), (byStep.get(r.kind.slice(2)) ?? 0) + n);
+  }
+  const steps: FunnelStep[] = [];
+  for (const step of Object.keys(STEP_LABEL) as StepId[]) {
+    const count = byStep.get(step) ?? 0;
+    const cleanOnly = !COMMON_STEPS.includes(step);
+    if (cleanOnly && count === 0) continue;
+    steps.push({ step, label: STEP_LABEL[step], count, cleanOnly });
+  }
+  const first = byStep.get("service") ?? 0;
+  return { steps, submitted, first, enough: first >= FUNNEL_MIN };
+}

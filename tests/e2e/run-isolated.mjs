@@ -10,6 +10,7 @@
  *  4. 값을 쓰는 시험을 차례로 돌린다(각 시험도 시작할 때 격리 서버인지 다시 확인한다)
  *  5. 실패해도: 'e2e:' 키를 지우고 서버를 끈다
  *  6. 실제 키가 시험 전과 한 글자도 다르지 않은지, 시험 접수가 공개 목록에 0건인지 확인한다
+ *  7. (Phase 4c) 격리 서버가 올린 방문 · 들어온 곳 숫자는 시험 날짜(2000-01-01)에만 있다. 시작 전과 끝난 뒤 그 날짜 줄을 지우고 0줄인지 본다
  *
  * 실행: npm run test:e2e
  *       node --env-file=.env.local tests/e2e/run-isolated.mjs [--only=quote-flow,admin-media] [--port=3200]
@@ -17,12 +18,12 @@
  */
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { adminClient, copyRealToNs, diffReal, dropNsKeys, freshPages, isIsolatedServer, isRealKey, NS, REAL_EXACT, servedBuildId, snapshotReal, testQuotes } from "./lib/isolation.mjs";
+import { adminClient, copyRealToNs, diffReal, dropNsKeys, dropTestDayStats, freshPages, isIsolatedServer, isRealKey, NS, REAL_EXACT, servedBuildId, snapshotReal, TEST_STATS_DAY, testDayStatCount, testQuotes } from "./lib/isolation.mjs";
 
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const PORT = Number(arg("port") || 3200);
 const BASE = `http://localhost:${PORT}`;
-const ALL = ["quote-flow", "admin-content", "admin-media", "admin-category-media", "admin-alerts", "admin-leads"];
+const ALL = ["quote-flow", "admin-content", "admin-media", "admin-category-media", "admin-alerts", "admin-leads", "source-stats"];
 const ONLY = (arg("only") || "").split(",").filter(Boolean);
 const TESTS = ONLY.length ? ONLY : ALL;
 for (const t of TESTS) if (!existsSync(`tests/e2e/${t}.mjs`)) throw new Error(`시험 파일 없음: ${t}`);
@@ -61,6 +62,12 @@ async function cleanup() {
   const left = (await sb.from("site_content").select("key").like("key", `${NS}:%`)).data?.length ?? -1;
   add(`'${NS}:' 키 지우기(실패해도 늘)`, left === 0, `지움 ${n}개 · 남음 ${left}개`);
   if (left !== 0) failed = true;
+  // 시험 날짜의 방문 · 들어온 곳 숫자(격리 서버만 그 날짜에 올린다)
+  const dropped = await dropTestDayStats(sb);
+  const statLeft = await testDayStatCount(sb);
+  const statOk = Object.values(statLeft).every((v) => v === 0);
+  add(`시험 날짜(${TEST_STATS_DAY}) 숫자 지우기(실패해도 늘)`, statOk, `지움 ${dropped}줄 · 남음 ${Object.entries(statLeft).map(([t, v]) => `${t} ${v}`).join(" · ")}`);
+  if (!statOk) failed = true;
 }
 for (const sig of ["SIGINT", "SIGTERM"]) {
   process.on(sig, async () => {
@@ -78,6 +85,12 @@ function run(cmd, args, env) {
 }
 
 const before = await snapshotReal(sb);
+// 예전 시험이 남긴 시험 날짜 숫자가 있으면 먼저 지운다(그 날짜는 실제 주소가 읽지 않는다)
+{
+  const was = await testDayStatCount(sb);
+  const n = await dropTestDayStats(sb);
+  add(`시작 전 시험 날짜(${TEST_STATS_DAY}) 숫자`, true, `${Object.entries(was).map(([t, v]) => `${t} ${v}줄`).join(" · ")}${n ? ` → 지움 ${n}줄` : ""}`);
+}
 const realKeys = [...before.keys()].filter(isRealKey);
 // 저장되지 않은 키(기본값을 쓰는 키)는 시험 뒤에도 없어야 같다
 const absent = REAL_EXACT.filter((k) => !before.has(k));

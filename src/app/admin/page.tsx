@@ -6,6 +6,7 @@ import { ElapsedBadge } from "@/components/admin/ElapsedBadge";
 import { durationLabel, fillTemplate, medianContactMinutes, platformFromUA, replyVars } from "@/lib/leads";
 import { SyncCard } from "@/components/admin/SyncCard";
 import { VisitStatsCard } from "@/components/admin/VisitStatsCard";
+import { SourceStatsCard } from "@/components/admin/SourceStatsCard";
 import { getReplyTemplates, getServices } from "@/lib/site-content";
 import { parseRange } from "@/lib/visit-stats";
 import { syncPending } from "@/lib/sync";
@@ -37,7 +38,8 @@ const FIRST_CONTACT_ROWS = 5;
 const MEDIAN_MIN = 5;
 
 /**
- * 관리자 대시보드. 순서: (알림 꺼짐 띠) → 요약 → 먼저 연락할 견적 → 시트 · 메일 → 방문 통계 → 최근 견적.
+ * 관리자 대시보드. 순서: (알림 꺼짐 띠) → 요약 → 먼저 연락할 견적 → 시트 · 메일 → 방문 통계
+ * → 어디서 오셨나 · 견적 문의 어디까지 가나 · 정확히 세는 주소 → 최근 견적.
  * 방문 통계는 ?range=today|yesterday|7d|30d
  */
 export default async function AdminDashboardPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
@@ -192,6 +194,9 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
       <div data-dash="visits">
         <VisitStatsCard range={range} services={services.map((x) => ({ key: x.slug, name: x.name }))} />
       </div>
+
+      {/* Phase 4c 3단계: 어디서 오셨나 · 견적 문의 어디까지 가나 · 정확히 세는 주소 */}
+      <SourceStatsCard range={range} />
 
       <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" data-dash="recent">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">

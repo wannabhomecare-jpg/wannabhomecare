@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { contentNamespace } from "@/lib/content-ns";
 import {
   CATEGORY_PATHS,
   STAT_RANGES,
   addDays,
-  kstDay,
   kstDayStartIso,
   rangeDays,
+  statsDay,
   summarizeStats,
   type StatRange,
   type StatRow,
@@ -48,7 +49,8 @@ export async function VisitStatsCard({
   range: StatRange;
   services: { key: string; name: string }[];
 }) {
-  const today = kstDay();
+  // 격리된 로컬 e2e 서버는 시험 날짜(TEST_STATS_DAY)를 '오늘'로 본다. 실제 배포는 한국 날짜 그대로
+  const today = statsDay(!!contentNamespace());
   const { from, to } = rangeDays(range, today);
   const chartFrom = addDays(today, -13);
   const sb = createSupabaseAdminClient();

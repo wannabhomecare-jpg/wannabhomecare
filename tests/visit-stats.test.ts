@@ -16,6 +16,10 @@ import {
   sameOrigin,
   summarizeStats,
   visitSkipReason,
+  countsBySource,
+  isStepKind,
+  statsDay,
+  TEST_STATS_DAY,
 } from "../src/lib/visit-stats";
 
 const CHROME =
@@ -54,13 +58,16 @@ test("방문 통계: 종류는 5가지만", () => {
 });
 
 test("방문 통계: 본문 — 300바이트 이하 JSON {p, k}만", () => {
+  // Phase 4c: 들어온 곳(s)이 없으면 '직접/알 수 없음'
   assert.deepEqual(parseVisitBody(JSON.stringify({ p: "/clean?x=1", k: "view" })), {
     path: "/clean",
     kind: "view",
+    source: "direct",
   });
   assert.deepEqual(parseVisitBody(JSON.stringify({ p: "/somewhere", k: "tel" })), {
     path: OTHER_PATH,
     kind: "tel",
+    source: "direct",
   });
   assert.equal(parseVisitBody(JSON.stringify({ p: "/", k: "x" })), null);
   assert.equal(parseVisitBody("not json"), null);
@@ -166,4 +173,45 @@ test("방문 통계: 카테고리 주소 6개 = 서비스 주소", () => {
     [...CATEGORY_PATHS],
     DEFAULT_SERVICES.map((s) => `/${s.slug}`),
   );
+});
+
+test("Phase 4c 들어온 곳: 본문의 s 는 묶음 이름만(목록 밖은 '그 밖'), 견적 질문 답함 a:<질문>", () => {
+  assert.deepEqual(parseVisitBody(JSON.stringify({ p: "/", k: "visit", s: "instagram" })), { path: "/", kind: "visit", source: "instagram" });
+  assert.deepEqual(parseVisitBody(JSON.stringify({ p: "/", k: "visit", s: "https://m.search.naver.com/?query=x" })), {
+    path: "/",
+    kind: "visit",
+    source: "other",
+  });
+  assert.deepEqual(parseVisitBody(JSON.stringify({ p: "/", k: "a:service", s: "naver_search" })), {
+    path: "/",
+    kind: "a:service",
+    source: "naver_search",
+  });
+  // 모르는 질문 · 접수(서버만 센다) · 이상한 값은 받지 않는다
+  assert.equal(parseVisitBody(JSON.stringify({ p: "/", k: "a:unknown", s: "direct" })), null);
+  assert.equal(parseVisitBody(JSON.stringify({ p: "/", k: "submit", s: "direct" })), null);
+  assert.equal(parseVisitBody(JSON.stringify({ p: "/", k: "a:", s: "direct" })), null);
+  assert.equal(isStepKind("a:contact"), true);
+  assert.equal(isStepKind("a:__proto__"), false);
+  // 들어온 곳별로 세는 것: 방문 · 전화 · 카톡 · 견적 버튼 · 질문 답함(화면 조회는 아님)
+  assert.deepEqual(
+    (["view", "visit", "tel", "kakao", "quote", "a:area"] as const).map((k) => countsBySource(k)),
+    [false, true, true, true, true, true],
+  );
+});
+
+test("Phase 4c 격리 서버: 단계는 보지 않고 Origin 은 그 서버 주소와 비교, 숫자는 시험 날짜에만", () => {
+  const base = { stage: "preview", siteUrl: "https://wannabhomecare.com", userAgent: CHROME, hasAdminCookie: false };
+  // 격리가 아니면 지금과 같다(단계가 production 이 아니면 안 센다)
+  assert.equal(visitSkipReason({ ...base, origin: "https://wannabhomecare.com" }), "stage");
+  assert.equal(visitSkipReason({ ...base, origin: "https://wannabhomecare.com", isolated: false, requestOrigin: "http://localhost:3200" }), "stage");
+  // 격리 서버
+  const iso = { ...base, isolated: true, requestOrigin: "http://localhost:3200" };
+  assert.equal(visitSkipReason({ ...iso, origin: "http://localhost:3200" }), null);
+  assert.equal(visitSkipReason({ ...iso, origin: "https://wannabhomecare.com" }), "origin");
+  assert.equal(visitSkipReason({ ...iso, origin: "http://localhost:3200", userAgent: "HeadlessChrome/131" }), "bot");
+  assert.equal(visitSkipReason({ ...iso, origin: "http://localhost:3200", hasAdminCookie: true }), "admin");
+  assert.equal(statsDay(true), TEST_STATS_DAY);
+  assert.equal(statsDay(false, new Date("2026-12-05T03:00:00Z")), "2026-12-05");
+  assert.ok(TEST_STATS_DAY < "2026-01-01", "실제 대시보드(최근 30일)에 보이지 않는 날짜");
 });

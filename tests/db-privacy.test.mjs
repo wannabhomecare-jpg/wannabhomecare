@@ -187,3 +187,21 @@ test("견적 요청 표의 first_contact_at(첫 연락 시각)은 공개 키로 
   const t = await anon.from("quote_requests").select("first_contact_at").limit(1);
   assert.ok(t.error || (t.data ?? []).length === 0, "공개 키로 읽히면 안 된다");
 });
+
+test("들어온 곳별 숫자(source_stats): 공개 키로 읽기 · 쓰기 · 올리기 함수 모두 거부(Phase 4c)", { skip }, async () => {
+  const exists = await admin.from("source_stats").select("day").limit(1);
+  assert.equal(exists.error, null, "표가 있어야 한다(마이그레이션 20261205000003)");
+  const read = await anon.from("source_stats").select("*").limit(1);
+  assert.ok(read.error || (read.data ?? []).length === 0, "공개 키로 읽히면 안 된다");
+  const ins = await anon.from("source_stats").insert({ day: "2000-01-02", source: "direct", kind: "visit", count: 1 });
+  assert.ok(ins.error, "넣기가 거부되어야 한다");
+  const rpc = await anon.rpc("bump_source_stat", { day: "2000-01-02", source: "direct", kind: "visit" });
+  assert.ok(rpc.error, "공개 키로 숫자를 올릴 수 없어야 한다");
+  const { data: left } = await admin.from("source_stats").select("day").eq("day", "2000-01-02");
+  assert.equal(left.length, 0, "시험 줄이 남음");
+  // 견적 요청 표에는 들어온 곳 열이 없다(누가 어디서 왔는지 한 사람씩 남기지 않는다)
+  for (const col of ["source", "utm_source", "referrer"]) {
+    const r = await admin.from("quote_requests").select(col).limit(1);
+    assert.ok(r.error, `quote_requests.${col} 이 없어야 한다`);
+  }
+});
