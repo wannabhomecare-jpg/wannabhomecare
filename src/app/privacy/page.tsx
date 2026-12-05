@@ -15,6 +15,9 @@ import {
   PRIVACY_RETENTION_LAW,
 } from "@/content/privacy";
 
+/** Phase 4c: 머리말 위 안내 띠의 시작일 · 끝나는 날이 1시간 안에 반영되게 1시간마다 다시 그린다(글은 그대로) */
+export const revalidate = 3600;
+
 export const metadata: Metadata = pageMetadata({
   title: "개인정보처리방침",
   description: `${BUSINESS.name}의 개인정보 수집·이용 안내`,

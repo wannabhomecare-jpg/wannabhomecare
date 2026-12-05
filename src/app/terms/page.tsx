@@ -6,6 +6,9 @@ import { Header } from "@/components/landing/Header";
 import { Footer } from "@/components/landing/Footer";
 import { BUSINESS } from "@/lib/business";
 
+/** Phase 4c: 머리말 위 안내 띠의 시작일 · 끝나는 날이 1시간 안에 반영되게 1시간마다 다시 그린다(글은 그대로) */
+export const revalidate = 3600;
+
 export const metadata: Metadata = pageMetadata({
   title: "이용약관",
   description: `${BUSINESS.name} 홈페이지 이용약관`,

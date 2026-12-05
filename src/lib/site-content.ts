@@ -1,7 +1,7 @@
 import { createSupabaseAnonClient } from "@/lib/supabase/anon";
 import { isSupabaseConfigured } from "@/lib/env";
 import { contentKey } from "@/lib/content-ns";
-import { applyServiceOverrides, type ServiceItem } from "@/lib/services";
+import { applyServiceOverrides, SERVICE_KEYS, type ServiceItem } from "@/lib/services";
 import { CATEGORIES, isCategorySlug } from "@/content/categories";
 import type { CategoryContent } from "@/content/categories/types";
 import {
@@ -26,6 +26,7 @@ import type {
   ReviewCaptureData,
 } from "@/types/database";
 import { normalizeTemplates } from "@/lib/leads";
+import { CHANNELS_KEY, NOTICE_KEY, normalizeChannels, normalizeNotice } from "@/lib/notice";
 
 // ============================================================
 // 기본값 — DB 에 값이 없을 때 쓴다.
@@ -194,6 +195,10 @@ export const getBeforeAfter = async (): Promise<BeforeAfterItem[]> =>
   normalizeBeforeAfter(await getSiteContent<unknown>(BEFORE_AFTER_KEY, []));
 export const getLiveBoardSettings = () =>
   getSiteContent<LiveBoardSettings>("live_board", DEFAULT_LIVE_BOARD);
+/** Phase 4c — 안내 띠(없으면 null — 기본 문구 없음, 공개 화면에 아무것도 그리지 않는다) */
+export const getNoticeBar = async () => normalizeNotice(await getSiteContent<unknown>(NOTICE_KEY, null), SERVICE_KEYS);
+/** Phase 4c — 채널 주소(없으면 빈 값 — 푸터 · sameAs 그대로) */
+export const getChannels = async () => normalizeChannels(await getSiteContent<unknown>(CHANNELS_KEY, null));
 /** Phase 4c — 답장 문구(없으면 기본 문구 3개). 관리자 화면에서만 쓴다 */
 export const getReplyTemplates = async () => normalizeTemplates(await getSiteContent<unknown>("reply_templates", null));
 

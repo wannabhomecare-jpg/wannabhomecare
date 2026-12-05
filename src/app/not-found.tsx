@@ -11,7 +11,7 @@ export const metadata = {
 export default function NotFoundPage() {
   return (
     <>
-      <Header />
+      <Header withNotice={false} />
       <main className="flex-1">
         <Container className="py-20 sm:py-28">
           <div className="mx-auto max-w-xl text-center">
@@ -36,7 +36,7 @@ export default function NotFoundPage() {
           </div>
         </Container>
       </main>
-      <Footer />
+      <Footer withChannels={false} />
     </>
   );
 }

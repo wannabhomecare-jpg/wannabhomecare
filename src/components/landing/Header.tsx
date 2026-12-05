@@ -8,19 +8,24 @@ import { IS_PREVIEW } from "@/lib/env";
 import { getServices } from "@/lib/site-content";
 import type { ServiceKey } from "@/lib/services";
 import { MobileMenu } from "./MobileMenu";
+import { NoticeBar } from "./NoticeBar";
 
 /**
  * 사이트 헤더 — 상단 띠(PC) + 메인 헤더.
  * 띠: [무료 견적] 365일 상담 가능 · 대표번호
  * 메인: [가로 로고 | 한 줄]   [메뉴 6개] [전화]
  * 메뉴 6개는 카테고리 화면(/<slug>)으로 간다. 지금 화면의 메뉴는 강조하고 aria-current="page" 를 단다.
+ * Phase 4c: 헤더 위에 안내 띠(관리자에서 켰을 때만, 헤더와 함께 고정되지 않고 같이 올라간다).
+ *   404 화면은 배포 때 한 번 그려 두고 다시 그리지 않아 띠를 끄지 못하므로 withNotice={false} 로 그리지 않는다.
  */
-export async function Header({ current }: { current?: ServiceKey } = {}) {
+export async function Header({ current, withNotice = true }: { current?: ServiceKey; withNotice?: boolean } = {}) {
   const services = await getServices();
   const phone = BUSINESS.contact.phone;
   const tel = phone ? `tel:${phone.tel}` : null;
 
   return (
+    <>
+    {withNotice && <NoticeBar />}
     <header className="sticky top-0 z-40 bg-brand-900 text-white shadow-[0_8px_30px_rgb(0_0_0/0.12)]">
       <div className="hidden bg-brand-700 md:block">
         <Container className="flex h-9 items-center justify-center gap-3 text-[13px] font-bold">
@@ -74,5 +79,6 @@ export async function Header({ current }: { current?: ServiceKey } = {}) {
         </nav>
       </Container>
     </header>
+    </>
   );
 }

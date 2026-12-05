@@ -1,13 +1,17 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { Container } from "@/components/ui/Container";
 import { Logo } from "@/components/ui/Logo";
 import { MapPin } from "@/components/icons";
 import { BUSINESS } from "@/lib/business";
 import { getSectionVisibility } from "@/lib/visibility";
+import { getChannels } from "@/lib/site-content";
+import { channelLinks } from "@/lib/notice";
 
 /** 푸터 — 세로 로고, 링크, 작업 지역, 사업자 정보, 저작권, AI 이미지 안내 */
-export async function Footer() {
-  const vis = await getSectionVisibility();
+/** withChannels: 404 화면은 배포 때 한 번 그려 두는 화면이라 관리자에서 바꾼 채널 주소를 넣지 않는다 */
+export async function Footer({ withChannels = true }: { withChannels?: boolean } = {}) {
+  const [vis, channels] = await Promise.all([getSectionVisibility(), getChannels()]);
   const phone = BUSINESS.contact.phone;
   const menu = [
     { href: "/#services", label: "서비스 안내" },
@@ -75,6 +79,15 @@ export async function Footer() {
                 @{BUSINESS.instagramHandle}
               </a>
             </span>
+            {/* Phase 4c: 관리자에서 넣은 채널 주소(없으면 아무것도 없다) */}
+            {(withChannels ? channelLinks(channels) : []).map((c) => (
+              <Fragment key={c.key}>
+                <span aria-hidden className="text-brand-300/50">│</span>
+                <a href={c.url} target="_blank" rel="noopener noreferrer" className="hover:underline" data-channel={c.key}>
+                  {c.label}
+                </a>
+              </Fragment>
+            ))}
           </p>
         </div>
 

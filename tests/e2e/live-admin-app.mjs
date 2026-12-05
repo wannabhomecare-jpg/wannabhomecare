@@ -2,6 +2,8 @@
  * Phase 4c 실제 주소 읽기 전용 확인.
  *  1단계: 관리자 홈 화면 앱(manifest · 서비스 워커)과 '알림 설정' 상태
  *  2단계: 대시보드 구역 순서 · '먼저 연락할 견적' · 답장 문구 화면
+ *  3단계: 대시보드 '어디서 오셨나' · '견적 문의 어디까지 가나' · '정확히 세는 주소'
+ *  4단계: 안내 띠 · 채널 — 값이 비어 있으면 공개 화면에 흔적 0, 관리자 화면은 빈 상태(저장 단추를 누르지 않는다)
  *
  * 값을 쓰지 않는다. 버튼(전화 · 문자 · 저장)을 누르지 않고, 서비스 워커를 등록하지 않는다.
  * 실제 문의의 성함 · 연락처는 읽거나 찍지 않는다(개수 · 속성만 본다).
@@ -104,7 +106,44 @@ try {
     return "/ · /clean";
   });
 
+  await check("4단계: 띠 · 채널이 비어 있으면 공개 화면 9개에 띠 · 띠 스크립트 · 채널 링크 0, sameAs 그대로", async () => {
+    let sameAs = [];
+    for (const p of [...PUBLIC, "/terms"]) {
+      const html = await (await fetch(bust(p))).text();
+      assert.ok(!html.includes("data-notice-bar") && !html.includes("wb-notice-closed"), `${p} 띠`);
+      assert.ok(!html.includes("data-channel="), `${p} 채널 링크`);
+      if (p === "/") {
+        sameAs = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap((m) => JSON.parse(m[1]).sameAs ?? []);
+      }
+    }
+    assert.ok(sameAs.length > 0, "메인 sameAs 없음");
+    assert.ok(!sameAs.some((u) => /naver\.(com|me)|youtube\.com|youtu\.be|daangn\.com/.test(new URL(u).hostname)), `sameAs ${sameAs.join(" ")}`);
+    return `공개 화면 9개 · 메인 sameAs ${sameAs.length}개(${sameAs.map((u) => new URL(u).hostname).join(" · ")})`;
+  });
+
   if (PW) {
+    await check("4단계: 관리자 '안내 띠 · 채널' 화면이 빈 상태(읽기만, 저장하지 않음)", async () => {
+      const ctx = await browser.newContext();
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(String(e).slice(0, 120)));
+      page.on("console", (m) => m.type() === "error" && errors.push(`console ${m.text().slice(0, 120)}`));
+      await login(page);
+      await page.goto(bust("/admin/notice"), { waitUntil: "load" });
+      await page.locator("[data-notice-editor]").waitFor();
+      assert.equal(await page.locator("h1").first().innerText(), "안내 띠 · 채널");
+      assert.ok((await page.getByRole("link", { name: "안내 띠 · 채널" }).count()) >= 1, "메뉴");
+      assert.match(await page.locator("[data-notice-state]").innerText(), /아직 저장한 띠가 없습니다/);
+      assert.equal(await page.getByRole("switch", { name: "안내 띠 보이기" }).isChecked(), false);
+      assert.equal(await page.locator("[data-notice-input]").inputValue(), "");
+      const inputs = await page.locator("[data-channel-field] input").evaluateAll((els) => els.map((e) => e.value));
+      assert.deepEqual(inputs, ["", "", "", ""]);
+      assert.equal(await page.locator("[data-notice-bar]").count(), 0, "관리자 화면에 띠");
+      assert.deepEqual(errors, []);
+      await ctx.close();
+      return "제목 · 메뉴 · '아직 저장한 띠가 없습니다' · 꺼짐 · 문구 빈칸 · 채널 4칸 빈칸 · 관리자 화면 띠 0 · 콘솔 오류 0";
+    });
+
     await check("'알림 설정' 상태가 '설정 전'이 아니다(읽기만)", async () => {
       const ctx = await browser.newContext();
       await ctx.grantPermissions(["notifications"], { origin: BASE });

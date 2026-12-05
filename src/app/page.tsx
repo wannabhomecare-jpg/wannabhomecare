@@ -14,6 +14,8 @@ import { localBusinessJsonLd, safeJsonLd } from "@/lib/seo/jsonld";
 import { BUSINESS } from "@/lib/business";
 import { IS_PREVIEW } from "@/lib/env";
 import { getSectionVisibility } from "@/lib/visibility";
+import { getChannels } from "@/lib/site-content";
+import { channelLinks } from "@/lib/notice";
 
 export const revalidate = 60;
 export const metadata: Metadata = baseMetadata;
@@ -23,14 +25,14 @@ export const metadata: Metadata = baseMetadata;
  * → 고객 후기 → 인스타그램 → 30초 무료 견적 → 푸터
  */
 export default async function HomePage() {
-  const vis = await getSectionVisibility();
+  const [vis, channels] = await Promise.all([getSectionVisibility(), getChannels()]);
   const phone = BUSINESS.contact.phone;
   return (
     <>
       <script
         type="application/ld+json"
         suppressHydrationWarning
-        dangerouslySetInnerHTML={{ __html: safeJsonLd(localBusinessJsonLd()) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(localBusinessJsonLd(channelLinks(channels).map((c) => c.url))) }}
       />
       <Header />
       <main className="flex-1">

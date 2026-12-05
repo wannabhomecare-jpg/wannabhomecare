@@ -63,5 +63,6 @@ export {
   Copy,
   ClipboardCopy,
   MessageSquareText,
+  Megaphone,
 } from "lucide-react";
 export type { LucideIcon } from "lucide-react";

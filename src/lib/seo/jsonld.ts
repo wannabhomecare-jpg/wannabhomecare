@@ -19,7 +19,8 @@ export function websiteJsonLd() {
 /**
  * 업체 정보. 확인된 값만 넣는다(영업시간·가격대·평점은 넣지 않는다).
  */
-export function localBusinessJsonLd() {
+/** extraSameAs: 관리자에서 넣은 채널 주소(Phase 4c). 없으면 예전과 같다 */
+export function localBusinessJsonLd(extraSameAs: string[] = []) {
   const phone = BUSINESS.contact.phone;
   return {
     "@context": "https://schema.org",
@@ -41,6 +42,7 @@ export function localBusinessJsonLd() {
     sameAs: [
       BUSINESS.instagramUrl,
       ...(BUSINESS.contact.kakao ? [BUSINESS.contact.kakao.home] : []),
+      ...extraSameAs,
     ],
   };
 }

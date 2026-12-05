@@ -98,7 +98,7 @@ export function FloatingDesktop({
       <button
         type="button"
         onClick={toTop}
-        aria-label="맨 위로"
+        aria-label="TOP 맨 위로"
         tabIndex={showTop ? 0 : -1}
         className={`flex w-24 flex-col items-center gap-1 rounded-2xl bg-brand-900 px-2 py-3 text-white shadow-lg transition-opacity hover:bg-brand-800 ${
           showTop ? "opacity-100" : "pointer-events-none opacity-0"

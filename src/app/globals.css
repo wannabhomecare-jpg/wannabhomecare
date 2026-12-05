@@ -59,6 +59,11 @@ html {
   overflow-x: clip;
 }
 
+/* Phase 4c 안내 띠: 이번 방문에 닫았거나 끝나는 날이 지났으면(화면 앞 스크립트가 표시) 그리기 전에 숨긴다 */
+html[data-notice-off] [data-notice-bar] {
+  display: none;
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
