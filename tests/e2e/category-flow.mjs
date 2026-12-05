@@ -1,11 +1,14 @@
 /**
  * 카테고리 흐름 — 메뉴 → 카테고리 화면 → 전·후 슬라이더(키보드·끌기) → 견적 프리셋.
  * 견적은 접수하지 않는다(DB 에 행을 만들지 않는다).
+ * 보완 2: 겹쳐 보기 '전' · '후' 이름표(손잡이 0 · 50 · 100 의 불투명도, 1440 · 390) · 에어컨 탭 순서.
  * 실행: BASE_URL=http://localhost:3000 node tests/e2e/category-flow.mjs
+ *      SHOTS=docs/reports/phase-2g SHOT_PREFIX=fix2 를 더하면 이름표 캡처(<PREFIX>-labels-0-50-100-<폭>.webp, /aircon 첫 짝)도 남긴다
  */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import sharp from "sharp";
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
 const rows = [];
@@ -378,6 +381,87 @@ await check("초안 배지 0(초안은 2026-12-04 에 모두 확정)", async () 
   const stage = await (await fetch(`${BASE}/version.json?t=${Date.now()}`)).json();
   assert.equal(n, 0, "초안 배지가 보임");
   return `${stage.stage} · 배지 ${n}개(새집증후군)`;
+});
+
+// 보완 2: '전' · '후' 이름표는 그쪽 사진이 거의 안 보이면 사라진다. 종류 표시 · 손잡이의 aria 값은 그대로
+const SHOTS = process.env.SHOTS || "";
+const PREFIX = process.env.SHOT_PREFIX || "fix2";
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+async function rowShot(buffers, name) {
+  const meta = await sharp(buffers[0]).metadata();
+  const tw = Math.min(600, meta.width);
+  const th = Math.round((tw * meta.height) / meta.width);
+  const tiles = await Promise.all(buffers.map((b) => sharp(b).resize({ width: tw, height: th }).toBuffer()));
+  await sharp({ create: { width: tw * buffers.length + 6 * (buffers.length - 1), height: th, channels: 3, background: "#ffffff" } })
+    .composite(tiles.map((t, i) => ({ input: t, left: i * (tw + 6), top: 0 })))
+    .webp({ quality: 80 })
+    .toFile(`${SHOTS}/${name}`);
+}
+const BADGE_WANT = { 0: [0, 1], 50: [1, 1], 100: [1, 0] };
+for (const v of [
+  { w: 1440, h: 1000, dsf: 1, mobile: false },
+  { w: 390, h: 844, dsf: 3, mobile: true },
+]) {
+  await check(`${v.w}: 겹쳐 보기 이름표 — 손잡이 0% 전 0 · 후 1, 50% 둘 다 1, 100% 전 1 · 후 0, 종류 표시는 늘 1, aria 그대로`, async () => {
+    const c = await browser.newContext({ viewport: { width: v.w, height: v.h }, deviceScaleFactor: v.dsf, isMobile: v.mobile, hasTouch: v.mobile });
+    const p = await c.newPage();
+    const errs = [];
+    p.on("pageerror", (e) => errs.push(String(e)));
+    p.on("console", (m) => m.type() === "error" && errs.push(m.text()));
+    const seen = [];
+    try {
+      for (const slug of ["clean", "aircon", "kirby", "grout", "coating", "newhome"]) {
+        await p.goto(`${BASE}/${slug}?lb=${Date.now()}`, { waitUntil: "load" });
+        const frame = p.locator("#before-after [data-ba-pair]:not([aria-hidden]) [data-ba-frame]");
+        if ((await frame.count()) === 0) {
+          seen.push(`/${slug}: 겹쳐 보기 없음`);
+          continue;
+        }
+        await frame.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        // 처음 한 번 움직임(손잡이 안내 약 1.6초 · 새집증후군 3.4초)이 끝날 때까지 기다린다
+        await p.waitForTimeout(slug === "newhome" ? 4200 : 2000);
+        const slider = frame.locator("[role=slider]");
+        const ariaLabel = await slider.getAttribute("aria-label");
+        const before = (await frame.locator("[data-ba-badge=before]").innerText()).trim();
+        const shots = [];
+        const out = [];
+        for (const at of [0, 50, 100]) {
+          await slider.focus();
+          if (at === 0) await p.keyboard.press("Home");
+          else {
+            await p.keyboard.press("End");
+            for (let i = 0; i < (100 - at) / 10; i++) await p.keyboard.press("ArrowLeft");
+          }
+          await slider.blur();
+          await p.mouse.move(0, 0);
+          await p.waitForTimeout(400);
+          const o = await frame.evaluate((f) => {
+            const op = (sel) => Number(getComputedStyle(f.querySelector(sel)).opacity);
+            return { before: op("[data-ba-badge=before]"), after: op("[data-ba-badge=after]"), kind: op("[data-ba-kind]") };
+          });
+          assert.deepEqual([o.before, o.after, o.kind], [...BADGE_WANT[at], 1], `/${slug} ${at}%: 전 ${o.before} · 후 ${o.after} · 종류 ${o.kind}`);
+          assert.equal(await slider.getAttribute("aria-valuenow"), String(at));
+          assert.equal(await slider.getAttribute("aria-valuetext"), `${before} ${at}%`);
+          assert.equal(await slider.getAttribute("aria-label"), ariaLabel);
+          if (SHOTS && slug === "aircon") shots.push(await frame.screenshot());
+          out.push(`${at}% ${o.before}/${o.after}/${o.kind}`);
+        }
+        if (shots.length) await rowShot(shots, `${PREFIX}-labels-0-50-100-${v.w}.webp`);
+        seen.push(`/${slug}: ${out.join(" · ")}`);
+      }
+      assert.deepEqual(errs, [], errs.join(" / "));
+    } finally {
+      await c.close();
+    }
+    return `전/후/종류 — ${seen.join(" ; ")}`;
+  });
+}
+
+await check("에어컨 전·후 탭 순서: 송풍팬 · 드레인판 · 토출구 날개 · 필터 · 냉각핀", async () => {
+  await page.goto(`${BASE}/aircon?to=${Date.now()}`, { waitUntil: "load" });
+  const tabs = (await page.locator("#before-after [role=tab]").allInnerTexts()).map((t) => t.trim());
+  assert.deepEqual(tabs, ["송풍팬", "드레인판", "토출구 날개", "필터", "냉각핀"]);
+  return tabs.join(" · ");
 });
 
 await check("콘솔 에러 0", async () => {
