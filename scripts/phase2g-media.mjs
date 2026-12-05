@@ -261,10 +261,18 @@ async function ensureFile(f, stats) {
   const meta = await sharp(buf).metadata();
   if (meta.exif || meta.xmp || meta.iptc) throw new Error(`메타데이터가 있는 사진: ${f.local}`);
   const h = sha(buf);
+  const hashed = f.path.replace(/\.webp$/, `-${h.slice(0, 8)}.webp`);
+  const existing = await remoteHash(f.path);
   let p = f.path;
-  const existing = await remoteHash(p);
-  if (existing && existing !== h) p = p.replace(/\.webp$/, `-${h.slice(0, 8)}.webp`);
-  const again = p === f.path ? existing : await remoteHash(p);
+  let again = existing;
+  if (existing !== h) {
+    // 예전에 해시 붙인 경로로 올린 같은 내용이 있으면 그 경로를 쓴다(원래 경로가 나중에 비어도 다시 실행하면 같게)
+    const atHashed = await remoteHash(hashed);
+    if (existing || atHashed === h) {
+      p = hashed;
+      again = atHashed;
+    }
+  }
   if (again === h) stats.skipped++;
   else if (!DRY) {
     const { error } = await sb.storage.from(BUCKET).upload(p, buf, { contentType: "image/webp", upsert: false, cacheControl: "31536000" });
