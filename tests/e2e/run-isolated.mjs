@@ -5,6 +5,8 @@
  *  1. 실제 키(site_content 의 이름표 없는 키)를 글자 그대로 적어 둔다
  *  2. 실제 키를 모두 'e2e:' 키로 복사한다
  *  3. 격리 서버를 띄운다: next start + SITE_CONTENT_NS=e2e · SYNC_DISABLED=1 (먼저 next build)
+ *     서버가 이번 빌드(.next/BUILD_ID)를 내보내는지 확인하고(포트에 예전 서버가 떠 있으면 멈춤),
+ *     공개 화면 캐시를 비운 뒤 화면마다 열어 'e2e:' 값으로 새로 그리게 한다(빌드 때 그린 화면이 첫 요청에 나가지 않게)
  *  4. 값을 쓰는 시험을 차례로 돌린다(각 시험도 시작할 때 격리 서버인지 다시 확인한다)
  *  5. 실패해도: 'e2e:' 키를 지우고 서버를 끈다
  *  6. 실제 키가 시험 전과 한 글자도 다르지 않은지, 시험 접수가 공개 목록에 0건인지 확인한다
@@ -14,8 +16,8 @@
  * 실제 주소 · 프리뷰 주소에서는 읽기만 하는 확인만 한다: npm run test:e2e:live
  */
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import { adminClient, copyRealToNs, diffReal, dropNsKeys, isIsolatedServer, isRealKey, NS, REAL_EXACT, snapshotReal, testQuotes } from "./lib/isolation.mjs";
+import { existsSync, readFileSync } from "node:fs";
+import { adminClient, copyRealToNs, diffReal, dropNsKeys, freshPages, isIsolatedServer, isRealKey, NS, REAL_EXACT, servedBuildId, snapshotReal, testQuotes } from "./lib/isolation.mjs";
 
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const PORT = Number(arg("port") || 3200);
@@ -96,6 +98,19 @@ try {
   }
   add("격리 서버(SITE_CONTENT_NS=e2e · SYNC_DISABLED=1)", up, `${BASE}/api/e2e → { ns: "${NS}" }`);
   if (!up) throw new Error("격리 서버를 띄우지 못했습니다(포트가 쓰이는 중이거나 빌드 오류)");
+
+  // 이번 빌드를 내보내는 서버인가(같은 포트에 예전 서버가 떠 있으면 next start 는 못 뜨고, 예전 서버가 답한다)
+  const buildId = readFileSync(".next/BUILD_ID", "utf8").trim();
+  let served = null;
+  for (let i = 0; i < 20 && served !== buildId; i++) {
+    served = await servedBuildId(BASE);
+    if (served !== buildId) await new Promise((r) => setTimeout(r, 500));
+  }
+  add("격리 서버가 이번 빌드를 내보냄", served === buildId, served === buildId ? "화면의 빌드 id = .next/BUILD_ID" : `화면의 빌드 id ${served ? "다름" : "못 읽음"}`);
+  if (served !== buildId) throw new Error("격리 서버가 이번 빌드를 내보내지 않습니다(같은 포트에 예전 서버가 떠 있는지 확인)");
+  const fresh = await freshPages(BASE);
+  add("공개 화면 캐시 비우고 'e2e:' 값으로 새로 그리기", fresh.ok, `${fresh.count}개 화면 200${fresh.why ? ` · ${fresh.why}` : ""}`);
+  if (!fresh.ok) throw new Error(`공개 화면을 새로 그리지 못했습니다: ${fresh.why}`);
 
   for (const t of TESTS) {
     const started = Date.now();

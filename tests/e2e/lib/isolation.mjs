@@ -17,7 +17,19 @@ const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
 export const TEST_PHONE = "010-0000-0000";
 
 /** 실제 주소가 읽는 키 — 시험 전후로 한 글자도 바뀌면 안 된다 */
-export const REAL_EXACT = ["services", "before_after", "review_captures", "live_board", "hero_slides", "promise_section"];
+export const REAL_EXACT = [
+  "services",
+  "before_after",
+  "review_captures",
+  "live_board",
+  "hero_slides",
+  "promise_section",
+  // Phase 4c: 시험이 실제 키로 만들지도 바꾸지도 않는다(없으면 끝난 뒤에도 없어야 한다)
+  "alerts",
+  "reply_templates",
+  "notice_bar",
+  "channels",
+];
 export const REAL_PREFIX = ["category_text:", "category_media:"];
 export const isRealKey = (k) => REAL_EXACT.includes(k) || REAL_PREFIX.some((p) => k.startsWith(p));
 
@@ -45,6 +57,37 @@ export async function isIsolatedServer(base) {
   } catch {
     return false;
   }
+}
+
+/** 격리 시험이 여는 공개 화면 */
+export const PUBLIC_PATHS = ["/", "/clean", "/aircon", "/kirby", "/grout", "/coating", "/newhome", "/privacy"];
+
+/** 서버가 내보내는 빌드 id — 첫 화면 HTML 안의 "b":"<id>"(Next 가 넣는 값). 못 읽으면 null */
+export async function servedBuildId(base) {
+  try {
+    const r = await fetch(`${base.replace(/\/$/, "")}/?b=${Date.now()}`, { cache: "no-store" });
+    const m = (await r.text()).match(/\\?"b\\?":\\?"([A-Za-z0-9_-]{6,64})\\?"/);
+    return m ? m[1] : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 격리 서버의 공개 화면 캐시를 비우고(POST /api/e2e), 화면마다 두 번 열어 'e2e:' 값으로 새로 그리게 한다.
+ * 빌드할 때 실제 키로 그린 화면이 시험의 첫 요청에 나가지 않게 한다(Phase 4c 0-1).
+ */
+export async function freshPages(base, paths = PUBLIC_PATHS) {
+  const b = base.replace(/\/$/, "");
+  const r = await fetch(`${b}/api/e2e`, { method: "POST", cache: "no-store" });
+  if (!r.ok) return { ok: false, count: 0, why: `POST /api/e2e ${r.status}` };
+  let ok = 0;
+  for (const p of paths) {
+    let status = 0;
+    for (let i = 0; i < 2; i++) status = (await fetch(`${b}${p}`, { cache: "no-store" }).then((x) => x.status, () => 0));
+    if (status === 200) ok++;
+  }
+  return { ok: ok === paths.length, count: ok, why: ok === paths.length ? "" : `200 이 아닌 화면 ${paths.length - ok}개` };
 }
 
 /** 값을 쓰는 시험의 첫 줄: 실제 주소면 멈추고, 격리 서버가 아니어도 멈춘다 */

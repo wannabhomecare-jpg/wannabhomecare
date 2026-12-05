@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { contentNamespace } from "@/lib/content-ns";
 
 /**
@@ -10,4 +11,16 @@ export function GET() {
   const ns = contentNamespace();
   if (!ns) return new Response(null, { status: 404 });
   return Response.json({ ns }, { headers: { "Cache-Control": "no-store" } });
+}
+
+/**
+ * 격리 서버에서만: 모든 공개 화면의 캐시를 비운다(Phase 4c 0-1).
+ * 빌드할 때 만든 화면은 실제 키로 그린 것이라, 시험 시작 때 비워 두면 다음 방문부터 'e2e:' 값으로 새로 그린다.
+ * tests/e2e/run-isolated.mjs 가 서버를 띄운 뒤 한 번 부른다. 실제 배포 · 프리뷰에서는 404.
+ */
+export function POST() {
+  const ns = contentNamespace();
+  if (!ns) return new Response(null, { status: 404 });
+  revalidatePath("/", "layout");
+  return Response.json({ ns, revalidated: true }, { headers: { "Cache-Control": "no-store" } });
 }

@@ -2,6 +2,7 @@
  * 카테고리 흐름 — 메뉴 → 카테고리 화면 → 전·후 슬라이더(키보드·끌기) → 견적 프리셋.
  * 견적은 접수하지 않는다(DB 에 행을 만들지 않는다).
  * 보완 2: 겹쳐 보기 '전' · '후' 이름표(손잡이 0 · 50 · 100 의 불투명도, 1440 · 390) · 에어컨 탭 순서.
+ * 기다리기: networkidle 대신 load + 누를 요소의 hydration(tests/e2e/lib/ready.mjs — 로컬 서버에서 링크 미리 받기가 멈춰 30초를 넘기던 문제, Phase 4c 0-1)
  * 실행: BASE_URL=http://localhost:3000 node tests/e2e/category-flow.mjs
  *      SHOTS=docs/reports/phase-2g SHOT_PREFIX=fix2 를 더하면 이름표 캡처(<PREFIX>-labels-0-50-100-<폭>.webp, /aircon 첫 짝)도 남긴다
  */
@@ -9,6 +10,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import sharp from "sharp";
+import { gotoReady } from "./lib/ready.mjs";
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
 const rows = [];
@@ -31,7 +33,7 @@ page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 
 async function presetAfterQuote(slugPath) {
-  await page.goto(`${BASE}${slugPath}`, { waitUntil: "networkidle" });
+  await gotoReady(page, `${BASE}${slugPath}`, { ready: "section[aria-label='견적 문의'] a[href*='quote']" });
   await page.evaluate(() => sessionStorage.clear());
   await page.locator("section[aria-label='견적 문의']").getByRole("link", { name: /30초 무료 견적 문의/ }).click();
   await page.waitForURL(/\/#quote$/);
@@ -44,7 +46,7 @@ async function presetAfterQuote(slugPath) {
 }
 
 await check("메뉴 → /clean (aria-current)", async () => {
-  await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+  await gotoReady(page, `${BASE}/`);
   await page.getByRole("navigation", { name: "주요 메뉴" }).getByRole("link", { name: "청소", exact: true }).click();
   await page.waitForURL(/\/clean$/);
   const cur = await page.getByRole("navigation", { name: "주요 메뉴" }).locator("[aria-current=page]").innerText();
@@ -54,14 +56,14 @@ await check("메뉴 → /clean (aria-current)", async () => {
 });
 
 await check("메인 서비스 카드 6개 → 각 화면", async () => {
-  await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+  await gotoReady(page, `${BASE}/`);
   const hrefs = await page.locator("#services a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
   assert.deepEqual(hrefs, ["/clean", "/aircon", "/kirby", "/grout", "/coating", "/newhome"]);
   return hrefs.join(" ");
 });
 
 await check("전·후 슬라이더: 키보드 ←/→ 10%", async () => {
-  await page.goto(`${BASE}/clean`, { waitUntil: "networkidle" });
+  await gotoReady(page, `${BASE}/clean`, { ready: "#before-after [role=slider]" });
   const slider = page.locator("#before-after [role=slider]");
   await slider.scrollIntoViewIfNeeded();
   await slider.focus();
@@ -86,7 +88,7 @@ await check("전·후 슬라이더: 끌기", async () => {
 });
 
 await check("전·후 표시: 겹쳐 보기 틀 안 종류 표시와 아래 안내 문장(끄는 기능 없음)", async () => {
-  await page.goto(`${BASE}/clean`, { waitUntil: "networkidle" });
+  await gotoReady(page, `${BASE}/clean`, { ready: "#before-after [role=slider]" });
   const frame = page.locator("#before-after [data-ba-pair]:not([aria-hidden]) [data-ba-frame]");
   const kind = (await frame.getAttribute("data-ba-kind-value")) || "real";
   const tag = (await frame.locator("[data-ba-kind]").innerText()).trim();
@@ -119,7 +121,7 @@ await check("견적 프리셋: 컬비 → 청소 + 컬비청소 체크", async (
 await check("전·후 슬라이더: 터치 끌기", async () => {
   const tctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
   const tp = await tctx.newPage();
-  await tp.goto(`${BASE}/clean`, { waitUntil: "networkidle" });
+  await gotoReady(tp, `${BASE}/clean`, { ready: "#before-after [role=slider]" });
   const frame = tp.locator("#before-after [data-ba-frame]");
   await frame.scrollIntoViewIfNeeded();
   const box = await frame.boundingBox();
@@ -136,7 +138,7 @@ await check("전·후 슬라이더: 터치 끌기", async () => {
 });
 
 await check("청소 작업 영상 창: 열기 → 재생 → Esc 로 닫기", async () => {
-  await page.goto(`${BASE}/clean`, { waitUntil: "networkidle" });
+  await gotoReady(page, `${BASE}/clean`, { ready: "#before-after [role=slider]" });
   const before = await page.locator("video").count();
   assert.equal(before, 0, "창을 열기 전에는 영상을 불러오지 않는다");
   const open = page.getByRole("button", { name: "작업 영상 보기" });
