@@ -190,6 +190,11 @@ export type BeforeAfterItem = {
   kind?: BeforeAfterKind;
   /** staged 일 때 함께 보여 줄 실제 작업 후 사진(선택) */
   proof?: MediaFile;
+  /**
+   * proof 와 함께 크게 볼 실제 전 사진(선택). 겹쳐 보기의 전 사진을 연출 후 사진에 맞춰 잘라 썼을 때
+   * 자르지 않은 원래 것. 없으면 before 를 쓴다
+   */
+  proofBefore?: MediaFile;
   /** 연출 효과(관리자에서 고치지 않는다): fumes = 유해물질 연무, sparkle = 줄눈 반짝임 */
   effect?: "fumes" | "sparkle";
   points?: BeforeAfterPoint[];

@@ -54,14 +54,15 @@ export function BeforeAfterViewer({ items, badges, realNote }: { items: BeforeAf
       height: it[w].height,
     }));
   };
-  // staged 의 실제 사진 두 장(전 + 실제 후)
-  const proofPhotos = (it: BeforeAfterItem): LightboxPhoto[] =>
-    it.proof
-      ? [
-          { src: it.before.url, alt: `${it.label} ${badges[0]} 실제 사진`, caption: `${it.label} · ${badges[0]} (실제 사진)`, tag: "실제 현장 사진", width: it.before.width, height: it.before.height },
-          { src: it.proof.url, alt: `${it.label} ${badges[1]} 실제 사진`, caption: `${it.label} · ${badges[1]} (실제 사진)`, tag: "실제 현장 사진", width: it.proof.width, height: it.proof.height },
-        ]
-      : [];
+  // staged 의 실제 사진 두 장(전 + 실제 후). 전 사진을 잘라 겹쳐 보기에 썼으면 자르지 않은 원래 것(proofBefore)
+  const proofPhotos = (it: BeforeAfterItem): LightboxPhoto[] => {
+    if (!it.proof) return [];
+    const before = it.proofBefore ?? it.before;
+    return [
+      { src: before.url, alt: `${it.label} ${badges[0]} 실제 사진`, caption: `${it.label} · ${badges[0]} (실제 사진)`, tag: "실제 현장 사진", width: before.width, height: before.height },
+      { src: it.proof.url, alt: `${it.label} ${badges[1]} 실제 사진`, caption: `${it.label} · ${badges[1]} (실제 사진)`, tag: "실제 현장 사진", width: it.proof.width, height: it.proof.height },
+    ];
+  };
 
   return (
     <div>

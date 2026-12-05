@@ -111,6 +111,8 @@ export function normalizeBeforeAfter(raw: unknown): BeforeAfterItem[] {
       display: (BA_DISPLAYS as readonly string[]).includes(v.display as string) ? (v.display as BeforeAfterDisplay) : "slider",
       kind: (BA_KINDS as readonly string[]).includes(v.kind as string) ? (v.kind as BeforeAfterKind) : "real",
       ...(isMediaFile(v.proof) ? { proof: v.proof } : {}),
+      // 자르지 않은 실제 전 사진은 실제 후 사진(proof)과 함께일 때만
+      ...(isMediaFile(v.proof) && isMediaFile(v.proofBefore) ? { proofBefore: v.proofBefore } : {}),
       ...(effect ? { effect } : {}),
       ...(points.length ? { points } : {}),
     });
@@ -119,8 +121,8 @@ export function normalizeBeforeAfter(raw: unknown): BeforeAfterItem[] {
 }
 
 /** 이 짝이 쓰는 저장소 파일(지울 때) */
-export function beforeAfterPaths(item: Pick<BeforeAfterItem, "before" | "after" | "proof">): string[] {
-  return [item.before.path, item.after.path, item.proof?.path].filter((p): p is string => !!p);
+export function beforeAfterPaths(item: Pick<BeforeAfterItem, "before" | "after" | "proof" | "proofBefore">): string[] {
+  return [...new Set([item.before.path, item.after.path, item.proof?.path, item.proofBefore?.path].filter((p): p is string => !!p))];
 }
 
 export function sortByOrder<T extends { order: number }>(items: T[]): T[] {

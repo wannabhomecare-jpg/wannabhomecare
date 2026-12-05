@@ -180,14 +180,18 @@ export async function removeBeforeAfterProof(itemId: string): Promise<BaResult> 
     const target = items.find((x) => x.id === itemId);
     if (!target) throw new Error("이미 지워진 항목이에요.");
     if (!target.proof) return items;
+    // 실제 후 사진과 함께 쓰던 자르지 않은 실제 전 사진(proofBefore)도 뺀다
     const next = items.map((x) => {
       if (x.id !== itemId) return x;
-      const { proof: _p, ...rest } = x;
+      const { proof: _p, proofBefore: _b, ...rest } = x;
       void _p;
+      void _b;
       return rest;
     });
     await setSiteContent(BEFORE_AFTER_KEY, next);
-    await removeFiles([target.proof.path]).catch(() => {});
+    const kept = new Set([target.before.path, target.after.path]);
+    const gone = [target.proof.path, target.proofBefore?.path].filter((p): p is string => !!p && !kept.has(p));
+    await removeFiles(gone).catch(() => {});
     refresh([target.service]);
     return next;
   });

@@ -114,7 +114,24 @@ test("전·후 새 칸: 보기 방식(없으면 slider) · 종류(없으면 real
   assert.equal(normalizePoints(many).length, 24);
 });
 
-test("짝을 지울 때 쓰는 파일 경로: 전 · 후 · 실제 후 사진", () => {
+test("짝을 지울 때 쓰는 파일 경로: 전 · 후 · 실제 후 사진 · 자르지 않은 실제 전 사진", () => {
   assert.deepEqual(beforeAfterPaths({ before: m("a"), after: m("b") }), ["a", "b"]);
   assert.deepEqual(beforeAfterPaths({ before: m("a"), after: m("b"), proof: m("c") }), ["a", "b", "c"]);
+  assert.deepEqual(beforeAfterPaths({ before: m("a"), after: m("b"), proof: m("c"), proofBefore: m("d") }), ["a", "b", "c", "d"]);
+  // 같은 파일은 한 번만
+  assert.deepEqual(beforeAfterPaths({ before: m("a"), after: m("b"), proof: m("c"), proofBefore: m("a") }), ["a", "b", "c"]);
+});
+
+test("자르지 않은 실제 전 사진(proofBefore)은 실제 후 사진(proof)과 함께일 때만 읽는다", () => {
+  const base = { service: "aircon", label: "냉각핀", before: m("crop", 1600, 1200), after: m("staged", 1600, 1200), order: 1, published: true, kind: "staged" };
+  const [withBoth, onlyBefore, bad] = normalizeBeforeAfter([
+    { id: "p", ...base, proof: m("real", 1600, 1200), proofBefore: m("orig", 1600, 1200) },
+    { id: "q", ...base, order: 2, proofBefore: m("orig", 1600, 1200) },
+    { id: "r", ...base, order: 3, proof: m("real", 1600, 1200), proofBefore: { url: 1 } },
+  ]);
+  assert.equal(withBoth.proofBefore?.path, "orig");
+  assert.equal(withBoth.before.path, "crop");
+  assert.equal(onlyBefore.proofBefore, undefined);
+  assert.equal(bad.proof?.path, "real");
+  assert.equal(bad.proofBefore, undefined);
 });
