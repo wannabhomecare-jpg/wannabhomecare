@@ -42,7 +42,7 @@
 | 0-1 | 시험 데이터 격리 확인 · 로컬 '견적 프리셋' 시간 초과 · 격리 서버 첫 화면 | 완료 | 48de518 | 12-05 |
 | 1 | 새 견적 휴대폰 알림 | 완료 | 52a6463 | 12-05 15:05 |
 | 2 | 바로 답하기 | 완료 | e5943ab | 12-05 15:32 |
-| 3 | 어디서 오셨나 | 대기 | | |
+| 3 | 어디서 오셨나 | 완료 | badee30 | 12-05 16:17 |
 | 4 | 안내 띠 · 채널 주소 | 대기 | | |
 | 5 | 작업 사례 | 대기 | | |
 | 6 | 마무리 | 대기 | | |
@@ -390,3 +390,24 @@
 | 어디서 오셨나 1440 · 390 | `sources-1440.png` · `sources-390.png` |
 | 견적 문의 어디까지 가나(20 이상) 1440 · 390 | `funnel-1440.png` · `funnel-390.png` |
 | 정확히 세는 주소 1440 · 390 | `links-1440.png` · `links-390.png` |
+
+### 실제 주소 확인(badee30, 읽기만)
+
+| 무엇을 | 결과 |
+| --- | --- |
+| 배포 | 브랜치 `p4c-3-sources` 의 Preview 빌드 READY → `main` 으로 그대로 합침(fast-forward) → Production badee30 READY, `/version.json` = badee30 |
+| DB | `source_stats` 표와 함수는 배포 전에 적용했습니다(새 표라 이전 화면에 영향 없음) |
+| 대시보드(로그인 뒤 읽기만) | 순서 요약 → 먼저 연락할 견적 → 시트 · 메일 → 방문 통계 → **어디서 오셨나 → 견적 문의 어디까지 가나 → 정확히 세는 주소** → 최근 견적. 배포 직후라 들어온 곳 0줄('아직 숫자가 없습니다'), 견적 진행은 '아직 숫자가 적습니다.', 주소 6개가 `https://wannabhomecare.com/?utm_source=…` |
+| 1 · 2단계 확인 다시 | 알림 화면 · manifest · 서비스 워커 0 · 먼저 연락할 견적 · 답장 문구 모두 그대로 |
+| 기존 읽기 전용 스모크(`npm run test:e2e:live`, 이번에 `live-sources` 더함) | 57줄 모두 통과 |
+
+`live-sources`(실제 주소, `/api/visit` 요청은 브라우저 안에서 모두 가로채 서버에 닿지 않음 — 실제 숫자 그대로):
+
+| 무엇을 | 결과 | 값 |
+| --- | --- | --- |
+| utm_source=instagram: 본문은 {p,k,s} · s=instagram · 다른 주소 값 없음 | 통과 | 본문 2개 · sessionStorage wb-src=instagram · 쿠키 0 |
+| 전화 버튼 · 견적 첫 질문 '답함'(접수하지 않음) | 통과 | 보낸 종류 view · visit · tel · a:service · 본문 4개 모두 {p,k,s} |
+| 네이버 검색에서 옴: s=naver_search · 검색어 없음 | 통과 | 본문 2개 |
+| 카카오톡 앱 안 브라우저: s=kakao | 통과 | 본문 2개 |
+| canonical 에 ?utm_source= 가 붙지 않음 | 통과 | https://wannabhomecare.com · https://wannabhomecare.com/clean · https://wannabhomecare.com/grout |
+| /api/visit 요청은 모두 가로챔(서버에 닿은 요청 0) · 콘솔 오류 0 | 통과 | 나간 요청 8 = 가로챈 요청 8 · 콘솔 오류 0 |
