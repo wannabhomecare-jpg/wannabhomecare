@@ -18,6 +18,7 @@ import {
   MessageCircle,
   Bell,
   Megaphone,
+  GalleryHorizontalEnd,
   MessageSquareText,
 } from "@/components/icons";
 
@@ -69,6 +70,12 @@ const NAV: NavItem[] = [
     label: "고객 후기",
     group: "사이트 설정",
     icon: <MessageCircle size={17} />,
+  },
+  {
+    href: "/admin/cases",
+    label: "작업 사례",
+    group: "사이트 설정",
+    icon: <GalleryHorizontalEnd size={17} />,
   },
   {
     href: "/admin/notice",

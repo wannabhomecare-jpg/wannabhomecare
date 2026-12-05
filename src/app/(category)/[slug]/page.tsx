@@ -11,6 +11,7 @@ import { Principles } from "@/components/category/Principles";
 import { ProcessSteps } from "@/components/category/ProcessSteps";
 import { SpecialBlocks } from "@/components/category/SpecialBlocks";
 import { BeforeAfterSection } from "@/components/category/BeforeAfterSection";
+import { RecentCases } from "@/components/cases/RecentCases";
 import {
   BottomCta,
   CategoryReviews,
@@ -52,7 +53,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 /**
  * 카테고리 화면: 헤더 → 히어로 → 견적 띠 → 왜·무엇이 다른가 → 원칙 → 작업 프로세스 → 전용 블록
- * → 전·후 사진 → 청소 범위(청소만) → 후기 → 자주 묻는 질문 → 아래 견적 띠 → 푸터
+ * → 전·후 사진 → 최근 작업 사례(공개 사례가 있을 때만) → 청소 범위(청소만) → 후기 → 자주 묻는 질문 → 아래 견적 띠 → 푸터
  */
 export default async function CategoryPage({ params }: Props) {
   const { slug } = await params;
@@ -91,6 +92,7 @@ export default async function CategoryPage({ params }: Props) {
         <ProcessSteps c={c} />
         <SpecialBlocks c={c} />
         <BeforeAfterSection c={c} items={ba} />
+        <RecentCases service={c.slug} serviceName={services.find((s) => s.key === c.slug)?.name ?? c.name} />
         <ScopeSection c={c} />
         <CategoryReviews reviews={reviews} />
         <FaqSection c={c} />

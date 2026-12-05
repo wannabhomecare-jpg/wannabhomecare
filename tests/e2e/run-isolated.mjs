@@ -11,6 +11,8 @@
  *  5. 실패해도: 'e2e:' 키를 지우고 서버를 끈다
  *  6. 실제 키가 시험 전과 한 글자도 다르지 않은지, 시험 접수가 공개 목록에 0건인지 확인한다
  *  7. (Phase 4c) 격리 서버가 올린 방문 · 들어온 곳 숫자는 시험 날짜(2000-01-01)에만 있다. 시작 전과 끝난 뒤 그 날짜 줄을 지우고 0줄인지 본다
+ *  8. (Phase 4c 5단계) 작업 사례: 격리 서버는 시험 표시 줄(is_test=true)만 만든다. 시작 전과 끝난 뒤 시험 줄과 그 사진을 지우고,
+ *     시험 줄 0 · 시험 사진 0 · 어느 줄에도 없는 사진 0 인지 본다. 실제 줄 수와 실제 사진 수는 시험 전과 같아야 한다
  *
  * 실행: npm run test:e2e
  *       node --env-file=.env.local tests/e2e/run-isolated.mjs [--only=quote-flow,admin-media] [--port=3200]
@@ -18,12 +20,12 @@
  */
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { adminClient, copyRealToNs, diffReal, dropNsKeys, dropTestDayStats, freshPages, isIsolatedServer, isRealKey, NS, REAL_EXACT, servedBuildId, snapshotReal, TEST_STATS_DAY, testDayStatCount, testQuotes } from "./lib/isolation.mjs";
+import { adminClient, caseState, copyRealToNs, diffReal, dropNsKeys, dropTestCases, dropTestDayStats, freshPages, isIsolatedServer, isRealKey, NS, REAL_EXACT, servedBuildId, snapshotReal, TEST_STATS_DAY, testDayStatCount, testQuotes } from "./lib/isolation.mjs";
 
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const PORT = Number(arg("port") || 3200);
 const BASE = `http://localhost:${PORT}`;
-const ALL = ["quote-flow", "admin-content", "admin-media", "admin-category-media", "admin-alerts", "admin-leads", "source-stats", "admin-notice"];
+const ALL = ["quote-flow", "admin-content", "admin-media", "admin-category-media", "admin-alerts", "admin-leads", "source-stats", "admin-notice", "admin-cases"];
 const ONLY = (arg("only") || "").split(",").filter(Boolean);
 const TESTS = ONLY.length ? ONLY : ALL;
 for (const t of TESTS) if (!existsSync(`tests/e2e/${t}.mjs`)) throw new Error(`시험 파일 없음: ${t}`);
@@ -37,6 +39,8 @@ const add = (what, ok, value = "") => rows.push(`| ${what} | ${ok ? "통과" : "
 const sb = adminClient();
 let server = null;
 let failed = false;
+/** 시험 전 작업 사례 상태(실제 줄 · 실제 사진 수가 끝난 뒤에도 같아야 한다) */
+let casesBefore = null;
 
 async function stopServer() {
   if (!server || server.exitCode !== null) return;
@@ -68,6 +72,17 @@ async function cleanup() {
   const statOk = Object.values(statLeft).every((v) => v === 0);
   add(`시험 날짜(${TEST_STATS_DAY}) 숫자 지우기(실패해도 늘)`, statOk, `지움 ${dropped}줄 · 남음 ${Object.entries(statLeft).map(([t, v]) => `${t} ${v}`).join(" · ")}`);
   if (!statOk) failed = true;
+  // 작업 사례의 시험 줄과 그 사진(격리 서버만 만든다)
+  const gone = await dropTestCases(sb);
+  const cs = await caseState(sb);
+  const casesOk =
+    cs.testRows === 0 && cs.testFiles === 0 && cs.strayFiles === 0 && (!casesBefore || (cs.realRows === casesBefore.realRows && cs.realFiles === casesBefore.realFiles));
+  add(
+    "작업 사례 시험 줄 · 사진 지우기(실패해도 늘)",
+    casesOk,
+    `지움 ${gone.rows}줄 · 사진 ${gone.files}장 · 남은 시험 줄 ${cs.testRows} · 시험 사진 ${cs.testFiles} · 주인 없는 사진 ${cs.strayFiles} · 실제 줄 ${casesBefore?.realRows} → ${cs.realRows} · 실제 사진 ${casesBefore?.realFiles} → ${cs.realFiles}`,
+  );
+  if (!casesOk) failed = true;
 }
 for (const sig of ["SIGINT", "SIGTERM"]) {
   process.on(sig, async () => {
@@ -85,6 +100,15 @@ function run(cmd, args, env) {
 }
 
 const before = await snapshotReal(sb);
+// 작업 사례: 예전 시험이 남긴 시험 줄 · 사진이 있으면 먼저 지운다(실제 배포는 시험 줄을 읽지 않는다)
+const casesWas = await caseState(sb);
+const casesDropped = await dropTestCases(sb);
+casesBefore = await caseState(sb);
+add(
+  "시작 전 작업 사례",
+  casesBefore.testRows === 0 && casesBefore.testFiles === 0,
+  `시험 줄 ${casesWas.testRows} · 시험 사진 ${casesWas.testFiles}${casesDropped.rows || casesDropped.files ? ` → 지움 ${casesDropped.rows}줄 · ${casesDropped.files}장` : ""} · 실제 줄 ${casesBefore.realRows} · 실제 사진 ${casesBefore.realFiles}${casesBefore.strayFiles ? ` · 주인 없는 사진 ${casesBefore.strayFiles}(${casesBefore.strayFolders.join(", ")})` : ""}`,
+);
 // 예전 시험이 남긴 시험 날짜 숫자가 있으면 먼저 지운다(그 날짜는 실제 주소가 읽지 않는다)
 {
   const was = await testDayStatCount(sb);

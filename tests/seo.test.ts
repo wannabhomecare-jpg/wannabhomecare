@@ -62,7 +62,10 @@ test("이동 규칙: 오픈 단계에서 wannabhomecare.vercel.app 만 같은 �
 
 test("사이트맵: 메인 · 카테고리 6 · 방침 · 약관, 주소는 NEXT_PUBLIC_SITE_URL, lastmod 는 마지막 커밋", async () => {
   const items = await sitemap();
-  const urls = items.map((i) => i.url);
+  // 작업 사례(Phase 4c 5단계)는 공개 사례가 있을 때만 붙는다(대표님이 올리면 생긴다) — 고정된 주소만 비교
+  const isCase = (u: string) => u === `${siteConfig.url}/cases` || u.startsWith(`${siteConfig.url}/cases/`);
+  const urls = items.map((i) => i.url).filter((u) => !isCase(u));
+  for (const u of items.map((i) => i.url).filter(isCase)) assert.match(u, /\/cases(\/[1-9]\d*)?$/);
   assert.deepEqual(urls, [
     `${siteConfig.url}/`,
     ...SERVICE_KEYS.map((s) => `${siteConfig.url}/${s}`),

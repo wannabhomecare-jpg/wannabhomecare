@@ -75,3 +75,15 @@ export function categoryJsonLd(c: { slug: string; name: string; seo: { descripti
     },
   ];
 }
+
+/** 빵부스러기(작업 사례 목록 · 글): 홈 › … */
+export function breadcrumbJsonLd(items: { name: string; path: string }[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: BUSINESS.legalName, item: `${siteConfig.url}/` },
+      ...items.map((x, i) => ({ "@type": "ListItem", position: i + 2, name: x.name, item: `${siteConfig.url}${x.path}` })),
+    ],
+  };
+}

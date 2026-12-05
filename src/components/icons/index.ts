@@ -64,5 +64,8 @@ export {
   ClipboardCopy,
   MessageSquareText,
   Megaphone,
+  ImagePlus,
+  ExternalLink,
+  GalleryHorizontalEnd,
 } from "lucide-react";
 export type { LucideIcon } from "lucide-react";

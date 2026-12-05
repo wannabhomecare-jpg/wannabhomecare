@@ -205,3 +205,51 @@ test("들어온 곳별 숫자(source_stats): 공개 키로 읽기 · 쓰기 · �
     assert.ok(r.error, `quote_requests.${col} 이 없어야 한다`);
   }
 });
+
+test("작업 사례(cases): 공개 키로는 공개된 사례만 읽고, 넣기 · 고치기 · 지우기는 거부(Phase 4c)", { skip }, async () => {
+  const exists = await admin.from("cases").select("id").limit(1);
+  assert.equal(exists.error, null, "표가 있어야 한다(마이그레이션 20261205000004)");
+  // 시험 표시 줄(is_test)만 만든다. 실제 배포는 is_test=false 만 보므로 공개 화면에는 나오지 않는다
+  const base = { service: "clean", sido: "서울", sigungu: "중구", title: "시험 사례(지움)", is_test: true };
+  const { data: rows, error } = await admin
+    .from("cases")
+    .insert([
+      { ...base, published: false },
+      { ...base, published: true, published_at: new Date().toISOString() },
+    ])
+    .select("id, published");
+  assert.equal(error, null, error?.message);
+  const ids = rows.map((r) => r.id);
+  try {
+    const hidden = rows.find((r) => !r.published).id;
+    const shown = rows.find((r) => r.published).id;
+    const read = await anon.from("cases").select("id, published").in("id", ids);
+    assert.equal(read.error, null);
+    assert.deepEqual(read.data.map((r) => r.id), [shown], "공개 키로는 공개된 사례만 보여야 한다");
+    const one = await anon.from("cases").select("id").eq("id", hidden);
+    assert.equal(one.data.length, 0, "공개 전 사례가 보이면 안 된다");
+    const ins = await anon.from("cases").insert({ ...base, published: true, published_at: new Date().toISOString() });
+    assert.ok(ins.error, "넣기가 거부되어야 한다");
+    await anon.from("cases").update({ title: "바뀜" }).eq("id", shown);
+    await anon.from("cases").update({ published: true, published_at: new Date().toISOString() }).eq("id", hidden);
+    await anon.from("cases").delete().eq("id", shown);
+    const after = await admin.from("cases").select("id, title, published").in("id", ids).order("published");
+    assert.deepEqual(
+      after.data.map((r) => [r.title, r.published]),
+      [
+        [base.title, false],
+        [base.title, true],
+      ],
+      "공개 키로 고치거나 지우면 안 된다",
+    );
+    // 사진 저장소의 cases/ 폴더도 공개 키로는 목록 보기 · 올리기가 안 된다
+    const list = await anon.storage.from("site-media").list(`cases/${shown}`);
+    assert.ok(list.error || (list.data ?? []).length === 0, "공개 키로 목록이 보이면 안 된다");
+    const up = await anon.storage.from("site-media").upload(`cases/${shown}/anon.webp`, new Uint8Array([1, 2, 3]), { contentType: "image/webp" });
+    assert.ok(up.error, "공개 키로 올리면 안 된다");
+  } finally {
+    await admin.from("cases").delete().in("id", ids);
+  }
+  const { data: left } = await admin.from("cases").select("id").in("id", ids);
+  assert.equal(left.length, 0, "시험 줄이 남음");
+});

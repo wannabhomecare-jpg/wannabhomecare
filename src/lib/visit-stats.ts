@@ -19,7 +19,9 @@ export const CATEGORY_PATHS = [
   "/coating",
   "/newhome",
 ] as const;
-export const KNOWN_PATHS = ["/", ...CATEGORY_PATHS, "/privacy"] as const;
+/** 작업 사례(Phase 4c 5단계): 목록과 글을 한 줄로 센다 */
+export const CASES_STAT_PATH = "/cases";
+export const KNOWN_PATHS = ["/", ...CATEGORY_PATHS, "/privacy", CASES_STAT_PATH] as const;
 export const OTHER_PATH = "(기타)";
 
 export const VISIT_BODY_MAX = 300;
@@ -34,6 +36,7 @@ export function normalizePath(p: unknown): string {
   let path = p.split(/[?#]/)[0];
   if (path.length > 1) path = path.replace(/\/+$/, "");
   if (path === "") path = "/";
+  if (/^\/cases\/[1-9]\d{0,8}$/.test(path)) path = CASES_STAT_PATH;
   return (KNOWN_PATHS as readonly string[]).includes(path) ? path : OTHER_PATH;
 }
 

@@ -4,6 +4,7 @@
  *  2단계: 대시보드 구역 순서 · '먼저 연락할 견적' · 답장 문구 화면
  *  3단계: 대시보드 '어디서 오셨나' · '견적 문의 어디까지 가나' · '정확히 세는 주소'
  *  4단계: 안내 띠 · 채널 — 값이 비어 있으면 공개 화면에 흔적 0, 관리자 화면은 빈 상태(저장 단추를 누르지 않는다)
+ *  5단계: 작업 사례 — 관리자 목록 · 새 작업 사례 화면이 열린다(사진을 고르거나 저장하지 않는다). 공개 화면 확인은 live-cases.mjs
  *
  * 값을 쓰지 않는다. 버튼(전화 · 문자 · 저장)을 누르지 않고, 서비스 워커를 등록하지 않는다.
  * 실제 문의의 성함 · 연락처는 읽거나 찍지 않는다(개수 · 속성만 본다).
@@ -142,6 +143,29 @@ try {
       assert.deepEqual(errors, []);
       await ctx.close();
       return "제목 · 메뉴 · '아직 저장한 띠가 없습니다' · 꺼짐 · 문구 빈칸 · 채널 4칸 빈칸 · 관리자 화면 띠 0 · 콘솔 오류 0";
+    });
+
+    await check("5단계: 관리자 '작업 사례' 목록 · 새 작업 사례 화면(읽기만, 고르거나 저장하지 않음)", async () => {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(String(e).slice(0, 120)));
+      page.on("console", (m) => m.type() === "error" && errors.push(`console ${m.text().slice(0, 120)}`));
+      await login(page);
+      await page.goto(bust("/admin/cases"), { waitUntil: "load" });
+      assert.equal(await page.locator("h1").first().innerText(), "작업 사례");
+      assert.ok((await page.locator('a[href="/admin/cases"]').count()) >= 1, "메뉴");
+      const rows = await page.locator("[data-case-row]").count();
+      const empty = await page.locator("[data-case-empty]").count();
+      assert.ok(rows > 0 || empty === 1, "목록 또는 빈 안내");
+      await page.goto(bust("/admin/cases/new"), { waitUntil: "load" });
+      await page.locator("[data-case-editor]").waitFor();
+      assert.equal(await page.locator("[data-case-photo]").count(), 0);
+      assert.equal(await page.locator("[data-case-photo-input]").getAttribute("accept"), "image/jpeg,image/png,image/webp");
+      assert.equal(await page.locator("[data-case-consent]").count(), 2);
+      assert.deepEqual(errors, []);
+      await ctx.close();
+      return `목록 ${rows ? `${rows}개` : "빈 안내"} · 메뉴 · 새 작업 사례(사진 0 · 기기 사진만 · 확인 체크 2) · 콘솔 오류 0`;
     });
 
     await check("'알림 설정' 상태가 '설정 전'이 아니다(읽기만)", async () => {

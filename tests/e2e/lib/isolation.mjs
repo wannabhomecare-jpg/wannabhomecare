@@ -195,3 +195,65 @@ export async function dropTestDayStats(sb) {
   }
   return n;
 }
+
+// ============================================================
+// 작업 사례(Phase 4c 5단계)
+// 격리 서버는 시험 표시 줄(is_test=true)만 만들고, 실제 배포는 is_test=false 만 읽는다.
+// 사진은 site-media 의 cases/<사례 id>/ 에 있다.
+// ============================================================
+const CASE_BUCKET = "site-media";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+async function listCaseFolder(sb, id) {
+  const { data, error } = await sb.storage.from(CASE_BUCKET).list(`cases/${id}`, { limit: 1000 });
+  if (error) throw new Error(`cases/${id}/ 목록 읽기 실패: ${error.message}`);
+  return (data ?? []).filter((f) => f.id !== null).map((f) => `cases/${id}/${f.name}`);
+}
+
+/**
+ * 작업 사례 상태: 시험 줄 · 실제 줄 수와 cases/ 아래 사진 수(시험 줄의 사진 · 실제 줄의 사진 · 어느 줄에도 없는 폴더의 사진)
+ * 실제 줄과 그 사진은 대표님이 올린 것이라 세기만 하고 건드리지 않는다.
+ */
+export async function caseState(sb) {
+  const { data, error } = await sb.from("cases").select("id, is_test");
+  if (error) throw new Error(`작업 사례 읽기 실패: ${error.message}`);
+  const testIds = new Set(data.filter((r) => r.is_test).map((r) => r.id));
+  const realIds = new Set(data.filter((r) => !r.is_test).map((r) => r.id));
+  const { data: top, error: e2 } = await sb.storage.from(CASE_BUCKET).list("cases", { limit: 1000 });
+  if (e2) throw new Error(`cases/ 목록 읽기 실패: ${e2.message}`);
+  const out = { testRows: testIds.size, realRows: realIds.size, testFiles: 0, realFiles: 0, strayFiles: 0, strayFolders: [] };
+  for (const entry of top ?? []) {
+    if (entry.id !== null) {
+      // cases/ 바로 아래의 파일(있으면 안 된다)
+      out.strayFiles += 1;
+      continue;
+    }
+    const files = (await listCaseFolder(sb, entry.name)).length;
+    if (testIds.has(entry.name)) out.testFiles += files;
+    else if (realIds.has(entry.name)) out.realFiles += files;
+    else if (files) {
+      out.strayFiles += files;
+      out.strayFolders.push(entry.name);
+    }
+  }
+  return out;
+}
+
+/** 시험 줄(is_test=true)과 그 폴더의 사진만 지운다(실제 줄 · 실제 사진은 건드리지 않는다). 지운 줄 수 · 사진 수 */
+export async function dropTestCases(sb) {
+  const { data, error } = await sb.from("cases").select("id").eq("is_test", true);
+  if (error) throw new Error(`시험 사례 읽기 실패: ${error.message}`);
+  let files = 0;
+  for (const { id } of data) {
+    if (!UUID_RE.test(id)) continue;
+    const paths = await listCaseFolder(sb, id);
+    if (paths.length) {
+      const { error: e2 } = await sb.storage.from(CASE_BUCKET).remove(paths);
+      if (e2) throw new Error(`시험 사례 사진 지우기 실패: ${e2.message}`);
+      files += paths.length;
+    }
+  }
+  const { data: gone, error: e3 } = await sb.from("cases").delete().eq("is_test", true).select("id");
+  if (e3) throw new Error(`시험 사례 지우기 실패: ${e3.message}`);
+  return { rows: gone?.length ?? 0, files };
+}

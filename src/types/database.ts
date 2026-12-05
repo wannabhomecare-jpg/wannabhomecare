@@ -262,6 +262,38 @@ export type AdminPushSubscription = {
   fail_count: number;
 };
 
+/** Phase 4c — 작업 사례 사진 한 장(site-media 의 cases/<id>/ 경로) */
+export type CasePhotoKind = "before" | "after" | "process";
+export type CasePhoto = {
+  path: string;
+  width: number;
+  height: number;
+  alt: string;
+  kind: CasePhotoKind | null;
+};
+
+/** Phase 4c — 작업 사례. 공개 키로는 공개된 것만 읽는다. 실제 배포는 is_test=false 만 본다 */
+export type CaseRow = {
+  no: number;
+  id: string;
+  created_at: string;
+  updated_at: string;
+  published: boolean;
+  published_at: string | null;
+  service: string;
+  sido: string;
+  sigungu: string;
+  area_label: string | null;
+  building: string | null;
+  work_month: string | null;
+  title: string;
+  body: string | null;
+  photos: CasePhoto[];
+  is_test: boolean;
+};
+export type CaseInsert = Omit<CaseRow, "no" | "id" | "created_at" | "updated_at" | "published" | "published_at" | "photos"> &
+  Partial<Pick<CaseRow, "id" | "published" | "published_at" | "photos">>;
+
 // ============================================================
 // Database 제네릭 — supabase-js 클라이언트에 넣는다
 // ============================================================
@@ -298,6 +330,13 @@ export type Database = {
         Row: SourceStat;
         Insert: SourceStat;
         Update: Partial<SourceStat>;
+        Relationships: [];
+      };
+      /** 작업 사례 — 공개 키는 공개된 것만 읽기, 쓰기는 서버 키만 */
+      cases: {
+        Row: CaseRow;
+        Insert: CaseInsert;
+        Update: Partial<Omit<CaseRow, "no" | "id" | "created_at" | "updated_at" | "is_test">>;
         Relationships: [];
       };
       /** 휴대폰 알림 기기 — 서버 키로만 읽고 쓴다 */

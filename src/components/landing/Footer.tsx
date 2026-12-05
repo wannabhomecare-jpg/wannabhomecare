@@ -7,14 +7,24 @@ import { BUSINESS } from "@/lib/business";
 import { getSectionVisibility } from "@/lib/visibility";
 import { getChannels } from "@/lib/site-content";
 import { channelLinks } from "@/lib/notice";
+import { CASES_PATH, CASES_TITLE } from "@/lib/cases";
+import { getPublishedCases } from "@/lib/cases-store";
 
 /** 푸터 — 세로 로고, 링크, 작업 지역, 사업자 정보, 저작권, AI 이미지 안내 */
-/** withChannels: 404 화면은 배포 때 한 번 그려 두는 화면이라 관리자에서 바꾼 채널 주소를 넣지 않는다 */
-export async function Footer({ withChannels = true }: { withChannels?: boolean } = {}) {
-  const [vis, channels] = await Promise.all([getSectionVisibility(), getChannels()]);
+/**
+ * withAdminValues: 404 화면은 배포 때 한 번 그려 두는 화면이라, 관리자에서 바꾸는 값(채널 주소 · 작업 사례 링크)을 넣지 않는다.
+ * 작업 사례 링크는 공개 사례가 1건 이상일 때만 나온다(Phase 4c 5단계).
+ */
+export async function Footer({ withAdminValues = true }: { withAdminValues?: boolean } = {}) {
+  const [vis, channels, cases] = await Promise.all([
+    getSectionVisibility(),
+    getChannels(),
+    withAdminValues ? getPublishedCases() : Promise.resolve([]),
+  ]);
   const phone = BUSINESS.contact.phone;
   const menu = [
     { href: "/#services", label: "서비스 안내" },
+    ...(cases.length > 0 ? [{ href: CASES_PATH, label: CASES_TITLE }] : []),
     ...(vis.reviews ? [{ href: "/#reviews", label: "고객 후기" }] : []),
     { href: "/#quote", label: "견적 문의", track: "quote" },
     { href: "/privacy", label: "개인정보처리방침" },
@@ -80,7 +90,7 @@ export async function Footer({ withChannels = true }: { withChannels?: boolean }
               </a>
             </span>
             {/* Phase 4c: 관리자에서 넣은 채널 주소(없으면 아무것도 없다) */}
-            {(withChannels ? channelLinks(channels) : []).map((c) => (
+            {(withAdminValues ? channelLinks(channels) : []).map((c) => (
               <Fragment key={c.key}>
                 <span aria-hidden className="text-brand-300/50">│</span>
                 <a href={c.url} target="_blank" rel="noopener noreferrer" className="hover:underline" data-channel={c.key}>

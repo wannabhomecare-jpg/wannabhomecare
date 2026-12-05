@@ -36,7 +36,7 @@ export default function NotFoundPage() {
           </div>
         </Container>
       </main>
-      <Footer withChannels={false} />
+      <Footer withAdminValues={false} />
     </>
   );
 }

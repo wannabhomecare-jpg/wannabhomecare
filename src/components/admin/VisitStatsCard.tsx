@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { contentNamespace } from "@/lib/content-ns";
 import {
+  CASES_STAT_PATH,
   CATEGORY_PATHS,
   STAT_RANGES,
   addDays,
@@ -77,6 +78,7 @@ export async function VisitStatsCard({
   const screens = [
     { path: "/", name: "메인" },
     ...CATEGORY_PATHS.map((p) => ({ path: p, name: nameOf(p) })),
+    { path: CASES_STAT_PATH, name: "작업 사례" },
   ].map((x) => ({ ...x, views: s.views.get(x.path) ?? 0 }));
   const maxViews = Math.max(1, ...screens.map((x) => x.views));
   const maxVisits = Math.max(1, ...s.days.map((d) => d.visits));
