@@ -377,9 +377,11 @@ export function stepFumes(state: FumeState, dt: number, max: number, rand: () =>
   });
 }
 
-/** 미리 흘려 둔다(처음부터 연무가 차 있게 · 움직임 줄이기의 한 장면) */
-export function prewarmFumes(state: FumeState, seconds: number, max: number, rand: () => number, sprites = 4, aspect = 4 / 3): void {
-  const dt = 1 / 30;
+/**
+ * 미리 흘려 둔다(처음부터 연무가 차 있게 · 움직임 줄이기의 한 장면).
+ * 보이기 전 한 번만 하므로 걸음을 크게(기본 0.1초) 해 계산을 줄인다 — 느려지는 힘은 지수라 걸음이 커도 같다.
+ */
+export function prewarmFumes(state: FumeState, seconds: number, max: number, rand: () => number, sprites = 4, aspect = 4 / 3, dt = 0.1): void {
   for (let t = 0; t < seconds; t += dt) stepFumes(state, dt, max, rand, sprites, aspect);
 }
 

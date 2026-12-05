@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { createFumes, FUMES, fumeLook, prewarmFumes, seededRandom, stepFumes, type Fume, type FumeKind, type FumeLook } from "@/lib/fumes";
+import { createFumes, FUMES, fumeLook, prewarmFumes, seededRandom, stepFumes, type Fume, type FumeKind, type FumeLook, type FumeState } from "@/lib/fumes";
 import { FUMES_COLOR } from "@/lib/theme-tokens";
 import type { BeforeAfterPoint } from "@/types/database";
 
@@ -96,6 +96,7 @@ const DRAW_ORDER: readonly FumeKind[] = ["haze", "body", "core"];
  * - 틈(points)의 분출구에서 검은 연기가 숨 쉬듯 뿜어져 나와 굽이치며 올라가고, 천장 쪽에 옅게 고인다(계산은 src/lib/fumes.ts)
  * - 그리는 순서: 옅은 안개 → 몸통 → 속 줄기(줄기가 맨 위에 또렷하게)
  * - 약 30fps, PC 300개 · 휴대폰 170개까지, 화면 픽셀 배율 최대 1.5
+ * - 화면에 가까워질 때(위아래 600px 안) 무늬를 만들고 미리 흘려 둔다 — 처음 화면을 여는 데 시간을 쓰지 않게
  * - 화면에 보일 때만 그리고, 화면 밖이거나 탭이 숨으면 멈춘다
  * - 움직임 줄이기: 미리 흘려 둔 한 장면만 그린다
  */
@@ -106,11 +107,8 @@ export function FumesCanvas({ points, aspect = 4 / 3 }: { points: BeforeAfterPoi
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx || points.length === 0) return;
-    const sets: Record<FumeKind, HTMLCanvasElement[]> = {
-      core: [makeSprite(1, "wisp"), makeSprite(2, "wisp"), makeSprite(3, "wisp")],
-      body: [makeSprite(4, "puff"), makeSprite(5, "puff"), makeSprite(6, "puff")],
-      haze: [makeSprite(8, "mist"), makeSprite(9, "mist")],
-    };
+    let sets: Record<FumeKind, HTMLCanvasElement[]> | null = null;
+    let state: FumeState | null = null;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const mobile = window.matchMedia("(max-width: 767px)").matches;
     const max = mobile ? FUMES.maxMobile : FUMES.maxDesktop;
@@ -118,15 +116,12 @@ export function FumesCanvas({ points, aspect = 4 / 3 }: { points: BeforeAfterPoi
     const sizeScale = mobile ? FUMES.mobileScale : 1;
     const alphaScale = mobile ? FUMES.mobileAlpha : 1;
     const rand = seededRandom(20261205);
-    const state = createFumes(points, rand, aspect);
-    // 처음부터 연무가 차 있게 미리 흘려 둔다
-    prewarmFumes(state, FUMES.prewarm, max, rand, SPRITE_SLOTS, aspect);
     const look: FumeLook = { x: 0, y: 0, r: 0, alpha: 0, rot: 0, stretch: 1 };
     let W = 0;
     let H = 0;
     let dpr = 1;
 
-    const drawOne = (f: Fume) => {
+    const drawOne = (f: Fume, sets: Record<FumeKind, HTMLCanvasElement[]>) => {
       const l = fumeLook(f, aspect, look);
       if (!l || l.alpha < 0.004) return;
       const set = sets[f.kind];
@@ -138,10 +133,22 @@ export function FumesCanvas({ points, aspect = 4 / 3 }: { points: BeforeAfterPoi
       ctx.setTransform(c * pr, s * pr, -s * pr * l.stretch, c * pr * l.stretch, l.x * W * dpr, l.y * H * dpr);
       ctx.drawImage(set[f.sprite % set.length], -1, -1, 2, 2);
     };
+    // 처음부터 연무가 차 있게 미리 흘려 둔다(화면에 가까워질 때 한 번)
+    const prepare = () => {
+      if (state) return;
+      sets = {
+        core: [makeSprite(1, "wisp"), makeSprite(2, "wisp"), makeSprite(3, "wisp")],
+        body: [makeSprite(4, "puff"), makeSprite(5, "puff"), makeSprite(6, "puff")],
+        haze: [makeSprite(8, "mist"), makeSprite(9, "mist")],
+      };
+      state = createFumes(points, rand, aspect);
+      prewarmFumes(state, FUMES.prewarm, max, rand, SPRITE_SLOTS, aspect);
+    };
     const draw = () => {
+      if (!state || !sets) return;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      for (const kind of DRAW_ORDER) for (const f of state.list) if (f.kind === kind) drawOne(f);
+      for (const kind of DRAW_ORDER) for (const f of state.list) if (f.kind === kind) drawOne(f, sets);
       ctx.globalAlpha = 1;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     };
@@ -159,7 +166,21 @@ export function FumesCanvas({ points, aspect = 4 / 3 }: { points: BeforeAfterPoi
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
-    if (reduced) return () => ro.disconnect();
+    const near = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        near.disconnect();
+        prepare();
+        draw();
+      },
+      { rootMargin: "600px 0px" },
+    );
+    near.observe(canvas);
+    if (reduced)
+      return () => {
+        near.disconnect();
+        ro.disconnect();
+      };
 
     let raf = 0;
     let last = 0;
@@ -173,7 +194,8 @@ export function FumesCanvas({ points, aspect = 4 / 3 }: { points: BeforeAfterPoi
       const elapsed = ts - last;
       if (elapsed < FUMES.frameMs - 2) return;
       last = ts;
-      stepFumes(state, Math.min(elapsed, 100) / 1000, max, rand, SPRITE_SLOTS, aspect);
+      if (!state) prepare();
+      if (state) stepFumes(state, Math.min(elapsed, 100) / 1000, max, rand, SPRITE_SLOTS, aspect);
       draw();
     };
     const start = () => {
@@ -196,6 +218,7 @@ export function FumesCanvas({ points, aspect = 4 / 3 }: { points: BeforeAfterPoi
     return () => {
       stop();
       io.disconnect();
+      near.disconnect();
       ro.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
     };
