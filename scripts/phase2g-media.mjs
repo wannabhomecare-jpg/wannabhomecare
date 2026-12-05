@@ -89,8 +89,26 @@ async function rotated(name) {
 }
 
 /**
+ * 냉각핀: 연출 후 사진이 전 사진과 겹치는 범위로 잘려 왔다(materials/photos/ai/README.md '냉각핀').
+ * 겹쳐 보기의 전 사진도 같은 범위로 자르고(기하 변환만) 후 사진과 같은 크기로. 가로로 돌린 전 사진(1600×1200) 기준.
+ * 실제 후 사진(proof)과 '실제 … 사진 보기'의 실제 전 사진(proofBefore)은 자르지 않은 원래 것.
+ */
+const CROP = { coil: { left: 64, top: 47, width: 1532, height: 1149 } };
+
+async function cropped(local, key) {
+  const out = `${WORK}/rotated/aircon-${key}-before-crop.webp`;
+  if (!existsSync(out)) {
+    const m = await sharp(local).metadata();
+    if (m.width !== 1600 || m.height !== 1200) throw new Error(`자를 전 사진이 1600×1200 이 아닙니다: ${local}`);
+    await sharp(local).extract(CROP[key]).resize(1600, 1200).webp({ quality: 90 }).toFile(out);
+  }
+  return out;
+}
+
+/**
  * 에어컨 5쌍: 우선 실제 사진끼리 나란히 보기.
  * 사이트용 연출 후 사진(READY/aircon-<key>-after-staged.webp)이 있는 짝만 겹쳐 보기 + staged(실제 후 사진은 proof).
+ * 전 사진을 잘라 쓴 짝(냉각핀)은 자르지 않은 실제 전 사진을 proofBefore 로.
  */
 async function airconPairs() {
   const out = [];
@@ -99,6 +117,7 @@ async function airconPairs() {
     const real = { local: await rotated(`aircon-${a.key}-after-real`), path: `before-after/aircon/p2g/${a.key}-after-real.webp` };
     const stagedLocal = `${READY}/aircon-${a.key}-after-staged.webp`;
     const staged = existsSync(stagedLocal);
+    const crop = staged && CROP[a.key] ? { local: await cropped(before.local, a.key), path: `before-after/aircon/p2g/${a.key}-before-crop.webp` } : null;
     out.push({
       id: `p2g-aircon-${a.key}`,
       service: "aircon",
@@ -109,7 +128,12 @@ async function airconPairs() {
       order: a.order,
       published: true,
       files: staged
-        ? { before, after: { local: stagedLocal, path: `before-after/aircon/p2g/${a.key}-after-staged.webp` }, proof: real }
+        ? {
+            before: crop ?? before,
+            after: { local: stagedLocal, path: `before-after/aircon/p2g/${a.key}-after-staged.webp` },
+            proof: real,
+            ...(crop ? { proofBefore: before } : {}),
+          }
         : { before, after: real },
     });
   }
@@ -150,13 +174,27 @@ function aiPairs() {
 
 /**
  * 새집증후군 연무 효과의 바탕 사진. newhome-room(AI)이 준비됐으면 그것, 없으면 밝은 빈 거실 실제 사진.
- * 연무가 나오는 곳(points)은 사진을 보고 정했다: 걸레받이(마루와 벽이 만나는 곳) · 창틀 아래 · 에어컨 바람 구멍 · 마루 틈.
+ * 연무가 나오는 곳(points)은 사진을 보고 실제 틈 위에 정했다.
  */
 const NEWHOME_BASES = [
   {
     local: `${READY}/newhome-room.webp`,
     kind: "ai",
-    pointsFile: `${READY}/newhome-room-points.json`,
+    // 1600×1200 침실(AI 연출, 2026-12-05 · 사진의 밝기 골로 잰 자리 — materials/photos/ai/README.md '연기 나오는 곳'):
+    // 오른쪽 붙박이장 문 사이 세로 틈 5(위 → 손잡이 아래), 붙박이장 아래 걸레받이(오른쪽 아래 생성 표시 앞에서 멈춤),
+    // 왼쪽 협탁 서랍 틈, 침대 프레임 아래 틈, 새 마루 틈 2(바닥 가운데는 비운다 — 방이 보이게)
+    points: [
+      { x: 0.698, y: 0.175, x2: 0.6945, y2: 0.645 },
+      { x: 0.727, y: 0.13, x2: 0.7235, y2: 0.668 },
+      { x: 0.7645, y: 0.075, x2: 0.758, y2: 0.7 },
+      { x: 0.8085, y: 0.005, x2: 0.8065, y2: 0.74 },
+      { x: 0.877, y: 0, x2: 0.8705, y2: 0.8 },
+      { x: 0.675, y: 0.63, x2: 0.925, y2: 0.89 },
+      { x: 0.224, y: 0.72, x2: 0.309, y2: 0.7 },
+      { x: 0.315, y: 0.695, x2: 0.625, y2: 0.695 },
+      { x: 0.175, y: 0.868, x2: 0.245, y2: 0.866 },
+      { x: 0.76, y: 0.876, x2: 0.85, y2: 0.872 },
+    ],
   },
   {
     local: "public/real/clean/hero.webp",
@@ -182,7 +220,7 @@ const NEWHOME_BASES = [
 
 async function newhomePair() {
   const base = NEWHOME_BASES.find((b) => existsSync(b.local));
-  const points = base.points ?? JSON.parse(readFileSync(base.pointsFile, "utf8"));
+  const points = base.points;
   mkdirSync(`${WORK}/newhome`, { recursive: true });
   const tag = base.kind === "ai" ? "ai" : "real";
   const after = `${WORK}/newhome/room-after-${tag}.webp`;
@@ -250,7 +288,7 @@ async function writeItems(items) {
 
 /** 키 순서와 상관없이 같은 값인지 비교하려고 키를 정렬해 문자열로 */
 const stable = (v) => JSON.stringify(v, (_, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x));
-const pathsOf = (it) => [it.before?.path, it.after?.path, it.proof?.path].filter(Boolean);
+const pathsOf = (it) => [it.before?.path, it.after?.path, it.proof?.path, it.proofBefore?.path].filter(Boolean);
 /** 이 스크립트가 지워도 되는 파일: before-after/<서비스>/p2f|p2g/ 아래 */
 const scriptFolder = (p) => /^before-after\/[a-z]+\/(p2f|p2g)\/[\w.-]+$/.test(p);
 
@@ -301,6 +339,7 @@ async function upsert() {
       display: d.display,
       kind: d.kind,
       ...(media.proof ? { proof: media.proof } : {}),
+      ...(media.proofBefore ? { proofBefore: media.proofBefore } : {}),
       ...(d.effect ? { effect: d.effect, points: d.points } : {}),
     };
     const i = next.findIndex((x) => x.id === d.id);
@@ -311,7 +350,7 @@ async function upsert() {
     }
     const old = next[i];
     // 관리자가 바꿀 수 있는 이름 · 설명 · 순서 · 공개 여부는 그대로
-    const rest = Object.fromEntries(Object.entries(old).filter(([k]) => !["proof", "effect", "points"].includes(k)));
+    const rest = Object.fromEntries(Object.entries(old).filter(([k]) => !["proof", "proofBefore", "effect", "points"].includes(k)));
     const merged = { ...rest, ...owned };
     if (stable(merged) === stable(old)) {
       stats.same++;
@@ -332,7 +371,7 @@ async function upsert() {
   );
   // 사진 주소 확인
   const mine = (DRY ? next : await readItems()).filter((x) => OWNED(x.id));
-  const urls = mine.flatMap((x) => [x.before.url, x.after.url, x.proof?.url].filter(Boolean));
+  const urls = mine.flatMap((x) => [x.before.url, x.after.url, x.proof?.url, x.proofBefore?.url].filter(Boolean));
   if (!DRY) {
     const codes = await Promise.all(urls.map(head));
     const bad = urls.filter((_, i) => codes[i] !== 200);

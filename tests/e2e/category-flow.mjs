@@ -220,6 +220,105 @@ await check("새집증후군 연무: 캔버스(aria-hidden) · '연출 이미지
   return `${tag} · ${alts.join(" / ")}`;
 });
 
+// 연출 짝(2g 5-1 · 5-2 · 5-3): 표시 · 안내 · 대체 텍스트는 끄는 기능 없이 늘 함께. 읽기만 한다
+const STAGED_TAG = "전: 실제 사진 · 후: 연출 이미지";
+const STAGED_NOTE = "전 사진은 실제 현장 사진입니다. 후 사진은 같은 구도로 비교하실 수 있게 오염만 지운 연출 이미지입니다.";
+const AI_NOTE = "이해를 돕기 위해 AI로 만든 연출 이미지입니다. 실제 시공 사진은 준비되는 대로 바꿔 올립니다.";
+const srcOf = async (img) => decodeURIComponent((await img.getAttribute("src")) || "");
+
+await check("에어컨 연출 짝: 표시 · 안내 · 대체 텍스트, '실제 세척 후 사진 보기' → 실제 사진 두 장(냉각핀은 자르지 않은 전 사진)", async () => {
+  await page.goto(`${BASE}/aircon`, { waitUntil: "load" });
+  const tabs = page.locator("#before-after [role=tab]");
+  await tabs.first().waitFor({ timeout: 8000 }).catch(() => {});
+  const n = await tabs.count();
+  const seen = [];
+  for (let i = 0; i < Math.max(n, 1); i++) {
+    if (n) await tabs.nth(i).click();
+    const label = n ? (await tabs.nth(i).innerText()).trim() : "";
+    const pair = page.locator("#before-after [data-ba-pair]:not([aria-hidden])");
+    await page.waitForFunction((l) => !l || document.querySelector("#before-after [role=tab][aria-selected=true]")?.textContent?.trim() === l, label);
+    await page.waitForTimeout(300);
+    const frame = pair.locator("[data-ba-frame]");
+    if ((await frame.count()) === 0) {
+      seen.push(`${label}: 나란히 보기`);
+      continue;
+    }
+    const kind = (await frame.getAttribute("data-ba-kind-value")) || "real";
+    if (kind !== "staged") {
+      seen.push(`${label}: ${kind}`);
+      continue;
+    }
+    assert.equal((await frame.locator("[data-ba-kind]").innerText()).trim(), STAGED_TAG, label);
+    assert.equal((await page.locator("#before-after [data-ba-note]").innerText()).trim(), STAGED_NOTE, label);
+    const alts = await frame.locator("img").evaluateAll((els) => els.map((e) => e.alt));
+    assert.ok(alts.some((a) => a.endsWith("(연출 이미지)")) && alts.some((a) => !a.includes("연출")), `${label} ${alts.join(" / ")}`);
+    const pairBefore = await srcOf(frame.locator("img").first());
+    const proof = page.locator("#before-after [data-ba-proof]");
+    assert.equal((await proof.innerText()).trim(), "실제 세척 후 사진 보기", label);
+    await proof.click();
+    const dlg = page.locator("dialog[open][aria-label='사진 크게 보기']");
+    await dlg.waitFor({ timeout: 5000 });
+    assert.equal(await dlg.locator("[data-lightbox-count]").innerText(), "1 / 2", label);
+    assert.equal((await dlg.locator("[data-lightbox-tag]").first().innerText()).trim(), "실제 현장 사진", label);
+    const realBefore = await srcOf(dlg.locator("img").first());
+    if (label === "냉각핀") {
+      assert.ok(pairBefore.includes("coil-before-crop"), `겹쳐 보기 전 사진은 자른 것: ${pairBefore}`);
+      assert.ok(realBefore.includes("coil-before") && !realBefore.includes("crop"), `크게 보기 전 사진은 원래 것: ${realBefore}`);
+    }
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+    seen.push(`${label}: staged${label === "냉각핀" ? "(전 사진 자름 · 크게 보기는 원래 것)" : ""}`);
+  }
+  return seen.join(" · ");
+});
+
+for (const [slug, label] of [
+  ["grout", "욕실 바닥"],
+  ["coating", "베란다 벽"],
+]) {
+  await check(`${slug} AI 연출 짝(${label}): 'AI 연출 이미지' 표시 · 안내 · 대체 텍스트 (연출 이미지)`, async () => {
+    await page.goto(`${BASE}/${slug}`, { waitUntil: "load" });
+    const frame = page.locator("#before-after [data-ba-pair]:not([aria-hidden]) [data-ba-frame]");
+    await frame.waitFor({ timeout: 8000 }).catch(() => {});
+    if ((await frame.count()) === 0) return "전·후 칸 없음(짝을 넣기 전)";
+    assert.equal(await frame.getAttribute("data-ba-kind-value"), "ai");
+    assert.equal((await frame.locator("[data-ba-kind]").innerText()).trim(), "AI 연출 이미지");
+    assert.equal((await page.locator("#before-after [data-ba-note]").innerText()).trim(), AI_NOTE);
+    const alts = await frame.locator("img").evaluateAll((els) => els.map((e) => e.alt));
+    assert.ok(alts.length === 2 && alts.every((a) => a.startsWith(label) && a.endsWith("(연출 이미지)")), alts.join(" / "));
+    assert.ok(!(await page.locator("#before-after").innerText()).includes("실제 현장"), "AI 짝에 '실제 현장' 없음");
+    return alts.join(" / ");
+  });
+}
+
+await check("원칙 카드: 청소 · 에어컨청소는 AI 연출 사진 4장 + 안내 문장, 나머지는 아이콘 카드", async () => {
+  const out = [];
+  for (const slug of ["clean", "aircon", "kirby", "grout", "coating", "newhome"]) {
+    await page.goto(`${BASE}/${slug}`, { waitUntil: "load" });
+    const cards = page.locator("[data-principle-card]");
+    await cards.first().waitFor({ timeout: 8000 });
+    const modes = await cards.evaluateAll((els) => els.map((e) => e.getAttribute("data-principle-card")));
+    if (slug === "clean" || slug === "aircon") {
+      assert.deepEqual(modes, ["photo", "photo", "photo", "photo"], slug);
+      assert.ok((await page.locator("#principles").innerText()).includes("사진은 이해를 돕기 위한 AI 연출 이미지입니다."), `${slug} 안내`);
+      const imgs = page.locator("#principles [data-principle-card] img");
+      await imgs.last().scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => [...document.querySelectorAll("#principles [data-principle-card] img")].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 10000 });
+      const info = await imgs.evaluateAll((els) => els.map((e) => ({ alt: e.alt, src: decodeURIComponent(e.currentSrc || e.src) })));
+      assert.equal(info.length, 4, slug);
+      info.forEach((x, i) => {
+        assert.ok(x.alt.endsWith("(AI 연출 이미지)"), x.alt);
+        assert.ok(x.src.includes(`/photos/ai/principle-${slug}-${i + 1}.webp`), x.src);
+      });
+      out.push(`${slug} 사진 4`);
+    } else {
+      assert.deepEqual(modes, ["icon", "icon", "icon", "icon"], slug);
+      out.push(`${slug} 아이콘`);
+    }
+  }
+  return out.join(" · ");
+});
+
 await check("카테고리별 후기 개수", async () => {
   const want = { clean: 13, aircon: 1, kirby: 0, grout: 1, coating: 0, newhome: 2 };
   const got = {};
