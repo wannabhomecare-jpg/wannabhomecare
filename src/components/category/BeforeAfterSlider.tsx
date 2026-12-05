@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ChevronsLeftRight } from "@/components/icons";
-import { baAlt, hintPosition, sliderFrameWidth, sliderKindLabel, sliderSizes } from "@/lib/before-after-view";
+import { baAlt, badgeShown, hintPosition, sliderFrameWidth, sliderKindLabel, sliderSizes } from "@/lib/before-after-view";
 import type { BeforeAfterItem } from "@/types/database";
 
 const HINT_MS = 1200;
@@ -136,6 +136,7 @@ export function BeforeAfterSlider({
   const ratio = `${item.after.width} / ${item.after.height}`;
   const sizes = sliderSizes(item.after);
   const shown = Math.round(pos);
+  const badge = badgeShown(pos);
 
   return (
     <div>
@@ -185,8 +186,19 @@ export function BeforeAfterSlider({
           />
           {beforeLayer}
         </div>
-        <span className="absolute top-3 left-3 z-20 rounded-full bg-brand-950/85 px-3 py-1 text-[13px] font-bold text-white">{badges[0]}</span>
-        <span className="absolute top-3 right-3 z-20 rounded-full bg-brand-600 px-3 py-1 text-[13px] font-bold text-white">{badges[1]}</span>
+        {/* '전' · '후' 이름표는 그쪽 사진이 거의 안 보이면(8% 아래 · 92% 위) 0.15초 동안 사라진다. 종류 표시는 늘 보인다 */}
+        <span
+          data-ba-badge="before"
+          className={`absolute top-3 left-3 z-20 rounded-full bg-brand-950/85 px-3 py-1 text-[13px] font-bold text-white transition-opacity duration-150 motion-reduce:transition-none ${badge.before ? "opacity-100" : "opacity-0"}`}
+        >
+          {badges[0]}
+        </span>
+        <span
+          data-ba-badge="after"
+          className={`absolute top-3 right-3 z-20 rounded-full bg-brand-600 px-3 py-1 text-[13px] font-bold text-white transition-opacity duration-150 motion-reduce:transition-none ${badge.after ? "opacity-100" : "opacity-0"}`}
+        >
+          {badges[1]}
+        </span>
         <KindTag>{sliderKindLabel(item)}</KindTag>
         <div aria-hidden className="pointer-events-none absolute inset-y-0 z-10 w-0.5 -translate-x-1/2 bg-white shadow" style={{ left: `${pos}%` }} />
         <div

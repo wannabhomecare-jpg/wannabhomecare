@@ -72,10 +72,32 @@ function cleanPairs() {
 const AIRCON = [
   { key: "fan", label: "송풍팬", order: 1 },
   { key: "drain", label: "드레인판", order: 2 },
-  { key: "coil", label: "냉각핀", order: 3 },
-  { key: "vane", label: "토출구 날개", order: 4 },
-  { key: "filter", label: "필터", order: 5 },
+  { key: "vane", label: "토출구 날개", order: 3 },
+  { key: "filter", label: "필터", order: 4 },
+  { key: "coil", label: "냉각핀", order: 5 },
 ];
+
+/**
+ * 에어컨 짝 순서(보완 2 · 2026-12-05): 처음 넣은 순서(송풍팬 1 · 드레인판 2 · 냉각핀 3 · 토출구 날개 4 · 필터 5)
+ * 그대로일 때만 위 AIRCON 순서(송풍팬 · 드레인판 · 토출구 날개 · 필터 · 냉각핀)로 바꾼다.
+ * 관리자가 순서를 바꿨으면 그대로 둔다. 이름 · 설명 · 공개 여부는 건드리지 않는다.
+ * 한 번 바꾸면 처음 순서가 아니므로 다시 돌려도 바뀌지 않는다
+ */
+const AIRCON_FIRST_ORDER = { fan: 1, drain: 2, coil: 3, vane: 4, filter: 5 };
+function airconReorder(items) {
+  const want = Object.fromEntries(AIRCON.map((a) => [`p2g-aircon-${a.key}`, a.order]));
+  const mine = items.filter((x) => x.id in want);
+  const first = mine.length === AIRCON.length && mine.every((x) => x.order === AIRCON_FIRST_ORDER[x.id.slice("p2g-aircon-".length)]);
+  if (!first) {
+    const done = mine.length === AIRCON.length && mine.every((x) => x.order === want[x.id]);
+    return { items, changed: 0, note: done ? "이미 새 순서 — 그대로" : "처음 순서가 아님(관리자가 바꿈) — 그대로" };
+  }
+  return {
+    items: items.map((x) => (x.id in want ? { ...x, order: want[x.id] } : x)),
+    changed: mine.length,
+    note: "처음 순서 → 송풍팬 · 드레인판 · 토출구 날개 · 필터 · 냉각핀",
+  };
+}
 
 /** zip 의 세로 사진(1200×1600)을 시계 방향으로 90° 돌려 가로(1600×1200)로. 내용은 손대지 않는다 */
 async function rotated(name) {
@@ -371,13 +393,19 @@ async function upsert() {
     next[i] = merged;
     stats.updated++;
   }
-  if (stats.added || stats.updated) await writeItems(next);
+  if (want("aircon")) {
+    const r = airconReorder(next);
+    next.splice(0, next.length, ...r.items);
+    stats.reordered = r.changed;
+    console.log(`\n에어컨 순서: ${r.note}`);
+  }
+  if (stats.added || stats.updated || stats.reordered) await writeItems(next);
   // 다른 항목이 쓰지 않는 예전 파일만 지운다(이 스크립트 폴더 안)
   const used = new Set(next.flatMap(pathsOf));
   const removed = await removeFiles(orphan.filter((p) => !used.has(p)));
   table(DRY ? next : await readItems(), `바꾼 뒤${DRY ? "(--dry: 저장 안 함)" : ""}`);
   console.log(
-    `\n파일: 올림 ${stats.uploaded} · 이미 있음 ${stats.skipped} · 지움 ${removed.length} | 항목: 더함 ${stats.added} · 바꿈 ${stats.updated} · 같음 ${stats.same}`,
+    `\n파일: 올림 ${stats.uploaded} · 이미 있음 ${stats.skipped} · 지움 ${removed.length} | 항목: 더함 ${stats.added} · 바꿈 ${stats.updated} · 같음 ${stats.same} · 순서만 바꿈 ${stats.reordered ?? 0}`,
   );
   // 사진 주소 확인
   const mine = (DRY ? next : await readItems()).filter((x) => OWNED(x.id));

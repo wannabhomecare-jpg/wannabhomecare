@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   AI_NOTE,
+  BADGE_FADE,
+  badgeShown,
   FUMES_NOTE,
   STAGED_NOTE,
   baAlt,
@@ -86,4 +88,15 @@ test("손잡이 안내 움직임: 50 → 38 → 62 → 50", () => {
     const v = hintPosition(t);
     assert.ok(v >= 38 && v <= 62, `t=${t} v=${v}`);
   }
+});
+
+test("겹쳐 보기 '전' · '후' 이름표: 8% 아래면 '전', 92% 위면 '후'를 숨긴다(0.15초)", () => {
+  assert.deepEqual(BADGE_FADE, { beforeBelow: 8, afterAbove: 92, ms: 150 });
+  assert.deepEqual(badgeShown(0), { before: false, after: true });
+  assert.deepEqual(badgeShown(7.9), { before: false, after: true });
+  assert.deepEqual(badgeShown(8), { before: true, after: true });
+  assert.deepEqual(badgeShown(50), { before: true, after: true });
+  assert.deepEqual(badgeShown(92), { before: true, after: true });
+  assert.deepEqual(badgeShown(92.1), { before: true, after: false });
+  assert.deepEqual(badgeShown(100), { before: true, after: false });
 });

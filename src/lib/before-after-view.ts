@@ -93,6 +93,15 @@ export function sideSizes(s: Size): string {
 }
 
 /**
+ * 겹쳐 보기 위쪽의 '전' · '후' 이름표: 그쪽 사진이 거의 안 보일 때 숨긴다(보완 2 · 2026-12-05).
+ * 손잡이가 8% 아래면 왼쪽 '전', 92% 위면 오른쪽 '후'. 종류 표시 · 안내 문장 · 생성 표시는 늘 보인다
+ */
+export const BADGE_FADE = { beforeBelow: 8, afterAbove: 92, ms: 150 } as const;
+export function badgeShown(pos: number): { before: boolean; after: boolean } {
+  return { before: pos >= BADGE_FADE.beforeBelow, after: pos <= BADGE_FADE.afterAbove };
+}
+
+/**
  * 처음 보일 때 손잡이 안내 움직임(50 → 38 → 62 → 50, 1.2초). t 는 0~1.
  * 구간마다 부드럽게(ease-in-out) 잇는다.
  */
