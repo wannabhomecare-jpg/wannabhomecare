@@ -236,8 +236,12 @@ await check("에어컨 연출 짝: 표시 · 안내 · 대체 텍스트, '실제
     if (n) await tabs.nth(i).click();
     const label = n ? (await tabs.nth(i).innerText()).trim() : "";
     const pair = page.locator("#before-after [data-ba-pair]:not([aria-hidden])");
-    await page.waitForFunction((l) => !l || document.querySelector("#before-after [role=tab][aria-selected=true]")?.textContent?.trim() === l, label);
-    await page.waitForTimeout(300);
+    // 짝은 새 사진을 다 불러온 뒤에 바뀐다 — 보이는 짝의 사진 설명이 고른 탭 이름으로 시작할 때까지
+    await page.waitForFunction(
+      (l) => !l || [...document.querySelectorAll("#before-after [data-ba-pair]:not([aria-hidden]) img")].some((i) => i.alt.startsWith(l)),
+      label,
+      { timeout: 10000 },
+    );
     const frame = pair.locator("[data-ba-frame]");
     if ((await frame.count()) === 0) {
       seen.push(`${label}: 나란히 보기`);
@@ -252,7 +256,8 @@ await check("에어컨 연출 짝: 표시 · 안내 · 대체 텍스트, '실제
     assert.equal((await page.locator("#before-after [data-ba-note]").innerText()).trim(), STAGED_NOTE, label);
     const alts = await frame.locator("img").evaluateAll((els) => els.map((e) => e.alt));
     assert.ok(alts.some((a) => a.endsWith("(연출 이미지)")) && alts.some((a) => !a.includes("연출")), `${label} ${alts.join(" / ")}`);
-    const pairBefore = await srcOf(frame.locator("img").first());
+    // 겹쳐 보기의 전 사진(설명이 '… 세척 전' 으로)
+    const pairBefore = await srcOf(frame.locator(`img[alt^="${label} 세척 전"]`));
     const proof = page.locator("#before-after [data-ba-proof]");
     assert.equal((await proof.innerText()).trim(), "실제 세척 후 사진 보기", label);
     await proof.click();
