@@ -7,15 +7,18 @@ import { baAlt, FUMES_INTRO_MS, fumesIntroPosition, isStagedPhoto, kindNote, pro
 import type { BeforeAfterItem } from "@/types/database";
 import { BeforeAfterSide } from "./BeforeAfterSide";
 import { BeforeAfterSlider } from "./BeforeAfterSlider";
-import { FumesCanvas } from "./FumesCanvas";
+import { FumesCanvas, FumesVignette } from "./FumesCanvas";
 
 const FUMES_INTRO = { ms: FUMES_INTRO_MS, at: fumesIntroPosition };
+/** 새집증후군 전 사진의 톤(연출): 저장된 전 사진 위에 조금 더 어둡고 탁하게 */
+const FUMES_BEFORE_TONE = "brightness-88 saturate-93";
 
 /**
  * 전·후 사진: 탭(라벨)으로 짝을 고르고, 고른 짝의 보기 방식(겹쳐 보기 / 나란히 보기)으로 그린다.
  * 짝을 바꿀 때 새 사진을 보이지 않게 먼저 불러온 뒤 한 번에 바꾼다(빈 틀이 깜빡이지 않게).
  * 틀 아래 안내 문장은 사진 종류에 따라 코드에 고정된 문장이다(real 만 카테고리 문구).
- * 새집증후군 연무(effect: fumes): 전 층 위에 연무 캔버스, 처음 보일 때 어두운 전 → 밝은 후 → 가운데로 한 번 움직인다.
+ * 새집증후군 연무(effect: fumes): 전 사진을 조금 더 어둡고 탁하게(밝기 88% · 채도 93% — 저장된 전 사진(밝기 0.66 · 채도 0.7)과 곱해 약 0.58 · 0.65)
+ *   + 가장자리 어둡게 + 연무 캔버스, 후 쪽에 손잡이를 따라가는 밝은 띠. 처음 보일 때 연기 가득한 전 → 밝은 후 → 가운데로 한 번 움직인다.
  * 크게 보기: 나란히 보기는 사진을 누르면 전 · 후 두 장, staged 에 실제 후 사진(proof)이 있으면 '실제 … 사진 보기' 버튼으로 실제 전 · 후 두 장.
  */
 export function BeforeAfterViewer({ items, badges, realNote }: { items: BeforeAfterItem[]; badges: [string, string]; realNote: string }) {
@@ -102,7 +105,17 @@ export function BeforeAfterViewer({ items, badges, realNote }: { items: BeforeAf
                   onHintUsed={markHint}
                   onReady={ready}
                   {...(it.effect === "fumes"
-                    ? { beforeLayer: <FumesCanvas points={it.points ?? []} />, intro: visible && !hintUsed ? FUMES_INTRO : undefined }
+                    ? {
+                        beforeLayer: (
+                          <>
+                            <FumesVignette />
+                            <FumesCanvas points={it.points ?? []} aspect={it.after.width / it.after.height} />
+                          </>
+                        ),
+                        beforeClassName: FUMES_BEFORE_TONE,
+                        afterGlow: true,
+                        intro: visible && !hintUsed ? FUMES_INTRO : undefined,
+                      }
                     : {})}
                 />
               )}

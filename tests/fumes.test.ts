@@ -1,89 +1,182 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fumesIntroPosition, FUMES_INTRO_MS } from "../src/lib/before-after-view";
-import { FUMES, fumeLook, fumeSources, seededRandom, spawnFume, stepFume, stepFumes, type Fume } from "../src/lib/fumes";
+import {
+  createFumes,
+  FUME_KINDS,
+  FUMES,
+  fumeJets,
+  fumeLook,
+  meanPulse,
+  prewarmFumes,
+  pulseLevel,
+  seededRandom,
+  spawnFume,
+  stepFume,
+  stepFumes,
+  type FumeKind,
+} from "../src/lib/fumes";
 
 const LINES = [
-  { x: 0.15, y: 0.52, x2: 0.38, y2: 0.511 },
-  { x: 0.7, y: 0.477, x2: 0.845, y2: 0.528 },
-  { x: 0.3, y: 0.2, x2: 0.3, y2: 0.6 }, // 세로선(문틈)
+  { x: 0.135, y: 0.519, x2: 0.37, y2: 0.507 }, // 앞 벽 걸레받이
+  { x: 0.69, y: 0.472, x2: 0.848, y2: 0.534 }, // 오른쪽 창틀
+  { x: 0.077, y: 0.28, x2: 0.083, y2: 0.405 }, // 세로 틈(에어컨 바람 구멍)
   { x: 0.5, y: 0.5 }, // 점
 ];
 
-test("연무: 나오는 곳 — 길이만큼 무게, 세로선 구분", () => {
-  const s = fumeSources(LINES);
-  assert.equal(s.length, 4);
-  assert.ok(s.every((x) => x.weight > 0));
-  assert.deepEqual(s.map((x) => x.vertical), [false, false, true, false]);
-  assert.ok(s[0].weight > s[3].weight, "긴 선이 점보다 많이 나온다");
+const kinds = (list: { kind: FumeKind }[]) => Object.fromEntries(FUME_KINDS.map((k) => [k, list.filter((f) => f.kind === k).length]));
+
+test("연무: 입자 세 가지의 시작 값은 정한 범위 안이다", () => {
+  const K = FUMES.kinds;
+  assert.deepEqual([K.core.rMin, K.core.rMax, K.core.peakMin, K.core.peakMax, K.core.lifeMin, K.core.lifeMax], [0.012, 0.024, 0.55, 0.8, 0.9, 1.6]);
+  assert.deepEqual([K.core.speedMin, K.core.speedMax], [0.18, 0.34]);
+  assert.deepEqual([K.body.rMin, K.body.rMax, K.body.peakMin, K.body.peakMax, K.body.lifeMin, K.body.lifeMax], [0.03, 0.06, 0.28, 0.45, 2.2, 3.6]);
+  assert.deepEqual([K.body.speedMin, K.body.speedMax], [0.08, 0.16]);
+  assert.deepEqual([K.haze.rMin, K.haze.rMax, K.haze.peakMin, K.haze.peakMax, K.haze.lifeMin, K.haze.lifeMax], [0.08, 0.14, 0.08, 0.14, 5, 8]);
+  assert.equal(FUMES.maxDesktop, 300);
+  assert.equal(FUMES.maxMobile, 170);
+  const P = FUMES.pulse;
+  assert.deepEqual([P.periodMin, P.periodMax, P.onMin, P.onMax, P.boost], [2.4, 4, 0.8, 1.2, 3]);
 });
 
-test("연무: 개수는 PC 140 · 휴대폰 80 을 넘지 않고, 평소에는 거의 가득 찬다", () => {
+test("연무: 선마다 분출구 1~4개, 세로 틈 구분, 칸이 선을 빈틈없이 나눈다", () => {
+  const jets = fumeJets(LINES, seededRandom(5));
+  const first = jets.filter((j) => Math.abs(j.y - 0.513) < 0.01 && j.x < 0.4);
+  assert.ok(first.length >= 1 && first.length <= 4, `앞 벽 ${first.length}`);
+  // 칸 길이 × 개수 = 선 길이
+  const sum = first.reduce((s, j) => s + j.sx, 0);
+  assert.ok(Math.abs(sum - (0.37 - 0.135)) < 1e-9);
+  assert.ok(jets.some((j) => j.vertical), "세로 틈");
+  assert.equal(jets.filter((j) => j.sx === 0 && j.sy === 0).length, 1, "점은 분출구 하나");
+  for (const j of jets) {
+    assert.ok(j.period >= 2.4 && j.period <= 4, `주기 ${j.period}`);
+    assert.ok(j.on >= 0.8 && j.on <= 1.2, `세게 ${j.on}`);
+    assert.ok(j.weight > 0);
+  }
+  // 주기가 분출구마다 어긋난다
+  assert.ok(new Set(jets.map((j) => j.offset.toFixed(3))).size > jets.length / 2);
+});
+
+test("연무: 숨 쉬듯 — 주기마다 0.8~1.2초 동안 평소의 3배, 나머지는 평소", () => {
+  const jet = { period: 3, on: 1, offset: 0 };
+  assert.equal(pulseLevel(jet, 0.5), 3);
+  assert.equal(pulseLevel(jet, 2), 1);
+  assert.equal(pulseLevel(jet, 3.5), 3, "다음 주기");
+  assert.ok(pulseLevel(jet, 0.05) > 1 && pulseLevel(jet, 0.05) < 3, "부드럽게 올라간다");
+  assert.ok(meanPulse(jet) > 1 && meanPulse(jet) < 3);
+});
+
+test("연무: 개수는 PC 300 · 휴대폰 170 을 넘지 않고, 세 가지가 모두 있다", () => {
   for (const max of [FUMES.maxDesktop, FUMES.maxMobile]) {
     const rand = seededRandom(7);
-    const sources = fumeSources(LINES);
-    const list: Fume[] = [];
-    let debt = 0;
+    const state = createFumes(LINES, rand);
     let most = 0;
     for (let i = 0; i < 30 * 12; i++) {
-      debt = stepFumes(list, sources, 1 / 30, max, debt, rand);
-      most = Math.max(most, list.length);
+      stepFumes(state, 1 / 30, max, rand, 6);
+      most = Math.max(most, state.list.length);
     }
     assert.ok(most <= max, `${most} > ${max}`);
-    assert.ok(list.length >= max * 0.8, `평소 ${list.length}`);
+    assert.ok(state.list.length >= max * 0.5, `평소 ${state.list.length}`);
+    const n = kinds(state.list);
+    assert.ok(n.core > 0 && n.body > 0 && n.haze > 0, JSON.stringify(n));
   }
 });
 
-test("연무: 틈에서 나와 위로 올라가고, 크기 0.6 → 1.8, 3~5초 뒤 사라진다", () => {
+test("연무: 속 줄기는 틈에서 빠르게 튀어나온 뒤 느려지고, 굵어지며 옅어진다", () => {
   const rand = seededRandom(11);
-  const [line] = fumeSources([LINES[0]]);
-  for (let k = 0; k < 50; k++) {
-    const f = spawnFume(line, rand);
-    // 선 위(± 지터)
-    assert.ok(f.x >= 0.15 - 0.004 && f.x <= 0.38 + 0.004, `x ${f.x}`);
-    assert.ok(f.y >= 0.511 - 0.004 && f.y <= 0.52 + 0.004, `y ${f.y}`);
-    assert.ok(f.life >= FUMES.lifeMin && f.life <= FUMES.lifeMax);
+  const [jet] = fumeJets([LINES[0]], rand).slice(0, 1);
+  for (let k = 0; k < 40; k++) {
+    const f = spawnFume("core", jet, 1, rand, 6);
+    const K = FUMES.kinds.core;
+    assert.ok(Math.abs(f.y - jet.y) < 0.02, `틈 가까이 ${f.y} / ${jet.y}`);
+    assert.ok(f.life >= K.lifeMin && f.life <= K.lifeMax);
+    const v0 = Math.abs(f.vy);
+    assert.ok(v0 >= K.speedMin * 0.9 && v0 <= K.speedMax * FUMES.pulseSpeed, `빠르기 ${v0}`);
     const first = fumeLook(f);
     assert.ok(first);
-    assert.ok(Math.abs(first.r - f.r * FUMES.scaleFrom) < 1e-9);
     assert.equal(first.alpha, 0, "처음에는 보이지 않는다(점처럼 튀지 않게)");
     const y0 = f.y;
     let peak = 0;
-    while (f.age + 0.05 < f.life) {
-      stepFume(f, 0.05);
+    let peakY = 0;
+    let lastR = first.r;
+    let v1 = v0;
+    while (f.age + 0.02 < f.life) {
+      stepFume(f, 0.02, f.age);
+      if (f.age < 0.21) v1 = Math.abs(f.vy);
       const l = fumeLook(f);
-      if (l) peak = Math.max(peak, l.alpha);
+      if (!l) break;
+      if (l.alpha > peak) {
+        peak = l.alpha;
+        peakY = l.y;
+      }
+      assert.ok(l.r >= lastR - 1e-12, "굵어진다");
+      lastR = l.r;
     }
-    assert.ok(f.y < y0 - 0.05, "올라간다");
-    assert.ok(peak > 0 && peak <= f.peak + 1e-9, `가장 짙을 때 ${peak}`);
+    assert.ok(v1 < v0 * 0.75, `느려진다 ${v0} → ${v1}`);
+    assert.ok(f.y < y0 - 0.02, "올라간다");
+    assert.ok(peak > 0 && peak <= f.peak + 1e-9);
+    assert.ok(y0 - peakY < (y0 - f.y) / 2, "가장 짙은 곳은 틈 가까이");
     const end = fumeLook({ ...f, age: f.life - 1e-6 });
-    assert.ok(end && end.alpha < 0.002, "끝에는 옅어진다");
-    assert.ok(end && Math.abs(end.r - f.r * FUMES.scaleTo) < f.r * 0.01);
-    stepFume(f, 0.1);
-    assert.equal(fumeLook(f), null);
+    assert.ok(end && end.alpha < 0.01, "끝에는 옅어진다");
   }
 });
 
-test("연무: 세로선(문틈)은 양옆으로 나온다", () => {
+test("연무: 안개는 위 35% 안에서 생긴다", () => {
+  const rand = seededRandom(13);
+  const jets = fumeJets(LINES, rand);
+  for (let k = 0; k < 60; k++) {
+    const f = spawnFume("haze", jets[k % jets.length], 1, rand, 6);
+    assert.ok(f.y >= FUMES.hazeTop - 0.003 && f.y <= FUMES.hazeBottom + 0.003, `y ${f.y}`);
+  }
+});
+
+test("연무: 세로 틈은 양옆으로 나오고, 속 줄기는 움직이는 쪽으로 눕는다", () => {
   const rand = seededRandom(3);
-  const [door] = fumeSources([LINES[2]]);
+  const door = fumeJets([LINES[2]], rand)[0];
+  assert.ok(door.vertical);
   const sides = new Set<number>();
-  for (let k = 0; k < 40; k++) sides.add(Math.sign(spawnFume(door, rand).vx));
+  for (let k = 0; k < 40; k++) {
+    const f = spawnFume("core", door, 1, rand, 6);
+    sides.add(Math.sign(f.vx));
+    f.age = f.life * 0.1;
+    const l = fumeLook(f);
+    assert.ok(l && Math.abs(Math.abs(l.rot) - 0) > 0.2, "옆으로 기운다");
+    assert.ok(l && l.stretch > 1.5, "길쭉하다");
+  }
   assert.ok(sides.has(1) && sides.has(-1));
 });
 
-test("연무: 같은 시드면 같은 장면(움직임 줄이기의 한 장면이 늘 같다)", () => {
-  const a = seededRandom(20261204);
-  const b = seededRandom(20261204);
-  for (let i = 0; i < 20; i++) assert.equal(a(), b());
+test("연무: 세게 뿜는 동안 새로 나오는 개수가 늘어난다", () => {
+  const count = (offset: number) => {
+    const rand = seededRandom(17);
+    const state = createFumes([LINES[3]], rand);
+    state.jets[0].period = 3;
+    state.jets[0].on = 1;
+    state.jets[0].offset = offset;
+    for (let i = 0; i < 24; i++) stepFumes(state, 1 / 30, 1000, rand, 6);
+    return state.list.filter((f) => f.kind !== "haze").length;
+  };
+  // offset 0: 처음 0.8초가 세게 · offset 1.5: 처음 0.8초가 평소
+  assert.ok(count(0) > count(1.5) * 2, `${count(0)} vs ${count(1.5)}`);
 });
 
-test("연무 첫 움직임: 1.2초 어둡게(100) → 2.8초에 0 → 3.6초에 50", () => {
+test("연무: 같은 시드면 같은 장면(움직임 줄이기의 한 장면이 늘 같다)", () => {
+  const scene = () => {
+    const rand = seededRandom(20261205);
+    const state = createFumes(LINES, rand);
+    prewarmFumes(state, 2, FUMES.maxDesktop, rand, 6);
+    return state.list.map((f) => `${f.kind}${f.x.toFixed(5)},${f.y.toFixed(5)}`).join("|");
+  };
+  assert.equal(scene(), scene());
+});
+
+test("연무 첫 움직임: 1.2초 연기 가득(100) → 1.4초 쓸어 2.6초에 0 → 3.4초에 50", () => {
+  assert.equal(FUMES_INTRO_MS, 3400);
   const at = (ms: number) => fumesIntroPosition(ms / FUMES_INTRO_MS);
   assert.equal(at(0), 100);
   assert.equal(at(1200), 100);
-  assert.ok(at(2000) < 100 && at(2000) > 0);
-  assert.ok(Math.abs(at(2800)) < 1e-9);
-  assert.ok(at(3200) > 0 && at(3200) < 50);
-  assert.equal(at(3600), 50);
+  assert.ok(at(1900) < 100 && at(1900) > 0);
+  assert.ok(Math.abs(at(2600)) < 1e-9);
+  assert.ok(at(3000) > 0 && at(3000) < 50);
+  assert.equal(at(3400), 50);
 });

@@ -1,12 +1,18 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ChevronsLeftRight } from "@/components/icons";
 import { baAlt, hintPosition, sliderFrameWidth, sliderKindLabel, sliderSizes } from "@/lib/before-after-view";
 import type { BeforeAfterItem } from "@/types/database";
 
 const HINT_MS = 1200;
+const REDUCE = "(prefers-reduced-motion: reduce)";
+const subscribeMotion = (cb: () => void) => {
+  const mq = window.matchMedia(REDUCE);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+};
 
 /** 사진 위 작은 종류 표시(어두운 반투명 바탕, 흰 글자 12px 이상). 끄는 설정이 없다 */
 export function KindTag({ children, className = "" }: { children: ReactNode; className?: string }) {
@@ -25,6 +31,8 @@ export function KindTag({ children, className = "" }: { children: ReactNode; cla
  * - 틀 너비: 가로 사진 min(100%, 920px, 72svh × 비율), 세로 사진 min(100%, 480px, 72svh × 비율)
  * - hint 가 참이면 처음 보일 때 손잡이가 한 번 좌우로 움직인다(만지면 멈춤, 움직임 줄이기면 안 함)
  * - beforeLayer: 전 사진 층 위에 얹을 것(효과). 전 사진과 함께 잘려 손잡이 왼쪽에서만 보인다
+ * - beforeClassName: 전 사진에 줄 클래스(효과의 톤 — 새집증후군은 조금 더 어둡고 탁하게)
+ * - afterGlow: 손잡이 오른쪽(후 사진)에 손잡이를 따라가는 얇은 밝은 띠. 움직임 줄이기면 없다
  */
 export function BeforeAfterSlider({
   item,
@@ -33,7 +41,9 @@ export function BeforeAfterSlider({
   onHintUsed,
   onReady,
   beforeLayer,
+  beforeClassName = "",
   afterLayer,
+  afterGlow = false,
   intro,
 }: {
   item: BeforeAfterItem;
@@ -42,7 +52,9 @@ export function BeforeAfterSlider({
   onHintUsed?: () => void;
   onReady?: () => void;
   beforeLayer?: ReactNode;
+  beforeClassName?: string;
   afterLayer?: ReactNode;
+  afterGlow?: boolean;
   /** 처음 보일 때 안내 대신 쓸 움직임(효과용). t(0~1) → 손잡이 위치, ms 는 걸리는 시간 */
   intro?: { ms: number; at: (t: number) => number };
 }) {
@@ -51,6 +63,8 @@ export function BeforeAfterSlider({
   const dragging = useRef(false);
   const touched = useRef(false);
   const loaded = useRef(0);
+  // 서버에서는 움직임 줄이기로 본다(밝은 띠 없음)
+  const reduced = useSyncExternalStore(subscribeMotion, () => window.matchMedia(REDUCE).matches, () => true);
 
   const fromClientX = useCallback((x: number) => {
     const r = frame.current?.getBoundingClientRect();
@@ -150,13 +164,21 @@ export function BeforeAfterSlider({
           onLoad={imgLoaded}
         />
         {afterLayer}
+        {afterGlow && !reduced && (
+          <div
+            aria-hidden
+            data-ba-glow
+            className="pointer-events-none absolute inset-y-0 w-[5%] bg-gradient-to-r from-white/30 via-white/10 to-transparent"
+            style={{ left: `${pos}%` }}
+          />
+        )}
         <div className="absolute inset-0" style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}>
           <Image
             src={item.before.url}
             alt={baAlt(item, "before", badges)}
             fill
             sizes={sizes}
-            className="pointer-events-none object-cover"
+            className={`pointer-events-none object-cover ${beforeClassName}`}
             draggable={false}
             onLoad={imgLoaded}
           />
