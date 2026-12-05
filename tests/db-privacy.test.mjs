@@ -151,3 +151,30 @@ test("방문 통계: 공개 키로 bump_page_stat 을 부를 수 없고, 서버 
   const { data: left } = await admin.from("page_stats").select("day").eq("day", STAT_TEST_DAY);
   assert.equal(left.length, 0, "시험 행이 남음");
 });
+
+// 휴대폰 알림 기기(admin_push_subscriptions, Phase 4c): 공개 키로는 읽기 · 쓰기 모두 안 된다.
+// 서버 키로도 시험 기기를 넣지 않는다(실제 견적 알림이 시험 기기로 가지 않게). 표가 있는지는 서버 키로 확인한다.
+test("알림 기기: 표가 있고, 공개 키로 admin_push_subscriptions 를 읽을 수 없다", { skip }, async () => {
+  const exists = await admin.from("admin_push_subscriptions").select("id").limit(1);
+  assert.ifError(exists.error);
+  const { data, error } = await anon.from("admin_push_subscriptions").select("*").limit(1);
+  assert.ok(error, `거부되어야 한다 (data=${JSON.stringify(data)})`);
+  assert.notEqual(error.code, "PGRST205", "표가 없어서 난 오류면 안 된다");
+});
+
+test("알림 기기: 공개 키로 넣거나 고치거나 지울 수 없다", { skip }, async () => {
+  const fake = { endpoint: "https://fcm.googleapis.com/fcm/send/db-privacy-test", p256dh: "B".repeat(87), auth: "A".repeat(22), label: "시험" };
+  const ins = await anon.from("admin_push_subscriptions").insert(fake);
+  assert.ok(ins.error, "넣기가 거부되어야 한다");
+  const upd = await anon.from("admin_push_subscriptions").update({ fail_count: 0 }).eq("label", "시험");
+  assert.ok(upd.error, "고치기가 거부되어야 한다");
+  const del = await anon.from("admin_push_subscriptions").delete().eq("label", "시험");
+  assert.ok(del.error, "지우기가 거부되어야 한다");
+  const { data: left } = await admin.from("admin_push_subscriptions").select("id").eq("endpoint", fake.endpoint);
+  assert.equal(left.length, 0, "시험 기기가 남음");
+});
+
+test("견적 요청 표의 push_sent_at 은 공개 목록 뷰에 나오지 않는다", { skip }, async () => {
+  const r = await anon.from("quote_request_board").select("push_sent_at").limit(1);
+  assert.ok(r.error, "공개 뷰에 없어야 한다");
+});

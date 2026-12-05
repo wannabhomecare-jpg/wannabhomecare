@@ -27,6 +27,13 @@ export function formatDateYMD(input: Date | string | number): string {
 
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
+/** KST "YYYY.MM.DD HH:mm" */
+export function formatDateTimeYMDHM(input: Date | string | number): string {
+  const d = typeof input === "string" || typeof input === "number" ? new Date(input) : input;
+  const p = kstParts(d.getTime());
+  return `${formatDateYMD(d)} ${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
+}
+
 /** KST 기준 자정 0시의 epoch ms. 같은 KST 일자 판정용. */
 function kstStartOfDay(t: number): number {
   const local = t + KST_OFFSET_MS;

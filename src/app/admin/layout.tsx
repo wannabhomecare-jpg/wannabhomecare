@@ -4,6 +4,9 @@ import { AdminShell } from "@/components/admin/AdminShell";
 export const metadata: Metadata = {
   title: "관리자",
   robots: { index: false, follow: false },
+  // Phase 4c: 관리자 화면만 홈 화면 앱(알림용)으로 추가할 수 있다. 공개 화면에는 manifest 를 넣지 않는다.
+  manifest: "/admin.webmanifest",
+  appleWebApp: { capable: true, title: "워너비 관리자", statusBarStyle: "default" },
 };
 
 /**

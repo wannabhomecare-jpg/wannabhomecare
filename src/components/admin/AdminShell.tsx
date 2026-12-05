@@ -16,6 +16,7 @@ import {
   ImageIcon,
   Images,
   MessageCircle,
+  Bell,
 } from "@/components/icons";
 
 type NavItem = { href: string; label: string; group?: string; icon: ReactNode };
@@ -29,6 +30,7 @@ const NAV: NavItem[] = [
     group: "고객 관리",
     icon: <Activity size={17} />,
   },
+  { href: "/admin/alerts", label: "알림 설정", group: "고객 관리", icon: <Bell size={17} /> },
   {
     href: "/admin/hero",
     label: "첫 화면(히어로)",

@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { syncPending } from "@/lib/sync";
+import { morningDigest } from "@/lib/push/notify";
 
 /**
  * 하루 1번(Vercel Cron, Hobby 한도) 시트·메일 다시 시도.
  * Vercel 은 `Authorization: Bearer <CRON_SECRET>` 을 보낸다. 값이 없거나 다르면 거부한다.
+ * Phase 4c: 그 앞에 '연락 전 견적' 아침 요약 알림을 따로 보낸다(실패해도 시트·메일은 그대로 간다).
+ * 일정은 vercel.json 의 "0 0 * * *"(UTC) = 한국 시각 9시 – 9시 59분 사이(Hobby 는 그 시간 안 어느 때).
  */
 export const dynamic = "force-dynamic";
 
@@ -12,6 +15,14 @@ export async function GET(request: Request) {
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ ok: false }, { status: 401 });
   }
+  let digest: string;
+  try {
+    const d = await morningDigest();
+    digest = d.ok ? `sent:${d.accepted}/${d.sent}` : d.why;
+  } catch (e) {
+    digest = "error";
+    console.warn("[cron] digest:", e instanceof Error ? e.name : "unknown");
+  }
   const r = await syncPending();
-  return NextResponse.json({ ok: true, processed: r.processed });
+  return NextResponse.json({ ok: true, processed: r.processed, digest });
 }

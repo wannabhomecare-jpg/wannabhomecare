@@ -7,10 +7,13 @@
  *   서비스 사진이 1248px 보다 넓으면 같은 비율로 1248px 로 줄인다(나머지 서비스 사진과 같은 크기).
  *   자르기·덧칠·합성 없이 형식만 바꾼다. sharp 는 기본으로 메타데이터(EXIF·위치)를 남기지 않는다.
  * - public/photos/ 에 표에 없는 파일이 남아 있으면 지운다.
+ * - (Phase 4c) 관리자 홈 화면 앱: materials/logo/logo-mark.svg → public/admin-icon-192.png, admin-icon-512.png,
+ *   admin-icon-maskable-512.png(가운데 80% 안에 로고), public/admin.webmanifest(색은 src/lib/theme-tokens.ts 에서 읽는다)
  *
- * 실행: node scripts/build-assets.mjs
+ * 실행: node scripts/build-assets.mjs          (전부)
+ *       node scripts/build-assets.mjs --admin  (관리자 앱 아이콘 · manifest 만)
  */
-import { readdir, readFile, rm, mkdir } from "node:fs/promises";
+import { readdir, readFile, rm, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 
@@ -43,8 +46,49 @@ async function markOnSquare(size, padRatio, background) {
     .toBuffer();
 }
 
+/** theme-tokens.ts 의 색 토큰 읽기(색 값을 여기에 다시 적지 않는다) */
+async function tokenColor(pattern) {
+  const src = await readFile(path.join(root, "src/lib/theme-tokens.ts"), "utf8");
+  const m = src.match(pattern);
+  if (!m) throw new Error(`theme-tokens.ts 에서 색을 찾지 못함: ${pattern}`);
+  return m[1];
+}
+
+/** 관리자 홈 화면 앱(알림용): 아이콘 3개 + manifest */
+async function adminApp() {
+  await sharp(await markOnSquare(192, 0.1, WHITE)).toFile(path.join(pub, "admin-icon-192.png"));
+  await sharp(await markOnSquare(512, 0.1, WHITE)).toFile(path.join(pub, "admin-icon-512.png"));
+  // maskable: 휴대폰이 동그라미 · 둥근 네모로 잘라도 로고가 안 잘리게 가운데 80% 원 안에 둔다
+  await sharp(await markOnSquare(512, 0.22, WHITE)).toFile(path.join(pub, "admin-icon-maskable-512.png"));
+  const theme = await tokenColor(/export const BRAND_600 = "(#[0-9A-Fa-f]{6})"/);
+  const background = await tokenColor(/white: "(#[0-9A-Fa-f]{6})"/);
+  const manifest = {
+    name: "워너비홈케어 관리자",
+    short_name: "워너비 관리자",
+    id: "/admin",
+    start_url: "/admin",
+    scope: "/admin",
+    display: "standalone",
+    lang: "ko",
+    theme_color: theme,
+    background_color: background,
+    icons: [
+      { src: "/admin-icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/admin-icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/admin-icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
+  };
+  await writeFile(path.join(pub, "admin.webmanifest"), `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
 async function main() {
+  if (process.argv.includes("--admin")) {
+    await adminApp();
+    console.log("assets: admin ok");
+    return;
+  }
   await mkdir(path.join(pub, "photos"), { recursive: true });
+  await adminApp();
 
   await sharp(await markOnSquare(32, 0.04, WHITE)).toFile(path.join(pub, "favicon-32.png"));
   await sharp(await markOnSquare(192, 0.1, WHITE)).toFile(path.join(pub, "favicon-192.png"));

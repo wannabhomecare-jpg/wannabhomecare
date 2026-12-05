@@ -54,6 +54,8 @@ export type QuoteRequest = {
   sync_attempts: number;
   /** 오류 종류만(개인정보·키 없음) */
   last_sync_error: string | null;
+  /** Phase 4c — 휴대폰 알림이 기기 한 대 이상에 받아들여진 시각 */
+  push_sent_at: string | null;
 };
 
 export type QuoteRequestInsert = Omit<
@@ -62,6 +64,7 @@ export type QuoteRequestInsert = Omit<
   | "notified_at"
   | "sync_attempts"
   | "last_sync_error"
+  | "push_sent_at"
   | "id"
   | "created_at"
   | "updated_at"
@@ -236,6 +239,18 @@ export type ServiceOverride = {
 /** 방문 통계 한 줄: 한국 날짜 · 경로 · 종류(view · visit · tel · kakao · quote) · 숫자 */
 export type PageStat = { day: string; path: string; kind: string; count: number };
 
+/** Phase 4c — 휴대폰 알림을 받는 관리자 기기(서버 키로만 읽고 쓴다. endpoint 는 화면 · 기록에 쓰지 않는다) */
+export type AdminPushSubscription = {
+  id: string;
+  created_at: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  label: string;
+  last_success_at: string | null;
+  fail_count: number;
+};
+
 // ============================================================
 // Database 제네릭 — supabase-js 클라이언트에 넣는다
 // ============================================================
@@ -250,7 +265,7 @@ export type Database = {
           Partial<
             Pick<
               QuoteRequest,
-              "status" | "admin_memo" | "visible_on_board" | "sheet_synced_at" | "notified_at" | "sync_attempts" | "last_sync_error"
+              "status" | "admin_memo" | "visible_on_board" | "sheet_synced_at" | "notified_at" | "sync_attempts" | "last_sync_error" | "push_sent_at"
             >
           >;
         Relationships: [];
@@ -266,6 +281,14 @@ export type Database = {
         Row: PageStat;
         Insert: PageStat;
         Update: Partial<PageStat>;
+        Relationships: [];
+      };
+      /** 휴대폰 알림 기기 — 서버 키로만 읽고 쓴다 */
+      admin_push_subscriptions: {
+        Row: AdminPushSubscription;
+        Insert: Pick<AdminPushSubscription, "endpoint" | "p256dh" | "auth" | "label"> &
+          Partial<Pick<AdminPushSubscription, "id" | "created_at" | "last_success_at" | "fail_count">>;
+        Update: Partial<Pick<AdminPushSubscription, "p256dh" | "auth" | "label" | "last_success_at" | "fail_count">>;
         Relationships: [];
       };
     };

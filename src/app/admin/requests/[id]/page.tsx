@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { SyncBadge } from "@/components/admin/SyncBadge";
+import { PushBadge } from "@/components/admin/PushBadge";
+import { pushStatus } from "@/lib/push/config";
+import { pushOverview } from "@/lib/push/notify";
 import { ResyncButton } from "@/components/admin/ResyncButton";
 import { readSyncConfig } from "@/lib/sync/config";
 import { channelState } from "@/lib/sync/core";
@@ -117,7 +120,7 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
         </div>
       </section>
 
-      <SyncPanel row={row} />
+      <SyncPanel row={row} push={await pushOverview()} />
 
       <section className="mt-6 grid gap-4 lg:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
@@ -158,18 +161,20 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
   );
 }
 
-function SyncPanel({ row }: { row: QuoteRequest }) {
+function SyncPanel({ row, push }: { row: QuoteRequest; push: { configured: boolean; devices: number } }) {
   const cfg = readSyncConfig();
   const s = channelState(row, "sheet", !!cfg.sheets);
   const m = channelState(row, "mail", !!cfg.mail);
   const t = (iso: string | null) => (iso ? new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) : "");
   return (
     <section className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <p className="text-xs font-semibold text-slate-600">구글 시트 · 알림 메일</p>
+      <p className="text-xs font-semibold text-slate-600">구글 시트 · 알림 메일 · 휴대폰 알림</p>
       <SyncBadge label="시트" state={s} />
       {row.sheet_synced_at && <span className="text-xs text-slate-600">{t(row.sheet_synced_at)}</span>}
       <SyncBadge label="메일" state={m} />
       {row.notified_at && <span className="text-xs text-slate-600">{t(row.notified_at)}</span>}
+      <PushBadge status={pushStatus(row, push.configured, push.devices)} />
+      {row.push_sent_at && <span className="text-xs text-slate-600">{t(row.push_sent_at)}</span>}
       {(s === "failed" || m === "failed") && (
         <>
           <span className="text-xs text-slate-600">

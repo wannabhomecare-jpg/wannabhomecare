@@ -30,6 +30,11 @@ export const REAL_EXACT = [
   "notice_bar",
   "channels",
 ];
+/**
+ * 실제 배포가 스스로 쓰는 상태 키 — 시험은 쓰지 않는다(격리 서버는 'e2e:' 만 쓴다).
+ * 실제 주소의 Cron(아침 요약, 한국 9시대)이 시험 도중 써도 '실제 키 비교'가 틀리지 않게 비교에서 뺀다.
+ */
+export const PROD_STATE_KEYS = ["push_digest_state"];
 export const REAL_PREFIX = ["category_text:", "category_media:"];
 export const isRealKey = (k) => REAL_EXACT.includes(k) || REAL_PREFIX.some((p) => k.startsWith(p));
 
@@ -117,7 +122,7 @@ export function adminClient() {
 export async function snapshotReal(sb) {
   const { data, error } = await sb.from("site_content").select("key, text:value::text").order("key");
   if (error) throw new Error(`site_content 읽기 실패: ${error.message}`);
-  return new Map(data.filter((r) => !r.key.startsWith(`${NS}:`)).map((r) => [r.key, r.text]));
+  return new Map(data.filter((r) => !r.key.startsWith(`${NS}:`) && !PROD_STATE_KEYS.includes(r.key)).map((r) => [r.key, r.text]));
 }
 
 /** 'e2e:' 키를 모두 지운다(실제 키는 'e2e:' 로 시작하지 않는다). 지운 개수 */
@@ -132,7 +137,9 @@ export async function copyRealToNs(sb) {
   await dropNsKeys(sb);
   const { data, error } = await sb.from("site_content").select("key, value");
   if (error) throw new Error(`site_content 읽기 실패: ${error.message}`);
-  const rows = data.filter((r) => !r.key.startsWith(`${NS}:`)).map((r) => ({ key: nsKey(r.key), value: r.value }));
+  const rows = data
+    .filter((r) => !r.key.startsWith(`${NS}:`) && !PROD_STATE_KEYS.includes(r.key))
+    .map((r) => ({ key: nsKey(r.key), value: r.value }));
   if (rows.length) {
     const { error: e2 } = await sb.from("site_content").upsert(rows, { onConflict: "key" });
     if (e2) throw new Error(`'${NS}:' 키 복사 실패: ${e2.message}`);

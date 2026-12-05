@@ -54,5 +54,11 @@ export {
   Layers,
   ZoomIn,
   Images,
+  Bell,
+  BellOff,
+  Smartphone,
+  Send,
+  Share,
+  SquarePlus,
 } from "lucide-react";
 export type { LucideIcon } from "lucide-react";

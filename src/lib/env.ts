@@ -33,6 +33,9 @@ const serverSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: optionalString,
   ADMIN_PASSWORD: optionalString,
   SESSION_SECRET: optionalString,
+  /** Phase 4c 휴대폰 알림(VAPID). 공개 키는 비밀값이 아니다. 개인 키는 Vercel 에 Sensitive · Production 만 */
+  WEB_PUSH_PUBLIC_KEY: optionalString,
+  WEB_PUSH_PRIVATE_KEY: optionalString,
 });
 
 // NEXT_PUBLIC_* 는 빌드 때 글자 그대로 바뀌므로 하나씩 적는다.
@@ -77,6 +80,8 @@ export function serverEnv() {
     SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
     ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
     SESSION_SECRET: process.env.SESSION_SECRET,
+    WEB_PUSH_PUBLIC_KEY: process.env.WEB_PUSH_PUBLIC_KEY,
+    WEB_PUSH_PRIVATE_KEY: process.env.WEB_PUSH_PRIVATE_KEY,
   });
   return cachedServer;
 }

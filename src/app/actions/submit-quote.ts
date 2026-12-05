@@ -9,6 +9,7 @@ import { hit } from "@/lib/rate-limit";
 import { headers } from "next/headers";
 import { after } from "next/server";
 import { syncRequest } from "@/lib/sync";
+import { notifyNewQuote } from "@/lib/push/notify";
 import type { QuoteRequestInsert } from "@/types/database";
 
 /** 30초 무료 견적 문의 — 13번 화면에서 한 번에 제출한다. 저장은 서버(서버 키)에서만 한다. */
@@ -129,6 +130,15 @@ export async function submitQuote(_prev: SubmitQuoteState, formData: FormData): 
       await syncRequest(id);
     } catch (e) {
       console.warn("[submit-quote] sync:", e instanceof Error ? e.name : "unknown");
+    }
+  });
+  // 휴대폰 알림(Phase 4c)도 응답 뒤에, 시트·메일과 따로 보낸다. 한쪽이 실패해도 다른 쪽은 그대로 간다.
+  // 실제 배포(Vercel Production)에서만 보낸다(src/lib/push/config.ts).
+  after(async () => {
+    try {
+      await notifyNewQuote(id);
+    } catch (e) {
+      console.warn("[submit-quote] push:", e instanceof Error ? e.name : "unknown");
     }
   });
 

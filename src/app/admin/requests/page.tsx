@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { after } from "next/server";
 import { SyncBadge } from "@/components/admin/SyncBadge";
+import { PushBadge } from "@/components/admin/PushBadge";
+import { ClearAppBadge } from "@/components/admin/ClearAppBadge";
+import { pushStatus } from "@/lib/push/config";
+import { pushOverview } from "@/lib/push/notify";
 import { ResyncButton } from "@/components/admin/ResyncButton";
 import { readSyncConfig } from "@/lib/sync/config";
 import { channelState } from "@/lib/sync/core";
@@ -46,16 +50,18 @@ export default async function AdminRequestsPage({
   const supabase = createSupabaseAdminClient();
   let query = supabase
     .from("quote_requests")
-    .select("id, customer_name, phone, sido, sigungu, service, clean_type, area, status, visible_on_board, created_at, sheet_synced_at, notified_at, sync_attempts, last_sync_error")
+    .select("id, customer_name, phone, sido, sigungu, service, clean_type, area, status, visible_on_board, created_at, sheet_synced_at, notified_at, sync_attempts, last_sync_error, push_sent_at")
     .order("created_at", { ascending: order === "oldest" })
     .limit(PER_PAGE);
   if (status) query = query.eq("status", status);
   const { data: rows, error } = await query;
   if (error) console.warn("[admin/requests] list:", error.message);
   const items = rows ?? [];
+  const push = await pushOverview();
 
   return (
     <>
+      <ClearAppBadge />
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">견적 신청</h1>
@@ -111,7 +117,7 @@ export default async function AdminRequestsPage({
                     <BoardVisibilityToggle id={r.id} initial={r.visible_on_board} />
                   </td>
                   <td className="px-4 py-3">
-                    <SyncCell r={r} sheets={!!cfg.sheets} mail={!!cfg.mail} />
+                    <SyncCell r={r} sheets={!!cfg.sheets} mail={!!cfg.mail} push={push} />
                   </td>
                 </tr>
               ))
@@ -144,7 +150,7 @@ export default async function AdminRequestsPage({
               </p>
               <p className="mt-2 text-sm text-slate-700">{boardServiceLabel(r.service, r.clean_type)} · {r.area}</p>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <SyncCell r={r} sheets={!!cfg.sheets} mail={!!cfg.mail} />
+                <SyncCell r={r} sheets={!!cfg.sheets} mail={!!cfg.mail} push={push} />
                 <BoardVisibilityToggle id={r.id} initial={r.visible_on_board} />
               </div>
             </li>
@@ -155,15 +161,33 @@ export default async function AdminRequestsPage({
   );
 }
 
-type SyncFields = { id: string; sheet_synced_at: string | null; notified_at: string | null; sync_attempts: number; last_sync_error: string | null };
+type SyncFields = {
+  id: string;
+  sheet_synced_at: string | null;
+  notified_at: string | null;
+  sync_attempts: number;
+  last_sync_error: string | null;
+  push_sent_at: string | null;
+};
 
-function SyncCell({ r, sheets, mail }: { r: SyncFields; sheets: boolean; mail: boolean }) {
+function SyncCell({
+  r,
+  sheets,
+  mail,
+  push,
+}: {
+  r: SyncFields;
+  sheets: boolean;
+  mail: boolean;
+  push: { configured: boolean; devices: number };
+}) {
   const s = channelState(r, "sheet", sheets);
   const m = channelState(r, "mail", mail);
   return (
     <div className="flex flex-wrap items-center gap-1">
       <SyncBadge label="시트" state={s} />
       <SyncBadge label="메일" state={m} />
+      <PushBadge status={pushStatus(r, push.configured, push.devices)} />
       {(s === "failed" || m === "failed") && <ResyncButton id={r.id} />}
     </div>
   );
