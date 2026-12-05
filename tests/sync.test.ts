@@ -49,6 +49,7 @@ const row: SyncRow = {
   sync_attempts: 0,
   last_sync_error: null,
   push_sent_at: null,
+  first_contact_at: null,
 };
 
 const SITE = "https://example.vercel.app";

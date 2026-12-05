@@ -25,6 +25,7 @@ export function RequestStatusSelect({
   return (
     <div>
       <select
+        aria-label="진행 상태"
         value={status}
         disabled={pending}
         className={`${cls} disabled:cursor-not-allowed disabled:opacity-60`}

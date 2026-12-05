@@ -56,6 +56,8 @@ export type QuoteRequest = {
   last_sync_error: string | null;
   /** Phase 4c — 휴대폰 알림이 기기 한 대 이상에 받아들여진 시각 */
   push_sent_at: string | null;
+  /** Phase 4c — 접수 후 첫 연락 시각([전화 걸기] · [문자 보내기] 또는 상태를 견적접수 밖으로 바꿀 때, 비어 있을 때만) */
+  first_contact_at: string | null;
 };
 
 export type QuoteRequestInsert = Omit<
@@ -65,6 +67,7 @@ export type QuoteRequestInsert = Omit<
   | "sync_attempts"
   | "last_sync_error"
   | "push_sent_at"
+  | "first_contact_at"
   | "id"
   | "created_at"
   | "updated_at"
@@ -265,7 +268,7 @@ export type Database = {
           Partial<
             Pick<
               QuoteRequest,
-              "status" | "admin_memo" | "visible_on_board" | "sheet_synced_at" | "notified_at" | "sync_attempts" | "last_sync_error" | "push_sent_at"
+              "status" | "admin_memo" | "visible_on_board" | "sheet_synced_at" | "notified_at" | "sync_attempts" | "last_sync_error" | "push_sent_at" | "first_contact_at"
             >
           >;
         Relationships: [];

@@ -196,7 +196,8 @@ async function run() {
   await ap.getByText("이사청소").first().waitFor();
   await ap.getByText("컬비청소").first().waitFor();
   if (SHOTS) await ap.screenshot({ path: `${SHOTS}/admin-request-detail.png`, fullPage: true });
-  await ap.locator("select").first().selectOption("quote");
+  // 상세의 첫 선택 상자는 이제 답장 문구라, 상태 상자를 이름으로 고른다(Phase 4c 2단계)
+  await ap.getByRole("combobox", { name: "진행 상태" }).selectOption("quote");
   await ap.waitForTimeout(1500);
   const { data: after } = await admin.from("quote_requests").select("status").eq("id", house.id).single();
   assert.equal(after.status, "quote");

@@ -32,9 +32,32 @@ export async function updateRequestStatus(
     console.error("[admin/requests] status update:", error);
     return { ok: false, error: "상태 변경 실패" };
   }
+  // 견적접수 밖으로 옮기면 연락한 것으로 본다(첫 연락 시각이 비어 있을 때만)
+  if (status !== "pending") await stampFirstContact(id);
   // 시트의 같은 줄 '상태' 칸도 바꾼다. 시트가 실패해도 관리자 저장은 성공이다.
   await updateSheetStatus(id, status);
   revalidateAll(id);
+  return { ok: true };
+}
+
+/** 첫 연락 시각을 적는다. 이미 있으면 그대로 둔다(한 번만) */
+async function stampFirstContact(id: string) {
+  const { error } = await createSupabaseAdminClient()
+    .from("quote_requests")
+    .update({ first_contact_at: new Date().toISOString() })
+    .eq("id", id)
+    .is("first_contact_at", null);
+  if (error) console.error("[admin/requests] first contact:", error.message);
+}
+
+/**
+ * [전화 걸기] · [문자 보내기]를 눌렀을 때 — 첫 연락 시각(비어 있을 때만).
+ * 화면을 다시 그리지 않는다(관리자 화면은 열 때마다 새로 그린다). 전화 · 문자 앱이 열리는 것을 기다리게 하지 않는다.
+ */
+export async function markContacted(id: string): Promise<ActionResult> {
+  await assertAdmin();
+  if (!idSchema.safeParse(id).success) return { ok: false, error: "잘못된 ID" };
+  await stampFirstContact(id);
   return { ok: true };
 }
 

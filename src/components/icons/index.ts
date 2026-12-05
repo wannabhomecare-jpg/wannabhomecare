@@ -60,5 +60,8 @@ export {
   Send,
   Share,
   SquarePlus,
+  Copy,
+  ClipboardCopy,
+  MessageSquareText,
 } from "lucide-react";
 export type { LucideIcon } from "lucide-react";

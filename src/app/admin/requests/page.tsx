@@ -1,5 +1,10 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { after } from "next/server";
+import { ContactButtons } from "@/components/admin/ContactButtons";
+import { ElapsedBadge } from "@/components/admin/ElapsedBadge";
+import { fillTemplate, platformFromUA, replyVars } from "@/lib/leads";
+import { getReplyTemplates } from "@/lib/site-content";
 import { SyncBadge } from "@/components/admin/SyncBadge";
 import { PushBadge } from "@/components/admin/PushBadge";
 import { ClearAppBadge } from "@/components/admin/ClearAppBadge";
@@ -50,14 +55,22 @@ export default async function AdminRequestsPage({
   const supabase = createSupabaseAdminClient();
   let query = supabase
     .from("quote_requests")
-    .select("id, customer_name, phone, sido, sigungu, service, clean_type, area, status, visible_on_board, created_at, sheet_synced_at, notified_at, sync_attempts, last_sync_error, push_sent_at")
+    .select("id, customer_name, phone, sido, sigungu, service, clean_type, area, preferred_date, status, visible_on_board, created_at, sheet_synced_at, notified_at, sync_attempts, last_sync_error, push_sent_at")
     .order("created_at", { ascending: order === "oldest" })
     .limit(PER_PAGE);
   if (status) query = query.eq("status", status);
   const { data: rows, error } = await query;
   if (error) console.warn("[admin/requests] list:", error.message);
   const items = rows ?? [];
-  const push = await pushOverview();
+  const [push, { templates }, ua] = await Promise.all([
+    pushOverview(),
+    getReplyTemplates(),
+    headers().then((h) => h.get("user-agent") ?? ""),
+  ]);
+  // 휴대폰 카드의 [문자]에는 첫 번째 답장 문구를 채운다
+  const platform = platformFromUA(ua);
+  const firstTemplate = templates[0]?.body ?? "";
+  const now = new Date();
 
   return (
     <>
@@ -97,8 +110,15 @@ export default async function AdminRequestsPage({
               </tr>
             ) : (
               items.map((r) => (
-                <tr key={r.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 text-xs text-slate-600">{formatDateYMD(r.created_at)}</td>
+                <tr key={r.id} className="hover:bg-slate-50" data-request-row={r.id}>
+                  <td className="px-4 py-3 text-xs text-slate-600">
+                    {formatDateYMD(r.created_at)}
+                    {r.status === "pending" && (
+                      <span className="mt-1 block">
+                        <ElapsedBadge createdAt={r.created_at} now={now} />
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-3">
                     <Link
                       href={`/admin/requests/${r.id}`}
@@ -134,7 +154,7 @@ export default async function AdminRequestsPage({
           </li>
         ) : (
           items.map((r) => (
-            <li key={r.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <li key={r.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm" data-request-row={r.id}>
               <div className="flex items-start justify-between gap-2">
                 <Link
                   href={`/admin/requests/${r.id}`}
@@ -150,6 +170,16 @@ export default async function AdminRequestsPage({
               </p>
               <p className="mt-2 text-sm text-slate-700">{boardServiceLabel(r.service, r.clean_type)} · {r.area}</p>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                {r.status === "pending" ? <ElapsedBadge createdAt={r.created_at} now={now} /> : <span />}
+                <ContactButtons
+                  id={r.id}
+                  phone={r.phone}
+                  smsBody={fillTemplate(firstTemplate, replyVars(r))}
+                  platform={platform}
+                  name={`${r.customer_name}님`}
+                />
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                 <SyncCell r={r} sheets={!!cfg.sheets} mail={!!cfg.mail} push={push} />
                 <BoardVisibilityToggle id={r.id} initial={r.visible_on_board} />
               </div>

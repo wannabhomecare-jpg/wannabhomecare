@@ -178,3 +178,12 @@ test("견적 요청 표의 push_sent_at 은 공개 목록 뷰에 나오지 않�
   const r = await anon.from("quote_request_board").select("push_sent_at").limit(1);
   assert.ok(r.error, "공개 뷰에 없어야 한다");
 });
+
+test("견적 요청 표의 first_contact_at(첫 연락 시각)은 공개 키로 못 읽고 공개 목록 뷰에도 없다", { skip }, async () => {
+  const col = await admin.from("quote_requests").select("first_contact_at").limit(1);
+  assert.equal(col.error, null, "열이 있어야 한다(마이그레이션 20261205000002)");
+  const r = await anon.from("quote_request_board").select("first_contact_at").limit(1);
+  assert.ok(r.error, "공개 뷰에 없어야 한다");
+  const t = await anon.from("quote_requests").select("first_contact_at").limit(1);
+  assert.ok(t.error || (t.data ?? []).length === 0, "공개 키로 읽히면 안 된다");
+});

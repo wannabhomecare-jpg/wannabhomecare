@@ -22,7 +22,7 @@ import { adminClient, copyRealToNs, diffReal, dropNsKeys, freshPages, isIsolated
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const PORT = Number(arg("port") || 3200);
 const BASE = `http://localhost:${PORT}`;
-const ALL = ["quote-flow", "admin-content", "admin-media", "admin-category-media", "admin-alerts"];
+const ALL = ["quote-flow", "admin-content", "admin-media", "admin-category-media", "admin-alerts", "admin-leads"];
 const ONLY = (arg("only") || "").split(",").filter(Boolean);
 const TESTS = ONLY.length ? ONLY : ALL;
 for (const t of TESTS) if (!existsSync(`tests/e2e/${t}.mjs`)) throw new Error(`시험 파일 없음: ${t}`);

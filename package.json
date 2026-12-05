@@ -18,7 +18,7 @@
     "launch": "node --env-file-if-exists=.env.local --import tsx scripts/launch.ts",
     "e2e:server": "SITE_CONTENT_NS=e2e SYNC_DISABLED=1 next start -p 3200",
     "test:e2e": "next build && node --env-file-if-exists=.env.local tests/e2e/run-isolated.mjs",
-    "test:e2e:admin": "next build && node --env-file-if-exists=.env.local tests/e2e/run-isolated.mjs --only=admin-content,admin-media,admin-category-media,admin-alerts",
+    "test:e2e:admin": "next build && node --env-file-if-exists=.env.local tests/e2e/run-isolated.mjs --only=admin-content,admin-media,admin-category-media,admin-alerts,admin-leads",
     "test:e2e:live": "BASE_URL=https://wannabhomecare.com node --env-file-if-exists=.env.local tests/e2e/category-flow.mjs && BASE_URL=https://wannabhomecare.com node tests/e2e/fumes-visibility.mjs && BASE_URL=https://wannabhomecare.com node tests/e2e/sparkle-visibility.mjs"
   },
   "dependencies": {

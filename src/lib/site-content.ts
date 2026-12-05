@@ -25,6 +25,7 @@ import type {
   PromiseSectionData,
   ReviewCaptureData,
 } from "@/types/database";
+import { normalizeTemplates } from "@/lib/leads";
 
 // ============================================================
 // 기본값 — DB 에 값이 없을 때 쓴다.
@@ -193,6 +194,8 @@ export const getBeforeAfter = async (): Promise<BeforeAfterItem[]> =>
   normalizeBeforeAfter(await getSiteContent<unknown>(BEFORE_AFTER_KEY, []));
 export const getLiveBoardSettings = () =>
   getSiteContent<LiveBoardSettings>("live_board", DEFAULT_LIVE_BOARD);
+/** Phase 4c — 답장 문구(없으면 기본 문구 3개). 관리자 화면에서만 쓴다 */
+export const getReplyTemplates = async () => normalizeTemplates(await getSiteContent<unknown>("reply_templates", null));
 
 /** 서비스 목록: 기본 목록 + 관리자에서 바꾼 이름·한 줄·순서 */
 export async function getServices(): Promise<ServiceItem[]> {

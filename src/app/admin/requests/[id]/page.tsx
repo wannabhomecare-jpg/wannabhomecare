@@ -1,4 +1,9 @@
 import Link from "next/link";
+import { headers } from "next/headers";
+import { QuickContact } from "@/components/admin/QuickContact";
+import { ElapsedBadge } from "@/components/admin/ElapsedBadge";
+import { answersText, durationLabel, platformFromUA, replyVars, requestAnswers } from "@/lib/leads";
+import { getReplyTemplates } from "@/lib/site-content";
 import { SyncBadge } from "@/components/admin/SyncBadge";
 import { PushBadge } from "@/components/admin/PushBadge";
 import { pushStatus } from "@/lib/push/config";
@@ -14,8 +19,7 @@ import { BoardVisibilityToggle } from "@/components/admin/BoardVisibilityToggle"
 import { AdminMemoField } from "@/components/admin/AdminMemoField";
 import { ConfirmButton } from "@/components/admin/ConfirmButton";
 import { deleteRequest } from "@/app/admin/requests/actions";
-import { formatScrollTime } from "@/lib/time";
-import { OTHER_OPTION, QUOTE_SERVICE_LABEL, type QuoteService } from "@/lib/quote";
+import { formatDateTimeYMDHM, formatScrollTime } from "@/lib/time";
 import type { QuoteRequest, RequestStatus } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -47,33 +51,13 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
     return await deleteRequest(id);
   }
 
-  const answers: [string, string][] = [
-    ["1. 서비스", QUOTE_SERVICE_LABEL[row.service as QuoteService] ?? row.service],
-  ];
-  if (row.clean_type) answers.push(["2. 청소 형태", row.clean_type]);
-  if (row.building_type)
-    answers.push([
-      "3. 건물 형태",
-      row.building_type === OTHER_OPTION ? `기타: ${row.building_other ?? ""}` : row.building_type,
-    ]);
-  if (row.business_type)
-    answers.push([
-      "3-1. 업종",
-      row.business_type === OTHER_OPTION ? `기타: ${row.business_other ?? ""}` : row.business_type,
-    ]);
-  if (row.rooms != null) answers.push(["4. 방", `${row.rooms}`]);
-  if (row.bathrooms != null) answers.push(["5. 화장실", `${row.bathrooms}`]);
-  if (row.balconies != null) answers.push(["6. 베란다", `${row.balconies}`]);
-  if (row.structure) answers.push(["7. 구조", row.structure]);
-  if (row.service === "clean") answers.push(["8. 함께 알아보는 견적", row.extra_services.join(", ") || "없음"]);
-  answers.push(["9. 공급 평수", row.area]);
-  answers.push(["10. 주소", `${row.sido} ${row.sigungu} ${row.address_detail}`]);
-  answers.push(["11. 원하는 날짜", row.preferred_date]);
-  answers.push(["12. 성함", row.customer_name]);
-  answers.push(["12. 휴대폰", row.phone]);
-  answers.push(["13. 요청사항", row.message || "없음"]);
+  const answers = requestAnswers(row);
 
   const created = new Date(row.created_at);
+  const [{ templates }, ua] = await Promise.all([getReplyTemplates(), headers().then((h) => h.get("user-agent") ?? "")]);
+  const firstContactMinutes = row.first_contact_at
+    ? Math.max(0, Math.round((new Date(row.first_contact_at).getTime() - created.getTime()) / 60_000))
+    : null;
   return (
     <>
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -95,27 +79,44 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
       </header>
 
       <section className="mt-6 grid gap-4 lg:grid-cols-3">
+        {/* 휴대폰에서는 빠른 연락이 맨 위 */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:col-span-2 lg:row-span-2" data-quick-contact>
+          <p className="text-xs font-semibold text-slate-600">빠른 연락</p>
+          <div className="mt-2">
+            <QuickContact
+              id={row.id}
+              phone={row.phone}
+              vars={replyVars(row)}
+              templates={templates}
+              platform={platformFromUA(ua)}
+              status={row.status as RequestStatus}
+              contacted={!!row.first_contact_at}
+              answers={answersText(answers, row.created_at)}
+            />
+          </div>
+        </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-xs font-semibold text-slate-600">상태</p>
           <div className="mt-2">
-            <RequestStatusSelect id={row.id} initial={row.status as RequestStatus} size="md" />
+            {/* [바꾸기]로 상태가 바뀌어 화면이 다시 그려지면 새 값으로 다시 연다 */}
+            <RequestStatusSelect key={row.status} id={row.id} initial={row.status as RequestStatus} size="md" />
           </div>
+          {row.first_contact_at ? (
+            <p className="mt-2 text-xs text-slate-600" data-first-contact-at>
+              첫 연락 {formatDateTimeYMDHM(row.first_contact_at)} · 접수 후 {durationLabel(firstContactMinutes ?? 0)}
+            </p>
+          ) : (
+            row.status === "pending" && (
+              <p className="mt-2">
+                <ElapsedBadge createdAt={row.created_at} />
+              </p>
+            )
+          )}
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-xs font-semibold text-slate-600">공개 목록 노출(가린 이름 · 시/구)</p>
           <div className="mt-2">
             <BoardVisibilityToggle id={row.id} initial={row.visible_on_board} />
-          </div>
-        </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-semibold text-slate-600">빠른 연락</p>
-          <div className="mt-2">
-            <a
-              href={`tel:${row.phone.replace(/\D/g, "")}`}
-              className="inline-flex items-center gap-1 rounded-md bg-brand-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-brand-700"
-            >
-              전화 걸기
-            </a>
           </div>
         </div>
       </section>
