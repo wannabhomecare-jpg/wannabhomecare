@@ -94,7 +94,7 @@ function airconReorder(items) {
   }
   return {
     items: items.map((x) => (x.id in want ? { ...x, order: want[x.id] } : x)),
-    changed: mine.length,
+    changed: mine.filter((x) => x.order !== want[x.id]).length,
     note: "처음 순서 → 송풍팬 · 드레인판 · 토출구 날개 · 필터 · 냉각핀",
   };
 }
