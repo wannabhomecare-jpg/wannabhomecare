@@ -67,6 +67,20 @@ function applyPhase2g(slug: string, raw: Json) {
   }
 }
 
+/**
+ * Phase 4d(2026-12-05 대표님 요청, 2026-12-06 반영): 컬비 전·후에 대표님이 준 필터 사진(실제 사진)을 쓴다.
+ * 구역 제목만 바꿨다(프롬프트의 초안, 대표님 확인 전). 안쪽 메모(source · waiting)는 사실대로 고쳤다(화면에 안 나옴).
+ */
+function applyPhase4d(slug: string, raw: Json) {
+  if (slug !== "kirby") return;
+  raw.beforeAfter.title = "필터에 남은 먼지로 보는 컬비 케어 전과 후";
+  const ours = CATEGORIES.kirby as unknown as Json;
+  // 원래 메모 뒤에 이어 쓴 것만 허용
+  assert.ok(String(ours.source).startsWith(raw.source), "source 는 원래 메모 뒤에 이어 쓴다");
+  raw.source = ours.source;
+  raw.beforeAfter.waiting = ours.beforeAfter.waiting;
+}
+
 test("문구는 묶음 JSON 과 한 글자도 다르지 않다(색 값만 토큰 이름으로)", { skip: !existsSync(RAW) && "자료 묶음이 없어 건너뜀" }, () => {
   const hexByKey = Object.fromEntries(Object.entries(COATING_SWATCHES).map(([k, v]) => [k, v]));
   for (const slug of SERVICE_KEYS) {
@@ -84,6 +98,7 @@ test("문구는 묶음 JSON 과 한 글자도 다르지 않다(색 값만 토큰
     };
     undraft(raw);
     applyPhase2g(slug, raw);
+    applyPhase4d(slug, raw);
     const ours = structuredClone(CATEGORIES[slug]) as unknown as Record<string, unknown> & {
       colors?: { swatches: { name: string; swatch: keyof typeof COATING_SWATCHES; fit: string }[] };
     };

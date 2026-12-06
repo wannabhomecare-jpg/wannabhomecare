@@ -32,7 +32,7 @@ const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slic
 const PORT = Number(arg("port") || 3200);
 const BASE = `http://localhost:${PORT}`;
 const REPEAT = ["admin-repeat-content", "admin-repeat-requests", "admin-repeat-category-media", "admin-repeat-before-after", "admin-repeat-reviews", "admin-repeat-cases"];
-const ALL = ["quote-flow", "quote-area", "admin-content", "admin-media", "admin-category-media", "admin-alerts", "admin-leads", "source-stats", "admin-notice", "admin-cases", "admin-instagram", ...REPEAT];
+const ALL = ["quote-flow", "quote-area", "admin-content", "admin-media", "kirby-ba", "admin-category-media", "admin-alerts", "admin-leads", "source-stats", "admin-notice", "admin-cases", "admin-instagram", ...REPEAT];
 const ONLY = (arg("only") || "").split(",").filter(Boolean);
 const TESTS = ONLY.length ? ONLY : ALL;
 for (const t of TESTS) if (!existsSync(`tests/e2e/${t}.mjs`)) throw new Error(`시험 파일 없음: ${t}`);
