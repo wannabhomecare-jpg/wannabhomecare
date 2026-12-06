@@ -56,22 +56,46 @@ export const grout: CategoryContent = {
       {
         "title": "기존 백시멘트 제거 (정밀 밑작업)",
         "body": "타일 손상 없이 기존 백시멘트를 깊고 균일하게 파내는 정밀 밑작업으로, 줄눈의 밀착력과 내구성을 극대화합니다.",
-        "icon": "Hammer"
+        "icon": "Hammer",
+        "image": {
+          "src": "/photos/ai/principle-grout-1.webp",
+          "alt": "욕실 바닥 타일 사이의 오래된 줄눈을 작은 공구로 파내는 장갑 낀 손 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       },
       {
         "title": "공간·타일별 프리미엄 맞춤 자재 시공",
         "body": "폴리우레아, 케라폭시, 아덱스, 스타라이크 등 검증된 고급 줄눈제를 고객님이 원하시는 대로 정밀하게 시공합니다.",
-        "icon": "Palette"
+        "icon": "Palette",
+        "image": {
+          "src": "/photos/ai/principle-grout-2.webp",
+          "alt": "욕실 타일 위에 놓인 여러 색의 줄눈 색상 견본과, 하나를 줄눈 옆에 대 보는 장갑 낀 손 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       },
       {
         "title": "정확한 배합과 아낌없는 정량 주입",
         "body": "자재를 아끼지 않고 깊게 파낸 틈새에 정량대로 빈틈없이 주입하여, 시공 후 꺼짐·수축·탈락 없이 탄탄한 내구성을 유지합니다.",
-        "icon": "Droplets"
+        "icon": "Droplets",
+        "image": {
+          "src": "/photos/ai/principle-grout-3.webp",
+          "alt": "가는 노즐로 타일 사이에 아이보리색 줄눈제를 채워 넣는 장갑 낀 손 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       },
       {
         "title": "현장 책임자 최종 검수 & 철저한 A/S 보장",
         "body": "시공 완료 후 줄눈의 평탄도와 마감 상태를 꼼꼼히 확인하며, 하자 발생 시 신속하고 책임감 있는 A/S를 제공합니다.",
-        "icon": "ClipboardCheck"
+        "icon": "ClipboardCheck",
+        "image": {
+          "src": "/photos/ai/principle-grout-4.webp",
+          "alt": "시공을 마친 욕실 바닥 줄눈을 작은 손전등으로 비춰 살펴보는 장갑 낀 손 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       }
     ]
   },

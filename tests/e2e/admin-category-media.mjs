@@ -1,8 +1,9 @@
 /**
  * 관리자: 카테고리 사진 바꾸기(6-1).
  * - 청소 범위 '현관'을 시험 사진으로 바꾼다 → /clean 에 새 사진 → [처음 사진으로] → 원래 사진 · 올린 파일 지워짐
- * - 원칙 카드 4칸을 시험 사진으로 채우면 사진 카드, 한 칸을 되돌리면 아이콘 카드 → 모두 되돌림
- * - 끝나면 시험으로 만든 덮어쓰기 0개, category/clean 폴더 파일 0개
+ * - 청소 원칙 카드 4칸을 실제 사진으로 바꾸면 실제 안내, 한 칸을 되돌리면 그 칸은 기본 AI 사진 + AI 안내 → 모두 되돌림
+ * - (Phase 2h) 줄눈 원칙 카드: 네 칸 상태 '기본 사진' · 묶음 안내 글자, 한 칸을 올렸다가 되돌리면 기본 AI 사진으로 돌아온다
+ * - 끝나면 시험으로 만든 덮어쓰기 0개, category/clean · category/grout 폴더 파일 수가 시작과 같다
  * 대표님이 이미 올린 사진이 그 칸에 있으면 건드리지 않고 멈춘다.
  * 실행: BASE_URL=... node --env-file=.env.local tests/e2e/admin-category-media.mjs [캡처폴더]
  * 값을 쓰는 시험이다 — 격리된 로컬 e2e 서버(SITE_CONTENT_NS=e2e)에서만 돈다. site_content 는 'e2e:<키>' 만 읽고 쓴다(npm run test:e2e).
@@ -24,6 +25,9 @@ const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const KEY = "category_media:clean";
 const ENTRY = "scope.rooms.5.image";
 const PRINCIPLES = [0, 1, 2, 3].map((i) => `principles.items.${i}.image`);
+const GROUT_KEY = "category_media:grout";
+const GROUT_P0 = PRINCIPLES[0];
+const keyOf = (slug) => `category_media:${slug}`;
 const rows = [];
 const steps = [];
 let failed = false;
@@ -56,7 +60,9 @@ if (!PW || !service) {
 } else {
   const before = await readKey(KEY);
   const filesBefore = await listFiles("category/clean");
-  const touched = [ENTRY, ...PRINCIPLES].filter((p) => before[p]);
+  const groutBefore = await readKey(GROUT_KEY);
+  const groutFilesBefore = await listFiles("category/grout");
+  const touched = [...[ENTRY, ...PRINCIPLES].filter((p) => before[p]), ...(groutBefore[GROUT_P0] ? [`줄눈 ${GROUT_P0}`] : [])];
   if (touched.length > 0) {
     failed = true;
     rows.push(`| 시작 전 확인 | 멈춤 | 대표님이 올린 사진이 있는 칸: ${touched.join(", ")} — 건드리지 않음 |`);
@@ -78,8 +84,8 @@ if (!PW || !service) {
     });
 
     /** 칸 하나에 사진 올리기(화면 조작) */
-    async function upload(path, file, alt, kind) {
-      await page.goto(`${BASE}/admin/category-media?c=clean`, { waitUntil: "networkidle" });
+    async function upload(path, file, alt, kind, slug = "clean") {
+      await page.goto(`${BASE}/admin/category-media?c=${slug}`, { waitUntil: "networkidle" });
       const card = page.locator(`[data-slot="${path}"]`);
       await card.locator("input[type=file]").setInputFiles(file);
       const editor = card.locator("[data-slot-editor]");
@@ -91,13 +97,13 @@ if (!PW || !service) {
       await editor.getByRole("button", { name: "저장", exact: true }).click();
       await card.getByText("저장했어요").waitFor({ timeout: 30000 });
       await page.locator(`[data-slot="${path}"][data-slot-status="uploaded"]`).waitFor({ timeout: 15000 });
-      const ov = (await readKey(KEY))[path];
+      const ov = (await readKey(keyOf(slug)))[path];
       assert.ok(ov, `${path} 덮어쓰기 없음`);
       uploaded.push(ov);
       return ov;
     }
-    async function reset(path) {
-      await page.goto(`${BASE}/admin/category-media?c=clean`, { waitUntil: "networkidle" });
+    async function reset(path, slug = "clean") {
+      await page.goto(`${BASE}/admin/category-media?c=${slug}`, { waitUntil: "networkidle" });
       const card = page.locator(`[data-slot="${path}"]`);
       await card.getByRole("button", { name: "처음 사진으로" }).click();
       await card.getByText("처음 사진으로 되돌렸어요").waitFor({ timeout: 20000 });
@@ -190,9 +196,46 @@ if (!PW || !service) {
       return "원칙 4칸 덮어쓰기 없음";
     });
 
+    // Phase 2h: 줄눈 원칙 카드도 기본이 AI 연출 사진 4장. 한 칸을 올렸다가 되돌리면 기본 AI 사진으로 돌아온다
+    await check("줄눈 원칙 카드(2h): 네 칸 '기본 사진' · 안내 글자, 한 칸을 올렸다가 되돌리면 기본 AI 사진 + AI 안내", async () => {
+      step("[줄눈] → '원칙 카드 사진' 네 칸이 '기본 사진'인지, 묶음 안내 글자 확인");
+      await page.goto(`${BASE}/admin/category-media?c=grout`, { waitUntil: "networkidle" });
+      const statuses = await page.locator('[data-slot^="principles.items."]').evaluateAll((els) => els.map((e) => e.getAttribute("data-slot-status")));
+      assert.deepEqual(statuses, ["default", "default", "default", "default"], "줄눈 원칙 칸 상태");
+      const help = "올리지 않은 칸은 기본 사진(AI 연출 이미지)으로 보입니다. 네 칸을 모두 실제 사진으로 바꾸면 안내 문장이 '실제 작업 현장'으로 바뀝니다.";
+      assert.ok((await page.locator("main").innerText()).includes(help), "묶음 안내 글자");
+      const groutCards = async () => {
+        await page.goto(`${BASE}/grout?t=${Date.now()}`, { waitUntil: "load" });
+        const cards = page.locator("[data-principle-card]");
+        await cards.first().waitFor();
+        return {
+          modes: await cards.evaluateAll((els) => els.map((e) => e.getAttribute("data-principle-card"))),
+          first: decodeURIComponent((await cards.first().locator("img").getAttribute("src")) || ""),
+          lead: await principlesLead(),
+        };
+      };
+      step("'원칙 1'에 [사진 바꾸기] → 설명 → '실제 현장 사진' → [저장]");
+      const ov = await upload(GROUT_P0, `${RAW}/clean-window-before.webp`, "시험 줄눈 원칙 사진 1", "real", "grout");
+      const up = await groutCards();
+      assert.deepEqual(up.modes, ["photo", "photo", "photo", "photo"]);
+      assert.ok(up.first.includes(ov.path), `올린 사진이 아님: ${up.first}`);
+      assert.ok(up.lead.includes("사진은 이해를 돕기 위한 AI 연출 이미지입니다."), "남은 세 칸이 AI 라 AI 안내");
+      step("'원칙 1'의 [처음 사진으로] → 확인 창 [확인]");
+      await reset(GROUT_P0, "grout");
+      assert.equal((await readKey(GROUT_KEY))[GROUT_P0], undefined, "덮어쓰기가 남음");
+      assert.ok(await gone(ov.url), "올린 파일이 남아 있음");
+      const back = await groutCards();
+      assert.deepEqual(back.modes, ["photo", "photo", "photo", "photo"]);
+      assert.ok(back.first.includes("/photos/ai/principle-grout-1.webp"), `기본 AI 사진이 아님: ${back.first}`);
+      assert.ok(back.lead.includes("사진은 이해를 돕기 위한 AI 연출 이미지입니다."), "AI 안내");
+      return `상태 기본 사진 ×4 · 올림 → 1번 칸 시험 사진(AI 안내 유지) → 되돌림 → principle-grout-1.webp · 파일 지움`;
+    });
+
     await check("끝: 시험 덮어쓰기 0개 · 시험 파일 0개 · 화면 오류 0", async () => {
       const now = await readKey(KEY);
       assert.deepEqual(Object.keys(now).sort(), Object.keys(before).sort());
+      assert.deepEqual(Object.keys(await readKey(GROUT_KEY)).sort(), Object.keys(groutBefore).sort(), "줄눈 덮어쓰기");
+      assert.equal((await listFiles("category/grout")).length, groutFilesBefore.length, "category/grout 파일 수");
       for (const ov of uploaded) assert.ok(await gone(ov.url), `${ov.path} 남음`);
       const files = await listFiles("category/clean");
       assert.equal(files.length, filesBefore.length, `category/clean 파일 ${files.length}개`);

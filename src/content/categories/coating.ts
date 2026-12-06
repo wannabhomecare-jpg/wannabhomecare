@@ -56,22 +56,46 @@ export const coating: CategoryContent = {
       {
         "title": "꼼꼼한 보양",
         "body": "창틀, 바닥 타일, 배관, 수도꼭지, 보일러와 세탁기 주변까지 칠하지 않는 곳은 비닐과 마스킹으로 덮고 시작합니다.",
-        "icon": "ShieldCheck"
+        "icon": "ShieldCheck",
+        "image": {
+          "src": "/photos/ai/principle-coating-1.webp",
+          "alt": "비닐로 덮은 베란다 창틀 가장자리에 마스킹 테이프를 눌러 붙이는 장갑 낀 손 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       },
       {
         "title": "들뜬 페인트 제거",
         "body": "들뜬 도막은 헤라로 긁어내고, 곰팡이 자리는 살균한 뒤 갈라진 틈은 퍼티로 메웁니다.",
-        "icon": "Eraser"
+        "icon": "Eraser",
+        "image": {
+          "src": "/photos/ai/principle-coating-2.webp",
+          "alt": "베란다 벽의 들뜬 페인트를 금속 헤라로 긁어내는 장갑 낀 손 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       },
       {
         "title": "정석 2회 도포",
         "body": "하도(초벌)로 밀착력을 높인 뒤 상도(정벌)를 칠합니다. 모서리와 천장까지 고르게 칠합니다.",
-        "icon": "PaintRoller"
+        "icon": "PaintRoller",
+        "image": {
+          "src": "/photos/ai/principle-coating-3.webp",
+          "alt": "비닐로 덮은 베란다에서 분사기로 벽에 흰색 도료를 뿌리는 장갑 낀 손 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       },
       {
         "title": "고객님과 함께 검수",
         "body": "시공이 끝나면 고객님과 함께 마감 상태를 확인하고, 보양재를 걷어 낸 뒤 깨끗하게 정리합니다. 건조·환기 방법도 안내해 드립니다.",
-        "icon": "ClipboardCheck"
+        "icon": "ClipboardCheck",
+        "image": {
+          "src": "/photos/ai/principle-coating-4.webp",
+          "alt": "시공을 마친 베란다 창틀에서 비닐과 마스킹 테이프를 떼어 내는 장갑 낀 손 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       }
     ]
   },

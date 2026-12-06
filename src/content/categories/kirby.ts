@@ -60,22 +60,46 @@ export const kirby: CategoryContent = {
       {
         "title": "청소 시너지 극대화 (위에서 아래로 완벽 케어)",
         "body": "신축·인테리어 직후 천장과 벽면에 쌓인 미세 분진을 컬비로 먼저 완벽히 제거한 뒤 바닥과 가구를 청소해야, 입주 후 먼지가 다시 떨어지는 현상을 막을 수 있습니다.",
-        "icon": "ArrowDownToLine"
+        "icon": "ArrowDownToLine",
+        "image": {
+          "src": "/photos/ai/principle-kirby-1.webp",
+          "alt": "긴 연장관 끝의 부드러운 솔을 천장 모서리에 대고 있는 장갑 낀 손 (AI 연출 이미지)",
+          "focus": "center 30%",
+          "kind": "ai"
+        }
       },
       {
         "title": "새집증후군 시공 효과 UP",
         "body": "벽면에 미세 분진이 남아 있는 상태로 약품을 도포하면 효과가 떨어집니다. 컬비로 벽면 분진을 먼저 흡입해 주면 시공 약품의 밀착력과 유해 물질 차단 효과가 훨씬 높아집니다.",
-        "icon": "Sparkles"
+        "icon": "Sparkles",
+        "image": {
+          "src": "/photos/ai/principle-kirby-2.webp",
+          "alt": "연장관 끝의 부드러운 솔로 흰 벽지 벽을 쓸어내리는 장갑 낀 손 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       },
       {
         "title": "벽지 손상 없는 100% 건식 헤파(HEPA) 케어",
         "body": "걸레로 닦으면 얼룩이나 들뜸이 생길 수 있는 벽지를 전용 부드러운 브러시로 손상 없이 케어하며, 미세먼지 날림 없이 완벽하게 포집합니다.",
-        "icon": "Wind"
+        "icon": "Wind",
+        "image": {
+          "src": "/photos/ai/principle-kirby-3.webp",
+          "alt": "흰 벽지에 닿아 있는 부드러운 솔을 가까이에서 본 모습 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       },
       {
         "title": "투명한 1:1 원스톱 공유 & 5일 무상 A/S",
         "body": "본 작업과 마찬가지로 작업 과정 영상과 완료 결과를 1:1 전용 톡방으로 실시간 공유하며, 완료 후 5일 이내 무상 A/S를 보장합니다.",
-        "icon": "MessagesSquare"
+        "icon": "MessagesSquare",
+        "image": {
+          "src": "/photos/ai/principle-kirby-4.webp",
+          "alt": "벽과 천장 모서리를 휴대폰으로 찍는 장갑 낀 손 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       }
     ]
   },

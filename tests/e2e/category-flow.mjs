@@ -301,30 +301,27 @@ for (const [slug, label] of [
   });
 }
 
-await check("원칙 카드: 청소 · 에어컨청소는 AI 연출 사진 4장 + 안내 문장, 나머지는 아이콘 카드", async () => {
+// Phase 2h(2026-12-06): 여섯 화면 모두 AI 연출 사진 카드(청소 · 에어컨 2g, 컬비 · 줄눈 · 탄성코트 · 새집증후군 2h)
+await check("원칙 카드: 여섯 화면 모두 AI 연출 사진 4장 + 안내 문장 1줄 · 파일 경로 · 사진이 다 뜸", async () => {
   const out = [];
   for (const slug of ["clean", "aircon", "kirby", "grout", "coating", "newhome"]) {
     await page.goto(`${BASE}/${slug}`, { waitUntil: "load" });
     const cards = page.locator("[data-principle-card]");
     await cards.first().waitFor({ timeout: 8000 });
     const modes = await cards.evaluateAll((els) => els.map((e) => e.getAttribute("data-principle-card")));
-    if (slug === "clean" || slug === "aircon") {
-      assert.deepEqual(modes, ["photo", "photo", "photo", "photo"], slug);
-      assert.ok((await page.locator("#principles").innerText()).includes("사진은 이해를 돕기 위한 AI 연출 이미지입니다."), `${slug} 안내`);
-      const imgs = page.locator("#principles [data-principle-card] img");
-      await imgs.last().scrollIntoViewIfNeeded();
-      await page.waitForFunction(() => [...document.querySelectorAll("#principles [data-principle-card] img")].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 10000 });
-      const info = await imgs.evaluateAll((els) => els.map((e) => ({ alt: e.alt, src: decodeURIComponent(e.currentSrc || e.src) })));
-      assert.equal(info.length, 4, slug);
-      info.forEach((x, i) => {
-        assert.ok(x.alt.endsWith("(AI 연출 이미지)"), x.alt);
-        assert.ok(x.src.includes(`/photos/ai/principle-${slug}-${i + 1}.webp`), x.src);
-      });
-      out.push(`${slug} 사진 4`);
-    } else {
-      assert.deepEqual(modes, ["icon", "icon", "icon", "icon"], slug);
-      out.push(`${slug} 아이콘`);
-    }
+    assert.deepEqual(modes, ["photo", "photo", "photo", "photo"], slug);
+    const text = await page.locator("#principles").innerText();
+    assert.equal(text.split("사진은 이해를 돕기 위한 AI 연출 이미지입니다.").length - 1, 1, `${slug} 안내 문장 1줄`);
+    const imgs = page.locator("#principles [data-principle-card] img");
+    await imgs.last().scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => [...document.querySelectorAll("#principles [data-principle-card] img")].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 10000 });
+    const info = await imgs.evaluateAll((els) => els.map((e) => ({ alt: e.alt, src: decodeURIComponent(e.currentSrc || e.src) })));
+    assert.equal(info.length, 4, slug);
+    info.forEach((x, i) => {
+      assert.ok(x.alt.endsWith("(AI 연출 이미지)"), x.alt);
+      assert.ok(x.src.includes(`/photos/ai/principle-${slug}-${i + 1}.webp`), x.src);
+    });
+    out.push(`${slug} 사진 4`);
   }
   return out.join(" · ");
 });

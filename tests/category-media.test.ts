@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CATEGORIES } from "../src/content/categories";
+import type { CategoryContent } from "../src/content/categories/types";
 import { applyTextOverrides } from "../src/lib/category-text";
 import { principlesMode } from "../src/lib/category-media";
 import { applyMediaOverrides, categoryMediaKey, listMediaSlots, normalizeMediaOverrides, slotStatus } from "../src/lib/category-media-overrides";
+import { SERVICE_KEYS } from "../src/lib/services";
 
 const BASE = "https://example.supabase.co/storage/v1/object/public/site-media/";
 const file = (slug: string, name: string) => `category/${slug}/${name}.webp`;
@@ -73,18 +75,57 @@ test("카테고리 사진: 모르는 경로 · 틀린 값은 버린다", () => {
   assert.deepEqual(air, {});
 });
 
+/** 원칙 카드 사진을 뺀 사본(기본 사진이 없는 화면을 흉내 — 2h 부터는 여섯 화면 모두 기본 사진이 있다) */
+function withoutPrincipleImages(c: CategoryContent): CategoryContent {
+  const copy = structuredClone(c);
+  copy.principles.items.forEach((it) => delete it.image);
+  return copy;
+}
+
 test("카테고리 사진: 원칙 네 칸을 모두 채우면 사진 카드, 한 칸이라도 비면 그림 카드", () => {
-  // 기본이 그림 카드인 화면(줄눈)
+  // 기본 사진이 없는 화면(줄눈에서 사진을 뺀 사본)으로 규칙을 본다
+  const bare = withoutPrincipleImages(CATEGORIES.grout);
+  assert.deepEqual(principlesMode(bare.principles.items), { photo: false });
   const four = Object.fromEntries([0, 1, 2, 3].map((i) => [`principles.items.${i}.image`, ov("grout", `p${i}`)]));
-  const all = applyMediaOverrides(CATEGORIES.grout, four, BASE);
+  const all = applyMediaOverrides(bare, four, BASE);
   assert.deepEqual(principlesMode(all.principles.items), { photo: true, lead: "사진은 실제 작업 현장입니다." });
-  const withAi = applyMediaOverrides(CATEGORIES.grout, { ...four, "principles.items.2.image": ov("grout", "p2", { kind: "ai" }) }, BASE);
+  const withAi = applyMediaOverrides(bare, { ...four, "principles.items.2.image": ov("grout", "p2", { kind: "ai" }) }, BASE);
   assert.equal(principlesMode(withAi.principles.items).lead, "사진은 이해를 돕기 위한 AI 연출 이미지입니다.");
   const three = { ...four };
   delete (three as Record<string, unknown>)["principles.items.3.image"];
-  assert.deepEqual(principlesMode(applyMediaOverrides(CATEGORIES.grout, three, BASE).principles.items), { photo: false });
+  assert.deepEqual(principlesMode(applyMediaOverrides(bare, three, BASE).principles.items), { photo: false });
   // 아이콘은 그대로 남아 있다(한 칸이라도 비면 아이콘으로)
   assert.ok(all.principles.items.every((it) => it.icon));
+});
+
+test("카테고리 사진: 줄눈 원칙 카드는 기본이 AI 연출 사진 4장(2h) — 실제 사진 세 칸만 올리면 남은 칸은 기본 AI 사진 + AI 안내", () => {
+  assert.deepEqual(principlesMode(CATEGORIES.grout.principles.items), { photo: true, lead: "사진은 이해를 돕기 위한 AI 연출 이미지입니다." });
+  const three = Object.fromEntries([0, 1, 2].map((i) => [`principles.items.${i}.image`, ov("grout", `p${i}`)]));
+  const mixed = applyMediaOverrides(CATEGORIES.grout, three, BASE);
+  assert.deepEqual(
+    mixed.principles.items.map((it) => it.image?.kind),
+    ["real", "real", "real", "ai"],
+  );
+  assert.equal(mixed.principles.items[3].image?.src, "/photos/ai/principle-grout-4.webp");
+  assert.deepEqual(principlesMode(mixed.principles.items), { photo: true, lead: "사진은 이해를 돕기 위한 AI 연출 이미지입니다." });
+  const four = { ...three, "principles.items.3.image": ov("grout", "p3") };
+  assert.deepEqual(principlesMode(applyMediaOverrides(CATEGORIES.grout, four, BASE).principles.items), { photo: true, lead: "사진은 실제 작업 현장입니다." });
+});
+
+test("카테고리 사진: '카테고리 문구'에서 고친 글자가 있어도 원칙 카드 사진은 그대로 붙는다(네 화면)", () => {
+  for (const slug of ["kirby", "grout", "coating", "newhome"] as const) {
+    const text = { "principles.items.0.title": "고친 제목", "principles.items.1.body": "고친 본문", "principles.items.2.image.alt": "고친 사진 설명 (AI 연출 이미지)" };
+    const c = applyMediaOverrides(applyTextOverrides(CATEGORIES[slug], text), {}, BASE);
+    assert.equal(c.principles.items[0].title, "고친 제목", slug);
+    assert.equal(c.principles.items[1].body, "고친 본문", slug);
+    assert.equal(c.principles.items[2].image?.alt, "고친 사진 설명 (AI 연출 이미지)", slug);
+    assert.deepEqual(
+      c.principles.items.map((it) => it.image?.src),
+      [1, 2, 3, 4].map((n) => `/photos/ai/principle-${slug}-${n}.webp`),
+      slug,
+    );
+    assert.deepEqual(principlesMode(c.principles.items), { photo: true, lead: "사진은 이해를 돕기 위한 AI 연출 이미지입니다." }, slug);
+  }
 });
 
 test("카테고리 사진: 청소 원칙 카드는 기본이 AI 연출 사진 4장 — 실제 사진으로 바꿔도 AI 칸이 남으면 AI 안내", () => {
@@ -104,5 +145,10 @@ test("카테고리 사진: 칸 상태 — 올린 사진 / 기본 사진 / 그림
   assert.equal(slotStatus(slots[0], {}), "default");
   assert.equal(slotStatus(slots[1], {}), "default", "청소 원칙 카드는 기본 사진(AI 연출)");
   assert.equal(slotStatus(slots[5], {}), "default", "청소 범위는 기본 사진");
-  assert.equal(slotStatus(listMediaSlots(CATEGORIES.grout)[1], {}), "icon", "줄눈 원칙 카드는 그림");
+  // 2h 부터 여섯 화면 모두 원칙 카드에 기본 사진이 있다. '그림'은 기본 사진이 없는 칸(사진을 뺀 사본)에서만
+  for (const slug of SERVICE_KEYS) {
+    const principleSlots = listMediaSlots(CATEGORIES[slug]).filter((x) => x.group === "principles");
+    assert.deepEqual(principleSlots.map((x) => slotStatus(x, {})), ["default", "default", "default", "default"], `${slug} 원칙 카드는 기본 사진`);
+  }
+  assert.equal(slotStatus(listMediaSlots(withoutPrincipleImages(CATEGORIES.grout))[1], {}), "icon", "기본 사진이 없으면 그림");
 });

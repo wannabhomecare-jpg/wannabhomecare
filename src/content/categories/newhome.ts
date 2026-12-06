@@ -54,22 +54,46 @@ export const newhome: CategoryContent = {
       {
         "title": "시공 전 수치 측정",
         "body": "작업을 시작하기 전에 실내 공기를 측정해 지금 상태를 함께 확인합니다.",
-        "icon": "Gauge"
+        "icon": "Gauge",
+        "image": {
+          "src": "/photos/ai/principle-newhome-1.webp",
+          "alt": "새 아파트 방에서 화면이 꺼진 휴대용 측정기를 든 장갑 낀 손 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       },
       {
         "title": "두 번의 베이크아웃·환기",
         "body": "실내 온도를 높였다가 환기하는 과정을 두 번 거쳐, 자재 속 유해물질을 밖으로 내보냅니다.",
-        "icon": "Wind"
+        "icon": "Wind",
+        "image": {
+          "src": "/photos/ai/principle-newhome-2.webp",
+          "alt": "창문을 활짝 열어 흰 커튼이 바람에 날리는 빈 방 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       },
       {
         "title": "안 보이는 곳까지",
         "body": "붙박이장·서랍 안쪽처럼 유해물질이 나오는 곳까지 꼼꼼하게 작업합니다.",
-        "icon": "ScanSearch"
+        "icon": "ScanSearch",
+        "image": {
+          "src": "/photos/ai/principle-newhome-3.webp",
+          "alt": "문을 열어 둔 붙박이장 안쪽에 분무기로 고운 안개를 뿌리는 장갑 낀 손 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       },
       {
         "title": "1:1 전담 소통방 공유",
         "body": "측정 결과와 진행 과정을 1:1 전담 소통방으로 공유합니다.",
-        "icon": "MessagesSquare"
+        "icon": "MessagesSquare",
+        "image": {
+          "src": "/photos/ai/principle-newhome-4.webp",
+          "alt": "붙박이장이 있는 방 안을 휴대폰으로 찍는 장갑 낀 손 (AI 연출 이미지)",
+          "focus": "center",
+          "kind": "ai"
+        }
       }
     ]
   },

@@ -25,7 +25,7 @@ const HERO_MAX_EDGE = 1920;
 const STATUS: Record<SlotView["status"], string> = { default: "기본 사진", uploaded: "올린 사진", icon: "그림" };
 const GROUPS: { key: SlotGroup; title: string; help?: string }[] = [
   { key: "hero", title: "첫 화면 사진", help: "자르지 않고 긴 변 1920px 로 줄여 올립니다." },
-  { key: "principles", title: "원칙 카드 사진", help: "네 칸 모두 사진이 있어야 사진으로 보입니다. 한 칸이라도 비면 그림으로 보입니다." },
+  { key: "principles", title: "원칙 카드 사진", help: "올리지 않은 칸은 기본 사진(AI 연출 이미지)으로 보입니다. 네 칸을 모두 실제 사진으로 바꾸면 안내 문장이 '실제 작업 현장'으로 바뀝니다." },
   { key: "process", title: "작업 과정 사진", help: "세로 3:4 틀에 맞춰 자릅니다. 실제 현장 사진만 올립니다." },
   { key: "scope", title: "청소 범위 사진", help: "가로 4:3 틀에 맞춰 자릅니다. 실제 현장 사진만 올립니다." },
 ];

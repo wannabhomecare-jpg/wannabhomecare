@@ -60,9 +60,10 @@ function applyPhase2g(slug: string, raw: Json) {
     }));
   }
   // 5-5 원칙 카드: AI 연출 사진 네 장(아이콘 · 문구는 그대로). 사진 경로 · 종류 · 설명 끝맺음은 '원칙 카드' 시험이 본다
-  if (slug === "clean" || slug === "aircon") {
+  // Phase 2h(2026-12-06): 컬비 · 줄눈 · 탄성코트 · 새집증후군도 같은 방식으로 사진을 더했다(제목 · 본문 · 아이콘 · 번호는 그대로)
+  if (["clean", "aircon", "kirby", "grout", "coating", "newhome"].includes(slug)) {
     raw.principles.items.forEach((item: Json, i: number) => {
-      item.image = CATEGORIES[slug].principles.items[i].image;
+      item.image = CATEGORIES[slug as keyof typeof CATEGORIES].principles.items[i].image;
     });
   }
 }
@@ -159,15 +160,29 @@ test("원칙 카드: 사진 4장 또는 아이콘 4개(섞지 않음), 모든 �
     for (const it of items) assert.ok(it.icon && CATEGORY_ICONS[it.icon], `${slug} ${it.title} 아이콘`);
     const mode = principlesMode(items);
     assert.ok(!mode.photo || items.every((it) => it.image), slug);
-    // 청소 · 에어컨청소는 AI 연출 사진 카드(2g 5-5), 나머지는 아이콘 카드
-    if (slug === "clean" || slug === "aircon") {
-      assert.deepEqual(mode, { photo: true, lead: "사진은 이해를 돕기 위한 AI 연출 이미지입니다." }, slug);
-      items.forEach((it, i) => {
-        assert.equal(it.image?.src, `/photos/ai/principle-${slug}-${i + 1}.webp`);
-        assert.equal(it.image?.kind, "ai");
-        assert.ok(it.image?.alt.endsWith("(AI 연출 이미지)"), it.image?.alt);
-      });
-    } else assert.equal(mode.photo, false, slug);
+    // 여섯 화면 모두 AI 연출 사진 카드(청소 · 에어컨 2g 5-5, 나머지 네 화면 2h). 아이콘 이름은 문구 파일에 그대로 남는다
+    assert.deepEqual(mode, { photo: true, lead: "사진은 이해를 돕기 위한 AI 연출 이미지입니다." }, slug);
+    items.forEach((it, i) => {
+      assert.equal(it.image?.src, `/photos/ai/principle-${slug}-${i + 1}.webp`);
+      assert.equal(it.image?.kind, "ai");
+      assert.ok(it.image?.alt.endsWith("(AI 연출 이미지)"), it.image?.alt);
+      // 컬비 1번만 솔이 위쪽에 있어 위를 더 보이게(README-cards-16.md)
+      assert.equal(it.image?.focus, slug === "kirby" && i === 0 ? "center 30%" : "center", `${slug} ${i + 1} focus`);
+    });
+  }
+});
+
+test("원칙 카드 사진 파일: 여섯 화면 24장이 public/photos/ai 에 있고 1200×900 · WebP · 200KB 이하 · 메타데이터 없음", async () => {
+  const { statSync } = await import("node:fs");
+  const sharp = (await import("sharp")).default;
+  for (const slug of SERVICE_KEYS) {
+    for (const it of CATEGORIES[slug].principles.items) {
+      const file = `public${it.image?.src}`;
+      const m = await sharp(file).metadata();
+      assert.deepEqual([m.format, m.width, m.height], ["webp", 1200, 900], file);
+      assert.ok(!m.exif && !m.xmp && !m.iptc && !m.icc, `${file} 메타데이터`);
+      assert.ok(statSync(file).size <= 200 * 1024, `${file} 200KB 넘음`);
+    }
   }
 });
 
