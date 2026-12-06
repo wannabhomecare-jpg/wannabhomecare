@@ -27,6 +27,7 @@ import type {
 } from "@/types/database";
 import { normalizeTemplates } from "@/lib/leads";
 import { CHANNELS_KEY, NOTICE_KEY, normalizeChannels, normalizeNotice } from "@/lib/notice";
+import { META_PIXEL_KEY, normalizeMetaPixel } from "@/lib/meta-pixel";
 
 // ============================================================
 // 기본값 — DB 에 값이 없을 때 쓴다.
@@ -205,6 +206,8 @@ export const getLiveBoardSettings = async () =>
 export const getNoticeBar = async () => normalizeNotice(await getSiteContent<unknown>(NOTICE_KEY, null), SERVICE_KEYS);
 /** Phase 4c — 채널 주소(없으면 빈 값 — 푸터 · sameAs 그대로) */
 export const getChannels = async () => normalizeChannels(await getSiteContent<unknown>(CHANNELS_KEY, null));
+/** Phase 4e — 메타 픽셀 설정(없으면 기본값: 켬 · 대표님이 준 ID) */
+export const getMetaPixelSettings = async () => normalizeMetaPixel(await getSiteContent<unknown>(META_PIXEL_KEY, null));
 /** Phase 4c — 답장 문구(없으면 기본 문구 3개). 관리자 화면에서만 쓴다 */
 export const getReplyTemplates = async () => normalizeTemplates(await getSiteContent<unknown>("reply_templates", null));
 

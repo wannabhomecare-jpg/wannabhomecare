@@ -29,6 +29,8 @@ export const REAL_EXACT = [
   "reply_templates",
   "notice_bar",
   "channels",
+  // Phase 4e: 메타 픽셀 설정(관리자 시험은 'e2e:meta_pixel' 만 바꾼다)
+  "meta_pixel",
 ];
 /**
  * 실제 배포가 스스로 쓰는 상태 키 — 시험은 쓰지 않는다(격리 서버는 'e2e:' 만 쓴다).

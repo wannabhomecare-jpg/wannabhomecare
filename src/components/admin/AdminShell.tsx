@@ -20,6 +20,7 @@ import {
   Megaphone,
   GalleryHorizontalEnd,
   MessageSquareText,
+  Crosshair,
 } from "@/components/icons";
 import { InstagramGlyph } from "@/components/icons/BrandLogos";
 
@@ -89,6 +90,12 @@ const NAV: NavItem[] = [
     label: "안내 띠 · 채널",
     group: "사이트 설정",
     icon: <Megaphone size={17} />,
+  },
+  {
+    href: "/admin/pixel",
+    label: "광고 픽셀",
+    group: "사이트 설정",
+    icon: <Crosshair size={17} />,
   },
 ];
 

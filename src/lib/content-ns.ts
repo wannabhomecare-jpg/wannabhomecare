@@ -19,7 +19,8 @@ export function contentNamespace(env: Env = process.env): typeof TEST_NS | null 
 }
 
 /**
- * 격리 서버에서만: 오픈 단계 규칙으로 그리는 부분(실시간 접수 목록 · 메타 픽셀)을 시험하려고 E2E_PRODUCTION=1 로 띄운다(Phase 4e).
+ * 격리 서버에서만: 오픈 단계 규칙으로 그리는 부분(실시간 접수 목록)을 시험하려고 E2E_PRODUCTION=1 로 띄운다(Phase 4e).
+ * 메타 픽셀은 이 값과 상관없이 격리 서버에서 싣지 않는다.
  * 로컬 빌드는 .env.local 의 단계(미리보기)로 만들어지므로, 이 값이 없으면 그 부분을 오픈 단계로 시험할 수 없다.
  * Vercel(production · preview)과 평소 로컬 서버에서는 값이 있어도 false.
  */

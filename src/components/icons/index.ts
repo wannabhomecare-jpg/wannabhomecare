@@ -67,5 +67,6 @@ export {
   ImagePlus,
   ExternalLink,
   GalleryHorizontalEnd,
+  Crosshair,
 } from "lucide-react";
 export type { LucideIcon } from "lucide-react";

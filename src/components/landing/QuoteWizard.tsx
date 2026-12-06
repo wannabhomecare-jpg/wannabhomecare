@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useCallback, useEffect, useMemo, useRef, useState, startTransition } from "react";
+import { trackLead } from "@/lib/meta-pixel";
 import { ArrowRight, Camera, Check, Phone, X } from "@/components/icons";
 import { KakaoBubble } from "@/components/icons/BrandLogos";
 import { kakaoAria } from "@/lib/contact";
@@ -206,6 +207,14 @@ export function QuoteWizard({ hints, phone, kakaoUrl, preview }: Props) {
   useEffect(() => {
     if (done) clearDraft();
   }, [done]);
+
+  // 메타 픽셀 Lead(Phase 4e): 접수가 끝난 순간 한 번, 고른 서비스 이름만(픽셀이 없으면 아무것도 안 함)
+  const leadFor = useRef<SubmitQuoteState | null>(null);
+  useEffect(() => {
+    if (state.status !== "success" || leadFor.current === state || !answers.service) return;
+    leadFor.current = state;
+    trackLead(QUOTE_SERVICE_LABEL[answers.service]);
+  }, [state, answers.service]);
 
   // 질문이 바뀌면 질문 제목으로 초점을 옮긴다(화면 읽기 프로그램이 새 질문을 읽는다)
   useEffect(() => {

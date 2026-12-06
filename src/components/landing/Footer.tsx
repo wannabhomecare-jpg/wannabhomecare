@@ -5,22 +5,29 @@ import { Logo } from "@/components/ui/Logo";
 import { MapPin } from "@/components/icons";
 import { BUSINESS } from "@/lib/business";
 import { getSectionVisibility } from "@/lib/visibility";
-import { getChannels } from "@/lib/site-content";
+import { getChannels, getMetaPixelSettings } from "@/lib/site-content";
+import { SITE_STAGE } from "@/lib/env";
+import { contentNamespace } from "@/lib/content-ns";
+import { pixelIdForPage } from "@/lib/meta-pixel";
+import { MetaPixel } from "@/components/common/MetaPixel";
 import { channelLinks } from "@/lib/notice";
 import { CASES_PATH, CASES_TITLE } from "@/lib/cases";
 import { getPublishedCases } from "@/lib/cases-store";
 
-/** 푸터 — 세로 로고, 링크, 작업 지역, 사업자 정보, 저작권, AI 이미지 안내 */
+/** 푸터 — 세로 로고, 링크, 작업 지역, 사업자 정보, 저작권, AI 이미지 안내 · 메타 픽셀(Phase 4e) */
 /**
  * withAdminValues: 404 화면은 배포 때 한 번 그려 두는 화면이라, 관리자에서 바꾸는 값(채널 주소 · 작업 사례 링크)을 넣지 않는다.
  * 작업 사례 링크는 공개 사례가 1건 이상일 때만 나온다(Phase 4c 5단계).
  */
 export async function Footer({ withAdminValues = true }: { withAdminValues?: boolean } = {}) {
-  const [vis, channels, cases] = await Promise.all([
+  const [vis, channels, cases, pixel] = await Promise.all([
     getSectionVisibility(),
     getChannels(),
     withAdminValues ? getPublishedCases() : Promise.resolve([]),
+    withAdminValues ? getMetaPixelSettings() : Promise.resolve(null),
   ]);
+  // 메타 픽셀(Phase 4e): 공개 화면의 푸터에만 싣는다(관리자 화면에는 푸터가 없다). 오픈 단계 · 격리 서버가 아님 · 켬 · 맞는 ID 일 때만
+  const pixelId = pixel ? pixelIdForPage({ stage: SITE_STAGE, isolated: contentNamespace() !== null, settings: pixel }) : null;
   const phone = BUSINESS.contact.phone;
   const menu = [
     { href: "/#services", label: "서비스 안내" },
@@ -104,6 +111,7 @@ export async function Footer({ withAdminValues = true }: { withAdminValues?: boo
         <p className="mt-6 text-xs text-brand-200">COPYRIGHT © {BUSINESS.legalName}. ALL RIGHTS RESERVED.</p>
         <p className="mt-3 text-xs text-brand-200">일부 이미지는 AI로 제작한 연출 이미지입니다.</p>
       </Container>
+      {pixelId && <MetaPixel id={pixelId} />}
     </footer>
   );
 }

@@ -2,6 +2,8 @@
  * 개인정보처리방침의 문장 — 방침 화면(/privacy)과 견적 폼의 동의 안내가 같은 문장을 쓴다.
  * - 국외 이전 절(Phase 3, 2026-11-30). draft 가 true 인 동안은 사람 확인 전 초안이다.
  *   미리보기에서만 '초안' 표시가 보이고, check:launch 가 실패로 센다. 2026-12-04 확인됨 → false.
+ * - 메타 픽셀 절(Phase 4e, 2026-12-06): 제3자(Meta)가 자동 수집 장치로 행태정보를 수집하도록 허용하는 경우의 안내
+ *   (개인정보 처리방침 작성지침 2026.4 의 14 · 15 항목). 보유 기간은 지어내지 않고 Meta 의 방침을 가리킨다.
  * - 문장을 바꾸면 방침 화면의 시행일(src/app/privacy/page.tsx)도 함께 바꾼다.
  */
 
@@ -31,9 +33,65 @@ export type OverseasTransfer = {
   contact: { label: string; href: string };
   purpose: string;
   retention: string;
+  /** 이 회사만의 거부 방법(없으면 아래 공통 문장) */
+  refusal?: string;
 };
 
 const WHEN = "견적을 접수할 때 네트워크로 보냅니다.";
+
+/** 메타 픽셀이 수집해 가는 항목(방침의 8절과 국외 이전 표가 같은 문장을 쓴다) */
+export const META_PIXEL_ITEMS =
+  "방문한 화면의 주소와 들어오기 전 화면의 주소, 방문 시각, 브라우저와 기기 정보(브라우저 종류, 화면 크기 등), IP 주소, 쿠키 식별값, 견적 접수 완료 여부와 고르신 서비스 이름";
+
+/** 8. 자동 수집 장치와 행태정보(메타 픽셀) */
+export const META_PIXEL_SECTION = {
+  title: "8. 자동 수집 장치와 행태정보",
+  intro: [
+    "회사는 광고 성과를 재려고 홈페이지에 Meta 의 '메타 픽셀'을 둡니다.",
+    "메타 픽셀은 홈페이지에서 Meta 가 행태정보를 직접 수집해 가도록 하는 자동 수집 장치입니다.",
+    "쿠키는 홈페이지가 브라우저에 남기는 작은 기록입니다. 같은 브라우저인지 알아보는 데 쓰입니다.",
+  ],
+  rows: [
+    { label: "장치 이름", value: "메타 픽셀(Meta Pixel)" },
+    { label: "장치 종류", value: "자바스크립트(웹페이지)와 쿠키(_fbp 등)" },
+    { label: "수집해 가는 회사", value: "Meta Platforms, Inc." },
+    { label: "수집해 가는 정보", value: META_PIXEL_ITEMS },
+    { label: "수집해 가는 때", value: "홈페이지 화면을 열 때, 견적 접수가 끝났을 때" },
+    { label: "수집해 가는 목적", value: "메타(페이스북 · 인스타그램) 광고의 성과 측정과 광고 대상 설정(맞춤형 광고)" },
+    { label: "보관 기간", value: "Meta 의 개인정보처리방침에서 정한 기간에 따릅니다." },
+  ],
+  notSent: "성함, 휴대폰 번호, 주소, 평수, 요청사항, 현장 사진은 메타 픽셀로 보내지 않습니다.",
+  notWhere: "관리자 화면에서는 메타 픽셀을 불러오지 않습니다.",
+  refusalIntro: "아래 방법으로 수집을 막거나 맞춤형 광고를 줄일 수 있습니다. 막아도 홈페이지와 견적 접수는 그대로 쓰실 수 있습니다.",
+  refusal: [
+    {
+      head: "웹 브라우저(PC)",
+      items: [
+        "크롬: 오른쪽 위 ⋮ → 설정 → 개인정보 보호 및 보안 → 서드 파티 쿠키 → 서드 파티 쿠키 차단. 쿠키를 아예 남기지 않으려면 ⋮ → 새 시크릿 창.",
+        "엣지: 오른쪽 위 ··· → 설정 → 개인 정보, 검색 및 서비스 → 추적 방지(균형 또는 엄격). 쿠키를 아예 남기지 않으려면 ··· → 새 InPrivate 창.",
+      ],
+    },
+    {
+      head: "휴대폰 브라우저",
+      items: [
+        "크롬: 오른쪽 위 ⋮ → 새 시크릿 탭",
+        "사파리: 휴대폰 설정 → 앱 → Safari → 고급 → 모든 쿠키 차단",
+        "삼성 인터넷: 아래쪽 탭 아이콘 → 비밀 모드 켜기",
+      ],
+    },
+    {
+      head: "휴대폰 광고 추적 제한",
+      items: [
+        "안드로이드: 설정 → 보안 및 개인정보 보호 → 개인정보 보호 → 기타 개인정보 설정 → 광고 → 광고 ID 재설정 또는 삭제",
+        "아이폰: 설정 → 개인정보 보호 및 보안 → 추적 → 앱이 추적을 요청하도록 허용 끄기",
+      ],
+    },
+  ],
+  refusalNote: "휴대폰 운영체제 버전에 따라 메뉴 이름과 순서가 조금 다를 수 있습니다.",
+  metaAds: { label: "Meta 광고 기본 설정", href: "https://www.facebook.com/adpreferences/" },
+  metaAdsText: "페이스북 · 인스타그램에서 보는 광고는 Meta 의 광고 기본 설정에서 바꾸실 수 있습니다.",
+  metaPolicy: { label: "Meta 개인정보처리방침", href: "https://www.facebook.com/privacy/policy/" },
+} as const;
 
 export const OVERSEAS_TRANSFERS: OverseasTransfer[] = [
   {
@@ -71,6 +129,16 @@ export const OVERSEAS_TRANSFERS: OverseasTransfer[] = [
     contact: { label: "Resend 개인정보 안내", href: "https://resend.com/legal/privacy-policy" },
     purpose: "새 견적 문의 알림 메일을 회사에 보냄",
     retention: "발송 기록은 Resend 의 보관 기간이 지나면 지워집니다.",
+  },
+  {
+    company: "Meta Platforms, Inc.",
+    items: META_PIXEL_ITEMS,
+    country: "미국 등 Meta 가 운영하는 데이터센터",
+    when: "홈페이지 화면을 열 때와 견적 접수가 끝났을 때, 메타 픽셀이 브라우저에서 네트워크로 보냅니다.",
+    contact: { label: "Meta 개인정보처리방침", href: "https://www.facebook.com/privacy/policy/" },
+    purpose: "메타(페이스북 · 인스타그램) 광고의 성과 측정과 광고 대상 설정",
+    retention: "Meta 의 개인정보처리방침에서 정한 기간에 따릅니다.",
+    refusal: "아래 '8. 자동 수집 장치와 행태정보'의 거부 방법으로 막을 수 있습니다. 막아도 홈페이지와 견적 접수는 그대로 쓰실 수 있습니다.",
   },
 ];
 

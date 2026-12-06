@@ -6,6 +6,7 @@ import { Footer } from "@/components/landing/Footer";
 import { BUSINESS } from "@/lib/business";
 import { DraftBadge } from "@/components/category/DraftBadge";
 import {
+  META_PIXEL_SECTION,
   OVERSEAS_REFUSAL,
   OVERSEAS_TRANSFERS,
   PRIVACY_ITEMS,
@@ -25,7 +26,7 @@ export const metadata: Metadata = pageMetadata({
 });
 
 /** 시행일. 내용을 바꾸면 함께 바꾼다. */
-const EFFECTIVE_DATE = "2026-12-04";
+const EFFECTIVE_DATE = "2026-12-06";
 
 export default function PrivacyPage() {
   const phone = BUSINESS.contact.phone;
@@ -64,6 +65,7 @@ export default function PrivacyPage() {
 
             <h2>4. 다른 곳에 주는 경우</h2>
             <p>회사는 개인정보를 다른 곳에 주지 않습니다. 법령에 따라 요구가 있을 때만 예외로 합니다.</p>
+            <p>다만 홈페이지 방문 정보는 메타 픽셀을 통해 Meta 가 직접 수집해 갑니다. 아래 &lsquo;8. 자동 수집 장치와 행태정보&rsquo;를 봐 주세요.</p>
 
             <h2>5. 처리를 맡기는 곳</h2>
             <ul>
@@ -83,7 +85,7 @@ export default function PrivacyPage() {
               5-1. 국외 이전
               <DraftBadge draft={PRIVACY_OVERSEAS_DRAFT} />
             </h2>
-            <p>견적 문의를 처리하려고 아래 회사에 개인정보를 보냅니다.</p>
+            <p>견적 문의를 처리하고 광고 성과를 재려고 아래 회사에 개인정보를 보냅니다.</p>
             {OVERSEAS_TRANSFERS.map((t) => (
               <div key={t.company} data-overseas={t.company}>
                 <h3>{t.company}</h3>
@@ -99,10 +101,11 @@ export default function PrivacyPage() {
                   </li>
                   <li>쓰는 목적: {t.purpose}</li>
                   <li>보관 기간: {t.retention}</li>
+                  {t.refusal && <li>거부하는 방법: {t.refusal}</li>}
                 </ul>
               </div>
             ))}
-            <p>거부하는 방법과 그 결과: {OVERSEAS_REFUSAL}</p>
+            <p>견적 문의의 국외 이전을 거부하는 방법과 그 결과: {OVERSEAS_REFUSAL}</p>
 
             <h2>6. 이용자의 권리</h2>
             <p>언제든지 본인 정보의 열람·정정·삭제와 처리 정지를 요청하실 수 있습니다. 아래 문의처로 연락해 주세요.</p>
@@ -114,7 +117,47 @@ export default function PrivacyPage() {
               <li>현장 사진은 비공개 저장소에 두고, 관리자 화면에서만 잠깐 열리는 주소로 봅니다.</li>
             </ul>
 
-            <h2>8. 문의처</h2>
+            <h2 id="behavior">{META_PIXEL_SECTION.title}</h2>
+            {META_PIXEL_SECTION.intro.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+            <ul data-meta-pixel-rows>
+              {META_PIXEL_SECTION.rows.map((r) => (
+                <li key={r.label}>
+                  {r.label}: {r.value}
+                </li>
+              ))}
+            </ul>
+            <p>{META_PIXEL_SECTION.notSent}</p>
+            <p>{META_PIXEL_SECTION.notWhere}</p>
+            <p>
+              자세한 내용은{" "}
+              <a href={META_PIXEL_SECTION.metaPolicy.href} target="_blank" rel="noopener noreferrer">
+                {META_PIXEL_SECTION.metaPolicy.label}
+              </a>
+              에서 보실 수 있습니다.
+            </p>
+            <h3>거부하는 방법</h3>
+            <p>{META_PIXEL_SECTION.refusalIntro}</p>
+            {META_PIXEL_SECTION.refusal.map((g) => (
+              <div key={g.head}>
+                <p className="font-bold">{g.head}</p>
+                <ul>
+                  {g.items.map((i) => (
+                    <li key={i}>{i}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            <p>{META_PIXEL_SECTION.refusalNote}</p>
+            <p>
+              {META_PIXEL_SECTION.metaAdsText}{" "}
+              <a href={META_PIXEL_SECTION.metaAds.href} target="_blank" rel="noopener noreferrer">
+                {META_PIXEL_SECTION.metaAds.label}
+              </a>
+            </p>
+
+            <h2>9. 문의처</h2>
             <ul>
               <li>개인정보 보호 책임자: {BUSINESS.representative} (대표)</li>
               {phone && (

@@ -216,10 +216,13 @@ async function run() {
   assert.ok(saved.length === 3 && saved.every((r) => r.visible_on_board === false), "시험 접수는 공개 목록에 보이지 않게 저장");
   const { data: onView } = await admin.from("quote_request_board").select("id").in("id", ids);
   assert.equal(onView.length, 0, "공개 목록 뷰에 시험 접수 없음");
+  // 격리 서버의 /api/board 는 실제 접수 대신 시험 접수만 보여 준다(Phase 4e) — 실제 공개 목록(뷰)에는 위에서 0건을 확인했다.
+  // 여기서는 시험 접수도 가린 이름 · 시/구 · 6개 열로만 나가는지 본다
   const board = await (await fetch(`${BASE}/api/board`, { cache: "no-store" })).json();
-  assert.ok(!board.some((b) => ids.includes(b.id)), "공개 목록(/api/board)에 시험 접수 없음");
   for (const b of board) assert.deepEqual(Object.keys(b).sort(), ["created_at", "id", "masked_name", "region", "service_label", "status"]);
-  results.push([`공개 목록: 시험 접수 0건(visible_on_board=false) · 가린 이름 '${houseRow.masked_name}' · '${houseRow.sido} ${houseRow.sigungu}'(DB) · 목록 ${board.length}건의 열은 6개뿐`, "통과"]);
+  const mine = board.filter((b) => ids.includes(b.id));
+  assert.ok(mine.every((b) => b.masked_name === "시○○" && !/시험/.test(JSON.stringify(b)) && !JSON.stringify(b).includes(TEST_PHONE)), "격리 목록에 이름 · 연락처가 그대로 나감");
+  results.push([`공개 목록: 실제 공개 뷰에 시험 접수 0건(visible_on_board=false) · 가린 이름 '${houseRow.masked_name}' · '${houseRow.sido} ${houseRow.sigungu}'(DB) · 격리 목록 ${board.length}건(시험 ${mine.length}건)의 열은 6개뿐 · 이름 · 연락처 0`, "통과"]);
 
   await browser.close();
 }
