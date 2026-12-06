@@ -18,6 +18,8 @@ next-env.d.ts
 wannab-materials.zip
 *.zip
 materials/raw/
+# 컬비 필터 사진(대표님이 준 실제 사진, Phase 4d). 화면용은 site-media 에 올린다. 커밋하지 않는다
+materials/photos/kirby/
 # 보충(phase-1b) 이미지는 materials/photos/ 로 옮겨 쓴다
 /service-3-kirby.png
 /service-5-coating.png
