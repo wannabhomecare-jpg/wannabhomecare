@@ -8,7 +8,7 @@
  */
 import { chromium } from "playwright";
 import { adminClient, assertWriteTarget, nsKey } from "./lib/isolation.mjs";
-import { enabled, login, open, present, recorder, sleep, text } from "./lib/repeat.mjs";
+import { doubleClickOnce, enabled, login, open, present, recorder, sleep, text } from "./lib/repeat.mjs";
 
 const BASE = (process.env.BASE_URL || "http://localhost:3200").replace(/\/$/, "");
 await assertWriteTarget(BASE);
@@ -142,6 +142,15 @@ try {
         },
         state: async () => `저장 단추 '${await text(sSave)}'${(await enabled(sSave)) ? "" : " · 꺼짐"} · 안내 '${await text(sMsg)}'`,
       };
+    });
+    await rec.check("약속 · 메뉴: 저장 중 표시 · 두 번 눌러도 한 번 저장(약속 · 메뉴 각각)", async () => {
+      const promise = page.locator("section").filter({ has: page.getByRole("heading", { name: "약속 3칸" }) });
+      await promise.locator("textarea").first().fill(`시험반복 두 번 ${Date.now() % 100000}`);
+      const a = await doubleClickOnce(page, promise.getByRole("button", { name: /^(저장|저장 중…)$/ }), "저장 중…");
+      const svc = page.locator("[data-services-editor]");
+      await svc.locator("li").first().locator("input").nth(1).fill(`시험반복 두 번 ${Date.now() % 100000}`);
+      const b = await doubleClickOnce(page, svc.getByRole("button", { name: /^(저장|저장 중…)$/ }), "저장 중…");
+      return `약속 ${a} / 메뉴 ${b}`;
     });
     await rec.afterReload(page, "메뉴 저장(한 줄 · 순서)", async () => {
       const s = page.locator("[data-services-editor]");

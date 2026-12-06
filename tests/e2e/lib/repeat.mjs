@@ -235,3 +235,39 @@ export function recorder(file) {
 
   return { repeat, step, afterReload, absent, check, report, fail, actions, watchErrors };
 }
+
+/**
+ * 저장 중 표시와 두 번 누르기(그대로여야 하는 것): 저장 요청을 1.5초 늦추고 단추를 두 번 누른다.
+ * 저장 중에는 단추가 꺼져 있고 글자가 busyLabel 이어야 하며, 서버로 간 저장 요청은 1번이어야 한다.
+ * 끝나면 단추가 다시 눌리는지(늦춘 시간 + 5초 안)도 본다. idleLabel 을 주면 그 글자로 돌아오는지를 본다.
+ */
+export async function doubleClickOnce(page, button, busyLabel, { delay = 1500, idleLabel = null } = {}) {
+  const path = new URL(page.url()).pathname;
+  let posts = 0;
+  const match = (url) => url.pathname === path;
+  const handler = async (route) => {
+    const req = route.request();
+    if (req.method() === "POST" && req.headers()["next-action"]) {
+      posts += 1;
+      await sleep(delay);
+    }
+    await route.continue();
+  };
+  await page.route(match, handler);
+  try {
+    await button.dblclick();
+    await sleep(300);
+    const during = { disabled: !(await enabled(button)), label: await text(button) };
+    // idleLabel 이 있으면(저장 뒤 입력칸이 비어 단추가 꺼지는 화면) 글자가 돌아오는지만 본다
+    const done = async () => (idleLabel ? (await text(button)) === idleLabel : enabled(button));
+    const t0 = Date.now();
+    while (!(await done()) && Date.now() - t0 < delay + 5000) await sleep(100);
+    const after = { enabled: await done(), label: await text(button) };
+    if (!during.disabled || during.label !== busyLabel) throw new Error(`저장 중 표시가 다름: 꺼짐 ${during.disabled} · '${during.label}'`);
+    if (posts !== 1) throw new Error(`저장 요청 ${posts}번`);
+    if (!after.enabled) throw new Error(`끝난 뒤 단추가 꺼진 채: '${after.label}'`);
+    return `저장 중 꺼짐 · '${during.label}' · 저장 요청 ${posts}번 · 끝난 뒤 '${after.label}'`;
+  } finally {
+    await page.unroute(match, handler);
+  }
+}

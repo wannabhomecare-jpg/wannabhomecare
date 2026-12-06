@@ -10,7 +10,7 @@
  */
 import { chromium } from "playwright";
 import { adminClient, assertWriteTarget, nsKey } from "./lib/isolation.mjs";
-import { enabled, login, open, present, recorder, solidPng, text } from "./lib/repeat.mjs";
+import { doubleClickOnce, enabled, login, open, present, recorder, solidPng, text } from "./lib/repeat.mjs";
 
 const BASE = (process.env.BASE_URL || "http://localhost:3200").replace(/\/$/, "");
 await assertWriteTarget(BASE);
@@ -84,6 +84,26 @@ try {
     if (!(await enabled(addBtn))) throw new Error(`저장 단추 '${await text(addBtn)}' 꺼짐`);
     await nameInput.fill("");
     return "켜짐(저장하지 않음)";
+  });
+  await rec.check("올리기: 저장 중 표시 · 두 번 눌러도 한 번 저장", async () => {
+    const label = `시험반복두번-${RUN}`;
+    await page.getByLabel("캡처 파일").setInputFiles(await solidPng(480, 900, [210, 220, 230], "e2e-review.png"));
+    await nameInput.fill(label);
+    await page.locator("#new-clean").check();
+    await page.locator("[data-mask-canvas]").waitFor({ timeout: 15000 });
+    const r = await doubleClickOnce(page, addBtn, "저장 중…", { idleLabel: "가린 결과로 저장" });
+    const items = ((await readNs()) ?? []).filter((x) => x.label === label);
+    for (const it of items) files.add(it.image.path);
+    if (items.length !== 1) throw new Error(`같은 이름의 후기 ${items.length}개`);
+    // 이 후기는 여기서 지운다(아래 4번씩 하는 동작은 앞의 4개로 한다). 사람처럼 작은 사진이 뜬 뒤에 지운다
+    // (뜨기 전에 지우면 지운 파일을 화면이 늦게 불러와 사진 요청 400 이 콘솔에 남는다)
+    await row(items[0].id)
+      .locator("img")
+      .first()
+      .evaluate((img) => (img.complete && img.naturalWidth > 0) || new Promise((r) => img.addEventListener("load", () => r(true), { once: true })), null, { timeout: 15000 });
+    await row(items[0].id).getByRole("button", { name: "삭제" }).click();
+    await row(items[0].id).waitFor({ state: "detached", timeout: 10000 });
+    return `${r} · 후기 1개(확인 뒤 지움)`;
   });
   await rec.afterReload(page, "올리기", async () => {
     const n = await page.locator(created.map((id) => `[data-review-row="${id}"]`).join(",") || "x-none").count();

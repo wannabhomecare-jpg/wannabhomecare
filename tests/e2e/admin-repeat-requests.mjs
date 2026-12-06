@@ -9,7 +9,7 @@
  */
 import { chromium } from "playwright";
 import { adminClient, assertWriteTarget, TEST_PHONE } from "./lib/isolation.mjs";
-import { enabled, login, open, present, recorder, text } from "./lib/repeat.mjs";
+import { doubleClickOnce, enabled, login, open, present, recorder, text } from "./lib/repeat.mjs";
 
 const BASE = (process.env.BASE_URL || "http://localhost:3200").replace(/\/$/, "");
 await assertWriteTarget(BASE);
@@ -71,6 +71,8 @@ try {
       state: async () => `단추 '${await text(btn)}'${(await enabled(btn)) ? "" : " · 꺼짐"} · 결과 '${await text(result)}'`,
     };
   });
+
+  await rec.check("시험 보내기: 저장 중 표시 · 두 번 눌러도 한 번 보냄", () => doubleClickOnce(page, btn, "보내는 중…"));
 
   // ---------- 견적 상세 [이 신청 삭제] → 목록 ----------
   await open(page, `${BASE}/admin/requests/${ids[0]}`);

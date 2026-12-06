@@ -92,7 +92,9 @@ try {
         }
         window.scrollTo(0, 0);
       });
-      await page.waitForFunction(() => [...document.images].every((i) => i.complete), null, { timeout: 20000 }).catch(() => {});
+      // 늦게 불러오는 사진(loading=lazy)이 덜 뜬 채 찍히면 같은 화면도 달라 보인다: 모두 바로 불러오게 하고 다 뜰 때까지 기다린다
+      await page.evaluate(() => document.querySelectorAll('img[loading="lazy"]').forEach((i) => (i.loading = "eager")));
+      await page.waitForFunction(() => [...document.images].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 30000 });
       await page.addStyleTag({ content: "*,*::before,*::after{caret-color:transparent!important;transition:none!important;animation:none!important}" });
       await page.waitForTimeout(400);
       const file = `${SHOTS}/${name}-${width}.png`;
