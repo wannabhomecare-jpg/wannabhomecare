@@ -1,0 +1,51 @@
+{
+  "base": "https://wannabhomecare.com",
+  "lighthouse": "lighthouse@12.8.2",
+  "at": "2026-12-06T19:42:34.260Z",
+  "results": [
+    {
+      "url": "https://wannabhomecare.com/",
+      "runs": [
+        87,
+        82,
+        78,
+        90,
+        84
+      ],
+      "median": 84,
+      "at": {
+        "score": 84,
+        "fcp": 2105.2205,
+        "lcp": 2855.2205,
+        "tbt": 388.5,
+        "cls": 0,
+        "bench": 1724,
+        "pixel": false
+      },
+      "pixels": 0,
+      "bench": 1724
+    },
+    {
+      "url": "https://wannabhomecare.com/kirby",
+      "runs": [
+        88,
+        86,
+        70,
+        78,
+        90
+      ],
+      "median": 86,
+      "at": {
+        "score": 86,
+        "fcp": 2105.9210000000003,
+        "lcp": 2705.9210000000003,
+        "tbt": 351,
+        "cls": 0.0007883629867772883,
+        "bench": 1608,
+        "pixel": false
+      },
+      "pixels": 0,
+      "bench": 1613
+    }
+  ]
+}

@@ -5,7 +5,7 @@
  *  2. 다시 만들기(확인 창) → 전 링크는 '링크가 끝났습니다.'(410) · 새 링크는 열림
  *  3. 카카오톡 안(UA KAKAOTALK) → 바깥 브라우저 주소(kakaotalk://web/openExternal) 시도 · 보이는 안내 · 연결 단추 없음
  *  4. 보통 브라우저(쿠키 0) → [인스타그램 연결하기] → 메타 취소 → 링크 그대로 · 다른 계정 → 저장 안 함 · 링크 그대로
- *  5. 성공 → '연결됐습니다' · 관리자 단추 없음 · 링크 '씀' · 다시 열면 끝 · POST 도 끝(표시를 새로 만들지 않음)
+ *  5. 성공 → '연결됐습니다' · 관리자 단추 없음 · 링크 '씀' · 다시 열면 끝 · POST 도 끝(표시를 새로 만들지 않음) → 메인 9칸
  *  6. 연결됨 → 관리자에 [연결 링크 만들기] 없음 · 다시 연결 필요 → 다시 보임
  *  7. 틀린 링크 · 모르는 링크 → 410 안내(404 화면 아님) · 링크 화면 · 결과 화면은 noindex · no-store · 픽셀 · 방문 통계 요청 0
  *
@@ -234,6 +234,25 @@ try {
     assert(post.status === 410 && (await db.states()).length === before, `POST ${post.status}`);
     await ctx.close();
     return "연결 줄 wannab.homecare · 링크 '씀' · 다시 열기 410 · POST 410 · 표시 늘지 않음";
+  });
+
+  await check("5-1. 링크로 연결한 뒤 메인 인스타그램 구역이 9칸이 된다(연결 직후 가져오기 · 안내 한 칸 없어짐)", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    const page = await ctx.newPage();
+    watch(page, "메인");
+    // 가져오기는 연결 직후 뒤에서 돈다. 데이터가 바뀐 뒤 첫 요청은 예전 화면일 수 있어 몇 번 다시 연다
+    let tiles = 0;
+    let guide = 1;
+    for (let i = 0; i < 20 && (tiles !== 9 || guide !== 0); i++) {
+      await page.goto(`${BASE}/?ig=${Date.now()}`, { waitUntil: "load" });
+      tiles = await page.locator("#instagram [data-instagram-post]").count();
+      guide = await page.locator("#instagram [data-instagram-follow-tile]").count();
+      if (tiles !== 9 || guide !== 0) await page.waitForTimeout(2000);
+    }
+    assert(tiles === 9, `게시물 칸 ${tiles}`);
+    assert(guide === 0, "안내 한 칸이 남음");
+    await ctx.close();
+    return "메인 9칸 · 안내 한 칸 0";
   });
 
   await check("6. 연결됨 → [연결 링크 만들기] 없음 · 다시 연결 필요 → 다시 보임", async () => {

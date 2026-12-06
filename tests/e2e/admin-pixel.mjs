@@ -12,7 +12,9 @@
  * 값을 쓰는 시험이다 — 격리 서버(SITE_CONTENT_NS=e2e)에서만 돈다. 'e2e:meta_pixel' 키와 시험 접수만 만들고 끝나면 지운다.
  */
 import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import sharp from "sharp";
 import { adminClient, assertWriteTarget, nsKey, TEST_PHONE } from "./lib/isolation.mjs";
 import { hydrated, login } from "./lib/repeat.mjs";
 
@@ -100,7 +102,11 @@ try {
     assert.equal(await ap.locator("main input").count(), 2, "입력 칸은 스위치 · ID 둘뿐");
     assert.ok((await ap.locator("main").innerText()).includes("메타 픽셀 켜기"));
     assert.equal(await ap.locator("[data-pixel-save]").innerText(), "저장");
-    return "켬 · 16자리 · 입력 2칸(스위치 · ID) · 저장 단추";
+    // 캡처(격리 서버의 관리자 화면 — 공개 번호인 픽셀 ID 말고는 값이 없다)
+    const dir = process.env.E2E_PIXEL_SHOTS ?? "docs/reports/phase-4e";
+    mkdirSync(dir, { recursive: true });
+    await sharp(await ap.screenshot({ fullPage: true })).webp({ quality: 80 }).toFile(`${dir}/pixel-admin-390.webp`);
+    return "켬 · 16자리 · 입력 2칸(스위치 · ID) · 저장 단추 · 캡처 pixel-admin-390.webp";
   });
 
   await check("2. 틀린 ID(글자 · 스크립트 · 주소 · 14자리 · 17자리) → 안내 · 저장 안 함", async () => {
