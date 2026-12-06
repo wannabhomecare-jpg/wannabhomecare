@@ -123,7 +123,8 @@ export function buildSheetRow(r: SheetSource, siteUrl: string): string[] {
     n(r.balconies),
     r.structure ?? "",
     (r.extra_services ?? []).join(", "),
-    r.area,
+    // 에어컨청소 · 줄눈 · 탄성코트는 평수를 묻지 않아 빈칸(2026-12-05)
+    r.area ?? "",
     r.sido,
     r.sigungu,
     r.address_detail,

@@ -1,5 +1,5 @@
 /**
- * 30초 무료 견적 — 세 가지 길(집 청소 · 상가청소 · 줄눈)을 화면으로 끝까지 제출하고
+ * 30초 무료 견적 — 세 가지 길(집 청소 · 상가청소 · 줄눈(평수 없음))을 화면으로 끝까지 제출하고
  * 관리자 목록·상세·상태 변경을 확인하고, 시험 접수가 공개 목록에 보이지 않는지(가린 이름 · 시/구는 DB 에서) 본 뒤
  * 시험 행과 사진을 지운다.
  *
@@ -44,11 +44,14 @@ async function expectQuestion(page, text) {
 }
 
 let doneKakao = "";
-async function commonTail(page, name, capture, photos = []) {
-  await expectQuestion(page, "공급 평수");
-  if (capture) await shot(page, "09-area");
-  await page.getByPlaceholder("예: 34평").fill("34평");
-  await next(page);
+async function commonTail(page, name, capture, photos = [], withArea = true) {
+  // 에어컨청소 · 줄눈 · 탄성코트는 평수를 묻지 않는다(2026-12-05): 서비스 다음이 바로 주소
+  if (withArea) {
+    await expectQuestion(page, "공급 평수");
+    if (capture) await shot(page, "09-area");
+    await page.getByPlaceholder("예: 34평").fill("34평");
+    await next(page);
+  }
   await expectQuestion(page, "작업할 주소");
   await page.locator("#quote").getByRole("button", { name: "서울", exact: true }).click();
   await page.locator("#quote").getByRole("button", { name: "중구", exact: true }).click();
@@ -135,11 +138,11 @@ async function run() {
   await commonTail(page, `시험상가${stamp}`, false);
   results.push(["상가청소 길 제출(3-1 → 8)", "통과"]);
 
-  // 3) 줄눈 — 2–8번 없이 9번
+  // 3) 줄눈 — 2–9번 없이 10번(평수를 묻지 않는다, 2026-12-05)
   await page.evaluate(() => sessionStorage.clear());
   await page.goto(`${BASE}/?r=3#quote`, { waitUntil: "networkidle" });
   await pick(page, "줄눈");
-  await expectQuestion(page, "공급 평수");
+  await expectQuestion(page, "작업할 주소");
   // 큰 사진 3장(각 4000×3000, 잡음) — 브라우저에서 줄여 합계 4MB 이하로 보내야 한다
   const photos = [];
   for (let i = 0; i < 3; i++) {
@@ -148,8 +151,8 @@ async function run() {
     const buffer = await sharp(raw, { raw: { width: 800, height: 600, channels: 3 } }).resize(4000, 3000, { kernel: "nearest" }).jpeg({ quality: 95 }).toBuffer();
     photos.push({ name: `site-${i + 1}.jpg`, mimeType: "image/jpeg", buffer });
   }
-  await commonTail(page, `시험줄눈${stamp}`, false, photos);
-  results.push(["줄눈 길 제출(1 → 9)", "통과"]);
+  await commonTail(page, `시험줄눈${stamp}`, false, photos, false);
+  results.push(["줄눈 길 제출(1 → 10, 평수 없음)", "통과"]);
 
   // DB: 항목별로 저장됐는지
   const { data: rows } = await admin
@@ -169,6 +172,7 @@ async function run() {
   assert.equal(shop.rooms, null);
   assert.equal(grout.service, "grout");
   assert.equal(grout.clean_type, null);
+  assert.equal(grout.area, null, "줄눈은 평수를 묻지 않아 비워 둔다");
   assert.equal(grout.image_paths.length, 3, "사진 3장 저장");
   results.push([`사진 3장 첨부(큰 원본 → 브라우저에서 줄여 제출, 비공개 저장)`, "통과"]);
   assert.equal(house.sido + " " + house.sigungu, "서울 중구");

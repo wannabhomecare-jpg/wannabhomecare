@@ -34,9 +34,10 @@ test("상가청소(3-1번)를 고르면 4–7번이 나오지 않는다", () => 
   for (const id of ["building", "rooms", "structure"] as const) assert.ok(!s.includes(id));
 });
 
-test("청소가 아닌 서비스는 2–8번이 나오지 않는다", () => {
-  for (const svc of ["aircon", "grout", "coating", "newhome"] as const) {
-    assert.deepEqual(stepsFor({ service: svc }), ["service", "area", "address", "date", "contact", "message"]);
+test("청소가 아닌 서비스는 2–8번이 나오지 않는다(평수는 새집증후군만 — 2026-12-05, tests/quote-area.test.ts)", () => {
+  assert.deepEqual(stepsFor({ service: "newhome" }), ["service", "area", "address", "date", "contact", "message"]);
+  for (const svc of ["aircon", "grout", "coating"] as const) {
+    assert.deepEqual(stepsFor({ service: svc }), ["service", "address", "date", "contact", "message"]);
   }
 });
 

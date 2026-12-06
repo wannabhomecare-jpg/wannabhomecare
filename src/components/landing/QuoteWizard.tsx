@@ -70,7 +70,8 @@ function loadDraft(): { answers: QuoteAnswers; step: number } | null {
     if (!raw) return null;
     const v = JSON.parse(raw) as { answers: QuoteAnswers; step: number };
     if (!v || typeof v !== "object" || !v.answers) return null;
-    return { answers: { ...EMPTY_ANSWERS, ...v.answers, extras: v.answers.extras ?? [] }, step: v.step ?? 0 };
+    // 길에 없는 답(예: 에어컨청소인데 예전에 적어 둔 평수)은 복원할 때도 지운다
+    return { answers: pruneAnswers({ ...EMPTY_ANSWERS, ...v.answers, extras: v.answers.extras ?? [] }), step: v.step ?? 0 };
   } catch {
     return null;
   }

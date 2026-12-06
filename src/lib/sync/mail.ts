@@ -28,7 +28,8 @@ export function buildNotifyEmail(r: MailSource, siteUrl: string, opts: { test?: 
   const rows: [string, string, string?][] = [
     ["서비스", service],
     ["세부 항목", detailLine({ ...r, address_detail: "" })],
-    ["공급 평수", r.area],
+    // 에어컨청소 · 줄눈 · 탄성코트는 평수를 묻지 않아 그 줄을 뺀다(2026-12-05)
+    ...(r.area?.trim() ? [["공급 평수", r.area] as [string, string]] : []),
     ["지역", `${r.sido} ${r.sigungu}`],
     ["희망 날짜", r.preferred_date],
     ["성함", r.customer_name],

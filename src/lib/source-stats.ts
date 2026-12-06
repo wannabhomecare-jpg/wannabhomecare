@@ -37,9 +37,13 @@ export function summarizeSources(rows: SourceStatRow[], from: string, to: string
     );
 }
 
-/** 모든 손님이 지나는 질문(늘 보인다) · 청소 견적에서만 나오는 질문(답한 수가 있을 때만 보인다) */
+/**
+ * 늘 보이는 질문 · 청소 견적에서만 나오는 질문(답한 수가 있을 때만 보인다).
+ * 평수는 청소 · 새집증후군에서만 묻는다(2026-12-05 부터). 늘 보이되, 카드에 그 안내를 한 줄 둔다(AREA_NOTE)
+ */
 export const COMMON_STEPS: StepId[] = ["service", "area", "address", "date", "contact", "message"];
 export const FUNNEL_MIN = 20;
+export const AREA_NOTE = "평수는 청소 · 새집증후군 견적에서만 묻습니다(2026-12-05부터).";
 
 export type FunnelStep = { step: StepId; label: string; count: number; cleanOnly: boolean };
 export type Funnel = { steps: FunnelStep[]; submitted: number; first: number; enough: boolean };

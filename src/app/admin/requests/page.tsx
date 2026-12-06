@@ -20,7 +20,7 @@ import { RequestFilters } from "@/components/admin/RequestFilters";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { BoardVisibilityToggle } from "@/components/admin/BoardVisibilityToggle";
 import { formatDateYMD } from "@/lib/time";
-import { boardServiceLabel } from "@/lib/quote";
+import { serviceAreaLine } from "@/lib/quote";
 import { STATUS_ORDER, type RequestStatus } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -129,7 +129,7 @@ export default async function AdminRequestsPage({
                   </td>
                   <td className="px-4 py-3 text-slate-700">{r.phone}</td>
                   <td className="px-4 py-3 text-slate-700">{r.sido} {r.sigungu}</td>
-                  <td className="px-4 py-3 text-slate-700">{boardServiceLabel(r.service, r.clean_type)} · {r.area}</td>
+                  <td className="px-4 py-3 text-slate-700">{serviceAreaLine(r.service, r.clean_type, r.area)}</td>
                   <td className="px-4 py-3">
                     <StatusBadge status={r.status as RequestStatus} />
                   </td>
@@ -168,7 +168,7 @@ export default async function AdminRequestsPage({
                 {formatDateYMD(r.created_at)} · {r.phone}
                 {` · ${r.sido} ${r.sigungu}`}
               </p>
-              <p className="mt-2 text-sm text-slate-700">{boardServiceLabel(r.service, r.clean_type)} · {r.area}</p>
+              <p className="mt-2 text-sm text-slate-700">{serviceAreaLine(r.service, r.clean_type, r.area)}</p>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 {r.status === "pending" ? <ElapsedBadge createdAt={r.created_at} now={now} /> : <span />}
                 <ContactButtons

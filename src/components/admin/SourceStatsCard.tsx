@@ -1,7 +1,7 @@
 import { CopyTextButton } from "@/components/admin/CopyTextButton";
 import { contentNamespace } from "@/lib/content-ns";
 import { LIVE_SITE_URL, SOURCE_LABEL, TRACKING_LINKS, trackingUrl } from "@/lib/source";
-import { FUNNEL_MIN, SOURCE_COLUMNS, summarizeFunnel, summarizeSources, type SourceStatRow } from "@/lib/source-stats";
+import { AREA_NOTE, FUNNEL_MIN, SOURCE_COLUMNS, summarizeFunnel, summarizeSources, type SourceStatRow } from "@/lib/source-stats";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { STAT_RANGES, rangeDays, statsDay, type StatRange } from "@/lib/visit-stats";
 
@@ -105,6 +105,9 @@ export async function SourceStatsCard({ range }: { range: StatRange }) {
           견적 문의 어디까지 가나
         </h2>
         <p className="mt-1 text-xs text-slate-600">30초 무료 견적에서 질문마다 답하고 넘어간 수(방문당 한 번)와 접수 수입니다.</p>
+        <p className="mt-0.5 text-xs text-slate-600" data-funnel-area-note>
+          {AREA_NOTE}
+        </p>
         {!funnel.enough ? (
           <p className="mt-4 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm font-semibold text-slate-700" data-funnel-few>
             아직 숫자가 적습니다. 첫 질문에 답한 수가 {FUNNEL_MIN}이 되면 질문마다 보여 드립니다(지금 {fmt(funnel.first)}).

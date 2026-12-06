@@ -79,6 +79,9 @@ export function RepliesEditor({ initial, customized }: { initial: ReplyTemplate[
       <p className="text-sm text-slate-600">
         넣을 수 있는 자리: {PLACEHOLDERS.join(" ")} — 문자를 보낼 때 그 문의의 값으로 바뀝니다.
       </p>
+      <p className="text-sm text-slate-600" data-area-placeholder-note>
+        에어컨청소 · 줄눈 · 탄성코트 문의에는 평수가 없습니다. 그때는 {"{평수}"} 자리를 빼고 보냅니다.
+      </p>
 
       <ol className="space-y-4">
         {list.map((t, i) => {

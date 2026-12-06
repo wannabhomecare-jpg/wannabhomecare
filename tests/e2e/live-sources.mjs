@@ -108,7 +108,8 @@ try {
     await waitBodies("인스타그램", (b) => b.some((x) => x.k === "tel"), "tel");
     await v1.page.locator("#quote").scrollIntoViewIfNeeded();
     await v1.page.locator("#quote").getByRole("radio", { name: "줄눈" }).first().click();
-    await v1.page.locator("#quote h3").filter({ hasText: "공급 평수" }).waitFor({ timeout: 8000 });
+    // 줄눈은 평수를 묻지 않는다(2026-12-05): 다음 질문은 주소
+    await v1.page.locator("#quote h3").filter({ hasText: "작업할 주소" }).waitFor({ timeout: 8000 });
     await waitBodies("인스타그램", (b) => b.some((x) => x.k === "a:service"), "a:service");
     const kinds = bodiesOf("인스타그램").map((b) => b.k);
     return `보낸 종류 ${kinds.join(" · ")} · 본문 ${assertClean("인스타그램", "instagram")}개 모두 {p,k,s}`;

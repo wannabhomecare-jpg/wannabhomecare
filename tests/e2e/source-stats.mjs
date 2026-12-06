@@ -248,7 +248,8 @@ try {
     const page = v1.page;
     await page.waitForURL((u) => u.pathname === "/", { timeout: 10000 });
     await question(page, "어떤 서비스가 필요하세요?");
-    await pick(page, "줄눈");
+    // 평수를 묻는 길(새집증후군)로 '이전 → 다음'을 본다. 줄눈 · 에어컨청소 · 탄성코트는 평수를 묻지 않는다(2026-12-05)
+    await pick(page, "새집증후군");
     await question(page, "공급 평수");
     await page.getByPlaceholder("예: 34평").fill("34평");
     await next(page);
@@ -278,7 +279,7 @@ try {
     const s = await stats();
     const extra = [...s.src.keys()].filter((k) => k.includes("|a:") && !steps.some((x) => k.endsWith(`a:${x}`)));
     assert.deepEqual(extra, [], "넘어가지 않은 질문이 셈");
-    return `줄눈 길 질문 ${steps.length}개 각 1(공급 평수는 이전 → 다음 해도 1) · 견적 접수 1`;
+    return `새집증후군 길 질문 ${steps.length}개 각 1(공급 평수는 이전 → 다음 해도 1) · 견적 접수 1`;
   });
   await check("접수 요청에는 묶음 이름 하나만(src), 요청 행에는 들어온 곳 없음", async () => {
     // Server Action 은 FormData 이름 앞에 번호를 붙여 보낸다(예: _1_src)

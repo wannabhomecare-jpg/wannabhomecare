@@ -92,12 +92,43 @@ export function replyVars(r: {
 /** 미리보기용 '예시' 값 */
 export const EXAMPLE_VARS: ReplyVars = { 성함: "김예시", 서비스: "입주청소", 지역: "서울 강남구", 평수: "34평", 날짜: "12월 20일" };
 
-/** {성함} 같은 자리를 채운다. 모르는 자리({전화} 등)는 그대로 둔다 */
+/** 값이 빈 자리를 잠깐 표시하는 글자(정리한 뒤 남지 않는다) */
+const EMPTY_MARK = "\u0000";
+
+/**
+ * {성함} 같은 자리를 채운다. 모르는 자리({전화} 등)와 값이 빈 자리는 그대로 둔다.
+ * 예외: {평수}는 비어 있을 수 있다(에어컨청소 · 줄눈 · 탄성코트는 평수를 묻지 않는다, 2026-12-05).
+ * 그때는 자리표시를 지우고 앞뒤를 정리한다(tidyEmpty).
+ */
 export function fillTemplate(body: string, vars: Partial<ReplyVars>): string {
-  return body.replace(/\{([^{}]{1,10})\}/g, (whole, key: string) => {
+  let emptied = false;
+  const filled = body.replace(/\{([^{}]{1,10})\}/g, (whole, key: string) => {
     const v = (vars as Record<string, string | undefined>)[key];
+    if (key === "평수" && typeof v === "string" && !v.trim()) {
+      emptied = true;
+      return EMPTY_MARK;
+    }
     return typeof v === "string" && v ? v : whole;
   });
+  return emptied ? tidyEmpty(filled) : filled;
+}
+
+/**
+ * 지운 자리 앞뒤 정리: 빈 괄호를 없애고, 붙어 있던 쉼표 · 가운뎃점 하나(앞에 있으면 앞의 것, 없으면 뒤의 것)를 함께 지운다.
+ * 남는 빈칸은 양쪽이 글자일 때만 하나 두고, 줄의 처음 · 끝이나 문장 부호 앞에서는 두지 않는다.
+ */
+function tidyEmpty(s: string): string {
+  return s
+    .replace(/[(\uFF08][ \t]*\u0000[ \t]*[)\uFF09]/g, EMPTY_MARK)
+    .replace(/[ \t]*[,\uFF0C·\u30FB][ \t]*\u0000|\u0000[ \t]*[,\uFF0C·\u30FB][ \t]*/g, EMPTY_MARK)
+    .replace(/[ \t]*\u0000[ \t]*/g, (m: string, off: number, str: string) => {
+      // 앞에서 이미 지운 자리 표시는 없는 것으로 본다(겹친 자리)
+      const before = str.slice(0, off).replaceAll(EMPTY_MARK, "");
+      const after = str.slice(off + m.length);
+      if (before === "" || before.endsWith("\n")) return "";
+      if (after === "" || after.startsWith(EMPTY_MARK) || /^[\n.,!?)\]~:;…\u3002\uFF0C]/.test(after)) return "";
+      return /[ \t]/.test(m) ? " " : "";
+    });
 }
 
 // ---------------------------------------------------------------- 문자 주소
@@ -188,7 +219,7 @@ export type AnswerRow = {
   balconies: number | null;
   structure: string | null;
   extra_services: string[];
-  area: string;
+  area: string | null;
   sido: string;
   sigungu: string;
   address_detail: string;
@@ -211,7 +242,8 @@ export function requestAnswers(row: AnswerRow): [string, string][] {
   if (row.balconies != null) answers.push(["6. 베란다", `${row.balconies}`]);
   if (row.structure) answers.push(["7. 구조", row.structure]);
   if (row.service === "clean") answers.push(["8. 함께 알아보는 견적", row.extra_services.join(", ") || "없음"]);
-  answers.push(["9. 공급 평수", row.area]);
+  // 에어컨청소 · 줄눈 · 탄성코트는 평수를 묻지 않는다(2026-12-05). 그 줄만 빼고 다른 번호는 그대로
+  if (row.area?.trim()) answers.push(["9. 공급 평수", row.area]);
   answers.push(["10. 주소", `${row.sido} ${row.sigungu} ${row.address_detail}`]);
   answers.push(["11. 원하는 날짜", row.preferred_date]);
   answers.push(["12. 성함", row.customer_name]);

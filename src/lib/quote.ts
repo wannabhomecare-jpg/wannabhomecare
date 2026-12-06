@@ -121,14 +121,25 @@ export const STEP_LABEL: Record<StepId, string> = {
 };
 
 /**
+ * 평수(9번)를 묻지 않는 서비스 — 대표님 2026-12-05: "3개는 평수가 필요없는 상품들이라 평수로 넘어가는거 빼주셔도 될거같아요".
+ * 청소 · 새집증후군은 그대로 묻는다. 아직 서비스를 고르지 않았으면 묻는 쪽으로 센다(첫 화면의 단계 수가 그대로).
+ */
+export const NO_AREA_SERVICES = ["aircon", "grout", "coating"] as const satisfies readonly QuoteService[];
+
+export function asksArea(service: string | undefined): boolean {
+  return !(NO_AREA_SERVICES as readonly string[]).includes(service ?? "");
+}
+
+/**
  * 고른 답에 따라 지나갈 질문 순서.
  * 집 청소: 1 → 2 → 3 → 4·5·6 → 7 → 8 → 9–13
  * 상가청소: 1 → 2 → 3-1 → 8 → 9–13
- * 그 밖의 서비스: 1 → 9–13
+ * 새집증후군: 1 → 9–13
+ * 에어컨청소 · 줄눈 · 탄성코트: 1 → 10–13(평수 없음, 2026-12-05)
  * (14번 완료 화면은 제출 뒤에 보인다)
  */
 export function stepsFor(a: Pick<QuoteAnswers, "service" | "cleanType">): StepId[] {
-  const tail: StepId[] = ["area", "address", "date", "contact", "message"];
+  const tail: StepId[] = [...(asksArea(a.service) ? (["area"] as const) : []), "address", "date", "contact", "message"];
   if (a.service !== "clean") return ["service", ...tail];
   if (!a.cleanType) return ["service", "cleanType", ...tail];
   if (a.cleanType === COMMERCIAL_CLEAN) return ["service", "cleanType", "business", "extras", ...tail];
@@ -189,6 +200,8 @@ export function pruneAnswers(a: QuoteAnswers): QuoteAnswers {
   }
   if (!steps.has("structure")) delete out.structure;
   if (!steps.has("extras")) out.extras = [];
+  // 평수를 묻지 않는 길(에어컨청소 · 줄눈 · 탄성코트)로 바꾸면 적어 둔 평수도 지운다
+  if (!steps.has("area")) delete out.area;
   return out;
 }
 
@@ -201,6 +214,11 @@ export function formatPhone(raw: string): string {
 export function boardServiceLabel(service: string, cleanType: string | null | undefined): string {
   if (service === "clean" && cleanType) return cleanType;
   return QUOTE_SERVICE_LABEL[service as QuoteService] ?? "기타";
+}
+
+/** 관리자 목록의 서비스 칸: '서비스 · 평수'. 평수가 없으면(에어컨청소 · 줄눈 · 탄성코트) 서비스만 */
+export function serviceAreaLine(service: string, cleanType: string | null | undefined, area: string | null | undefined): string {
+  return [boardServiceLabel(service, cleanType), area?.trim()].filter(Boolean).join(" · ");
 }
 
 /** 이름 가리기: 첫 글자 + ○○ (예: 김○○) */

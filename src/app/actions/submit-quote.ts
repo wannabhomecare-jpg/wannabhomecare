@@ -105,7 +105,8 @@ export async function submitQuote(_prev: SubmitQuoteState, formData: FormData): 
     balconies: p.balconies ?? null,
     structure: p.structure ?? null,
     extra_services: p.extras ?? [],
-    area: p.area,
+    // 에어컨청소 · 줄눈 · 탄성코트는 평수를 묻지 않아 비워 둔다(검증에서 이미 뺐다)
+    area: p.area || null,
     sido: p.sido,
     sigungu: p.sigungu,
     address_detail: p.addressDetail,

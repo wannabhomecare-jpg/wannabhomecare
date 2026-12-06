@@ -33,7 +33,8 @@ export type QuoteRequest = {
   balconies: number | null;
   structure: string | null;
   extra_services: string[];
-  area: string;
+  /** 공급 평수(손님이 적은 글자 1–30자). 에어컨청소 · 줄눈 · 탄성코트는 묻지 않아 null(Phase 4d, 2026-12-05 요청) */
+  area: string | null;
   sido: string;
   sigungu: string;
   address_detail: string;

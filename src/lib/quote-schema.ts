@@ -3,6 +3,7 @@
  */
 import { z } from "zod";
 import {
+  asksArea,
   BUILDING_TYPES,
   BUSINESS_TYPES,
   CLEAN_TYPES,
@@ -31,7 +32,8 @@ export const quotePayloadSchema = z
     balconies: z.number().int().min(1).max(6).optional(),
     structure: z.enum(STRUCTURE_TYPES).optional(),
     extras: z.array(z.enum(EXTRA_SERVICES)).max(EXTRA_SERVICES.length).default([]),
-    area: trimmed(30).min(1, "평수를 적어 주세요"),
+    // 평수는 묻는 길(청소 · 새집증후군)에서만 필수다(아래 superRefine 의 isStepComplete). 값이 있으면 1–30자
+    area: trimmed(30).optional(),
     sido: z.enum(["서울", "경기", "인천"]),
     sigungu: trimmed(20).min(1),
     addressDetail: trimmed(100).min(1, "나머지 주소를 적어 주세요"),
@@ -47,6 +49,8 @@ export const quotePayloadSchema = z
         ctx.addIssue({ code: "custom", path: [step], message: `${STEP_LABEL[step]}을(를) 확인해 주세요` });
       }
     }
-  });
+  })
+  // 에어컨청소 · 줄눈 · 탄성코트는 평수를 묻지 않는다(2026-12-05). 예전 화면이 보내 와도 저장하지 않는다
+  .transform((v) => (asksArea(v.service) ? v : { ...v, area: undefined }));
 
 export type QuotePayload = z.infer<typeof quotePayloadSchema>;

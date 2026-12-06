@@ -175,9 +175,7 @@ for (const d of DEVICES) {
       await page.goto(`${BASE}/#quote`, { waitUntil: "load" });
       await ask("어떤 서비스가 필요하세요?");
       await q.getByRole("radio", { name: "줄눈" }).first().click();
-      await ask("공급 평수");
-      await page.getByPlaceholder("예: 34평").fill("34평");
-      await nextBtn();
+      // 줄눈은 평수를 묻지 않는다(2026-12-05): 서비스 다음이 바로 주소
       await ask("작업할 주소");
       await q.getByRole("button", { name: "서울", exact: true }).click();
       await q.getByRole("button", { name: "중구", exact: true }).click();
