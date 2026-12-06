@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useSaving } from "@/components/admin/useSaving";
 import type { PromiseSectionData } from "@/types/database";
 import { savePromise, saveServices } from "./actions";
 
@@ -56,8 +57,8 @@ export function ContentEditor({
   const [services, setServices] = useState(s0);
   const [pMsg, setPMsg] = useState<string | null>(null);
   const [sMsg, setSMsg] = useState<string | null>(null);
-  const [pPending, pStart] = useTransition();
-  const [sPending, sStart] = useTransition();
+  const [pPending, pRun] = useSaving();
+  const [sPending, sRun] = useSaving();
 
   const setCard = (i: number, patch: Partial<PromiseSectionData["cards"][number]>) =>
     setPromise((p) => ({ ...p, cards: p.cards.map((c, k) => (k === i ? { ...c, ...patch } : c)) }));
@@ -116,7 +117,7 @@ export function ContentEditor({
           pending={pPending}
           msg={pMsg}
           onSave={() =>
-            pStart(async () => {
+            void pRun(async () => {
               const r = await savePromise(promise);
               setPMsg(r.ok ? "저장했습니다." : r.error);
             })
@@ -187,7 +188,7 @@ export function ContentEditor({
           pending={sPending}
           msg={sMsg}
           onSave={() =>
-            sStart(async () => {
+            void sRun(async () => {
               const r = await saveServices(services);
               setSMsg(r.ok ? "저장했습니다." : r.error);
             })

@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useSaving } from "@/components/admin/useSaving";
 import { ArrowDown, ArrowUp, Trash2, Undo2 } from "@/components/icons";
 import type { ServiceKey } from "@/lib/services";
 import type { ReviewCaptureData } from "@/types/database";
@@ -42,7 +43,7 @@ function AddReview({ services, onDone }: { services: Svc[]; onDone: (r: MediaRes
   const [label, setLabel] = useState("");
   const [svc, setSvc] = useState<ServiceKey[]>([]);
   const [err, setErr] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, run] = useSaving();
   const [fileKey, setFileKey] = useState(0);
 
   async function pick(file?: File) {
@@ -105,7 +106,7 @@ function AddReview({ services, onDone }: { services: Svc[]; onDone: (r: MediaRes
             if (!bitmap) return;
             if (rects.length === 0 && !confirm("이름과 프로필 사진을 가리셨나요?\n가린 곳이 없습니다. 그대로 저장할까요?")) return;
             setErr(null);
-            start(async () => {
+            void run(async () => {
               try {
                 // 가린 결과만 만든다. 원본은 서버로 보내지 않는다
                 const prepared = await toWebp(bitmap, { rects, name: "review.webp" });
@@ -143,9 +144,9 @@ function AddReview({ services, onDone }: { services: Svc[]; onDone: (r: MediaRes
 function Row({ item, services, first, last, onResult }: { item: ReviewCaptureData; services: Svc[]; first: boolean; last: boolean; onResult: (r: MediaResult<ReviewCaptureData>, ok?: string) => void }) {
   const [label, setLabel] = useState(item.label);
   const [svc, setSvc] = useState<ServiceKey[]>(item.services);
-  const [pending, start] = useTransition();
+  const [pending, run] = useSaving();
   const dirty = label !== item.label || svc.join() !== item.services.join();
-  const act = (fn: () => Promise<MediaResult<ReviewCaptureData>>, ok?: string) => start(async () => onResult(await fn(), ok));
+  const act = (fn: () => Promise<MediaResult<ReviewCaptureData>>, ok?: string) => void run(async () => onResult(await fn(), ok));
   return (
     <li className="grid gap-3 py-4 lg:grid-cols-[280px_1fr_auto] lg:items-center" data-review-row={item.id}>
       <span className="block rounded-lg bg-brand-950 p-2">
