@@ -32,6 +32,7 @@ import {
   type StepId,
 } from "@/lib/quote";
 import { prepareImages } from "@/lib/image-resize";
+import { eulReul } from "@/lib/josa";
 import { OVERSEAS_REFUSAL, PRIVACY_ITEMS, PRIVACY_PURPOSES, PRIVACY_RETENTION } from "@/content/privacy";
 
 const DRAFT_KEY = "wb-quote-draft";
@@ -406,7 +407,8 @@ export function QuoteWizard({ hints, phone, kakaoUrl, preview }: Props) {
         )}
         {serviceLabel && remaining.length > 0 && (
           <p className="mt-4 text-[15px] leading-relaxed text-brand-100">
-            이어서 {remaining.join(", ")}을(를) 차례로 여쭤봅니다.
+            이어서 {remaining.join(", ")}
+            {eulReul(remaining[remaining.length - 1])} 차례로 여쭤봅니다.
           </p>
         )}
         <div className="mt-6 space-y-2.5">

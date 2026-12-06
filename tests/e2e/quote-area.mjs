@@ -9,6 +9,7 @@
  * 4. 청소(집 · 상가) · 새집증후군: 평수 화면이 그대로 나오고 단계 수도 그대로
  * 5. 카테고리 화면의 견적 단추로 미리 골라진 채 열 때: 에어컨청소 · 줄눈 · 탄성코트 → [다음] → 주소, 새집증후군 → 평수, 컬비청소 → 청소 + 컬비청소
  * 6. 관리자: 목록 '서비스' 칸 · 대시보드 '먼저 연락할 견적' · 상세 '답한 내용'(평수 줄만 없음) · 답장 문구({평수} 자리 정리. 'e2e:reply_templates' 에만 쓴다)
+ * 7. (Phase 2h) PC 옆 안내: 에어컨청소 → '이어서 날짜, 연락처를 차례로 여쭤봅니다.', 청소 → '… 연락처를 …'. 괄호 조사 없음(제출하지 않음)
  *
  * 실행: BASE_URL=http://localhost:3200 SITE_CONTENT_NS=e2e node --env-file=.env.local tests/e2e/quote-area.mjs
  * 시험 행 표시: 성함 '시험평수…' + 휴대폰 010-0000-0000. 끝나면 지운다.
@@ -306,6 +307,39 @@ try {
     assert.equal(preview, want);
     await ctx.close();
     return `목록 '${cell}' · 대시보드 ${dashNote} · 답한 내용 ${keys.length}줄(9번만 없음) · 문구 '${preview.slice(0, 40)}…'`;
+  });
+
+  await check("7. PC 옆 안내(Phase 2h): 에어컨청소 · 청소 — 괄호 조사 없이 받침에 맞는 '를'(제출하지 않음)", async () => {
+    const out = [];
+    const noteOf = (page) => page.getByRole("complementary", { name: "선택한 내용" }).locator("p", { hasText: "이어서" });
+    const read = async (page) => (await noteOf(page).innerText()).replace(/\s+/g, " ").trim();
+    {
+      const { ctx, page } = await open(1440);
+      await page.goto(`${BASE}/?r=a7#quote`, { waitUntil: "load" });
+      await ask(page, "어떤 서비스가 필요하세요?");
+      assert.equal(await noteOf(page).count(), 0, "고르기 전에는 옆 안내가 없다");
+      await pick(page, "에어컨청소");
+      await ask(page, "작업할 주소");
+      assert.equal(await read(page), "이어서 날짜, 연락처를 차례로 여쭤봅니다.");
+      out.push(`에어컨청소 '${await read(page)}'`);
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await open(1440);
+      await page.goto(`${BASE}/?r=a8#quote`, { waitUntil: "load" });
+      await ask(page, "어떤 서비스가 필요하세요?");
+      await pick(page, "청소");
+      await ask(page, "청소의 형태");
+      assert.equal(await read(page), "이어서 평수, 주소, 날짜, 연락처를 차례로 여쭤봅니다.");
+      out.push(`청소 '${await read(page)}'`);
+      await pick(page, "이사청소");
+      await ask(page, "건물의 형태");
+      assert.equal(await read(page), "이어서 방 · 화장실 · 베란다, 구조, 함께 알아보는 견적, 평수, 주소, 날짜, 연락처를 차례로 여쭤봅니다.");
+      out.push(`이사청소 다음 '${(await read(page)).slice(0, 24)}…연락처를 …'`);
+      assert.ok(!/을\(를\)|를\(을\)|이\(가\)/.test(await page.locator("#quote").innerText()), "견적 구역에 괄호 조사");
+      await ctx.close();
+    }
+    return out.join(" · ");
   });
 
   await check("콘솔 오류 0", async () => {

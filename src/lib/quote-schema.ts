@@ -14,7 +14,15 @@ import {
   STEP_LABEL,
   stepsFor,
   STRUCTURE_TYPES,
+  type StepId,
 } from "./quote";
+import { eulReul } from "./josa";
+
+/** 답이 빠진 질문 알림. 괄호 조사 대신 항목 이름의 받침에 맞춰 '을' · '를' 하나를 붙인다(Phase 2h) */
+export function stepCheckMessage(step: StepId): string {
+  const label = STEP_LABEL[step];
+  return `${label}${eulReul(label)} 확인해 주세요`;
+}
 
 /** 서버에서 쓰는 검증. 고른 길에 필요한 답이 모두 있어야 통과한다. */
 const trimmed = (max: number) => z.string().trim().max(max);
@@ -46,7 +54,7 @@ export const quotePayloadSchema = z
   .superRefine((v, ctx) => {
     for (const step of stepsFor(v)) {
       if (!isStepComplete(step, { ...v, extras: v.extras ?? [] })) {
-        ctx.addIssue({ code: "custom", path: [step], message: `${STEP_LABEL[step]}을(를) 확인해 주세요` });
+        ctx.addIssue({ code: "custom", path: [step], message: stepCheckMessage(step) });
       }
     }
   })
