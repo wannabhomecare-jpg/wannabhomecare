@@ -32,7 +32,7 @@ const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slic
 const PORT = Number(arg("port") || 3200);
 const BASE = `http://localhost:${PORT}`;
 const REPEAT = ["admin-repeat-content", "admin-repeat-requests", "admin-repeat-category-media", "admin-repeat-before-after", "admin-repeat-reviews", "admin-repeat-cases"];
-const ALL = ["quote-flow", "quote-area", "board-fill", "admin-content", "admin-media", "kirby-ba", "admin-category-media", "admin-alerts", "admin-leads", "source-stats", "admin-notice", "admin-cases", "admin-instagram", ...REPEAT];
+const ALL = ["quote-flow", "quote-area", "board-fill", "admin-content", "admin-media", "kirby-ba", "admin-category-media", "admin-alerts", "admin-leads", "source-stats", "admin-notice", "admin-cases", "admin-instagram", "admin-instagram-link", ...REPEAT];
 const ONLY = (arg("only") || "").split(",").filter(Boolean);
 const TESTS = ONLY.length ? ONLY : ALL;
 for (const t of TESTS) if (!existsSync(`tests/e2e/${t}.mjs`)) throw new Error(`시험 파일 없음: ${t}`);
@@ -107,11 +107,11 @@ async function cleanup() {
   const igGone = await dropTestInstagram(sb);
   const ig = await instagramState(sb);
   const igTestZero = Object.values(ig.test).every((v) => v === 0);
-  const igRealSame = igBefore && ["instagram_connection", "instagram_posts", "files"].every((k) => ig.real[k] === igBefore.real[k]);
+  const igRealSame = igBefore && ["instagram_connection", "instagram_posts", "instagram_connect_links", "files"].every((k) => ig.real[k] === igBefore.real[k]);
   add(
     "인스타그램 시험 줄 · 사진 지우기(실패해도 늘) · 실제 줄 · 사진 그대로",
     igTestZero && igRealSame,
-    `지움 ${igGone.rows}줄 · 사진 ${igGone.files}장 · 남은 시험 줄 ${["instagram_connection", "instagram_posts", "instagram_oauth_states"].map((t) => ig.test[t]).join("/")} · 시험 사진 ${ig.test.files} · 실제 연결 · 게시물 · 사진 ${igRealSame ? "같음" : "다름"}`,
+    `지움 ${igGone.rows}줄 · 사진 ${igGone.files}장 · 남은 시험 줄 ${["instagram_connection", "instagram_posts", "instagram_oauth_states", "instagram_connect_links"].map((t) => ig.test[t]).join("/")} · 시험 사진 ${ig.test.files} · 실제 연결 · 게시물 · 연결 링크 · 사진 ${igRealSame ? "같음" : "다름"}`,
   );
   if (!igTestZero || !igRealSame) failed = true;
 }
@@ -139,7 +139,7 @@ mediaBefore = await mediaOrphans(sb);
   add(
     "시작 전 인스타그램",
     Object.values(igBefore.test).every((v) => v === 0),
-    `시험 줄 ${["instagram_connection", "instagram_posts", "instagram_oauth_states"].map((t) => was.test[t]).join("/")} · 시험 사진 ${was.test.files}${gone.rows || gone.files ? ` → 지움 ${gone.rows}줄 · ${gone.files}장` : ""}`,
+    `시험 줄 ${["instagram_connection", "instagram_posts", "instagram_oauth_states", "instagram_connect_links"].map((t) => was.test[t]).join("/")} · 시험 사진 ${was.test.files}${gone.rows || gone.files ? ` → 지움 ${gone.rows}줄 · ${gone.files}장` : ""}`,
   );
 }
 add("시작 전 전·후 · 후기 · 카테고리 사진", true, `파일 ${mediaBefore.total} · 주인 없는 파일 ${mediaBefore.orphans.length}`);

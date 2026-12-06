@@ -1,6 +1,7 @@
 /**
  * Phase 5 인스타그램 — 실제 주소 읽기 전용 확인. 값을 쓰지 않는다(메타 · 인스타그램에 로그인하지 않고, 버튼을 누르지 않는다).
- *  - 메인의 인스타그램 구역이 DB 상태와 맞다: 연결 줄이 없거나 게시물이 3개보다 적으면 구역 없음(자리표시도 없음),
+ *  - 메인의 인스타그램 구역이 DB 상태와 맞다: 연결 줄이 없거나 게시물이 3개보다 적으면 구역 머리(프로필 · @wannab.homecare · 팔로우)와
+ *    '인스타그램에서 최신 작업 보기' 한 칸만(Phase 4e · 게시물 칸 · 사진 · 자리표시 없음),
  *    있으면 3 · 6 · 9칸 · 사진은 우리 저장소(site-media/instagram/) · 링크는 instagram.com 새 창 ·
  *    방문자 브라우저가 인스타그램 · 페이스북으로 보내는 요청 0 (DB 는 서버 키로 읽기만 한다)
  *  - POST /api/instagram/sync: CRON_SECRET 없이 401
@@ -65,9 +66,23 @@ try {
       const has = await page.locator("#instagram").count();
       let note;
       if (!want || want.tiles === 0) {
-        assert(has === 0, "연결 전인데 구역이 보임");
+        assert(has === 1, "연결 전 구역(머리 + 안내 한 칸)이 없음");
         assert(!(await page.content()).includes("게시물 1<"), "자리표시가 보임");
-        note = `구역 없음(연결 ${want ? (want.connected ? `됨 · 게시물 ${want.posts}개` : "전") : "DB 못 읽음"})`;
+        const sec = page.locator("#instagram");
+        assert((await sec.locator("h2").innerText()).trim() === "@wannab.homecare", "계정 이름");
+        assert((await sec.locator("[data-instagram-sub]").innerText()).trim() === "인스타그램에서 작업 소식을 확인하세요", "설명 줄");
+        assert(!(await sec.innerText()).includes("최신 게시물 9개"), "연결 전인데 '최신 게시물 9개'");
+        const tile = sec.locator("[data-instagram-follow-tile]");
+        assert((await tile.count()) === 1, "안내 칸");
+        assert((await tile.innerText()).includes("인스타그램에서 최신 작업 보기"), "안내 칸 문구");
+        assert((await tile.getAttribute("href")) === "https://www.instagram.com/wannab.homecare" && (await tile.getAttribute("target")) === "_blank", "안내 칸 링크");
+        assert((await sec.locator("[data-instagram-post], li").count()) === 0, "게시물 칸이 보임");
+        assert((await sec.locator("img").count()) === 1, `사진 ${await sec.locator("img").count()}장(프로필 로고 1개만)`);
+        if (SHOTS) {
+          mkdirSync("docs/reports/phase-4e", { recursive: true });
+          await sharp(await sec.screenshot()).webp({ quality: 80 }).toFile(`docs/reports/phase-4e/instagram-guide-live-${width}.webp`);
+        }
+        note = `머리 + 안내 한 칸(연결 ${want ? (want.connected ? `됨 · 게시물 ${want.posts}개` : "전") : "DB 못 읽음"})`;
       } else {
         assert(has === 1, "연결됐는데 구역이 없음");
         await page.locator("#instagram").scrollIntoViewIfNeeded();

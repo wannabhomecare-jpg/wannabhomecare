@@ -19,7 +19,7 @@ export function noticePage(opts: { title: string; lines: string[]; kind: NoticeK
   const body = `<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>${esc(opts.title)} · 워너비홈케어</title>
-<style>body{margin:0;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:${C.bg};color:${C.ink}}
+<style>body{margin:0;word-break:keep-all;overflow-wrap:anywhere;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:${C.bg};color:${C.ink}}
 main{max-width:28rem;margin:12vh auto;padding:1.5rem}h1{font-size:1.35rem;margin:0 0 .75rem}p{line-height:1.6;margin:.25rem 0;color:${C.text}}
 a.btn{display:inline-block;margin-top:1.25rem;background:${C.brand};color:${C.white};font-weight:700;text-decoration:none;padding:.75rem 1.25rem;border-radius:.75rem}</style></head>
 <body><main data-instagram-notice="${opts.kind}"><h1>${esc(opts.title)}</h1>${opts.lines.map((l) => `<p>${esc(l)}</p>`).join("")}${

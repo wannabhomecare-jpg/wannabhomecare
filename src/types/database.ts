@@ -302,6 +302,17 @@ export type InstagramOAuthStateRow = {
   created_at: string;
   expires_at: string;
   used_at: string | null;
+  /** Phase 4e: 연결 링크에서 시작했으면 그 링크의 해시 */
+  link_hash: string | null;
+};
+
+/** Phase 4e — 인스타그램 연결 링크(값은 두지 않고 SHA-256 해시만) */
+export type InstagramConnectLinkRow = {
+  token_hash: string;
+  is_test: boolean;
+  created_at: string;
+  expires_at: string;
+  used_at: string | null;
 };
 
 /** Phase 4c — 작업 사례 사진 한 장(site-media 의 cases/<id>/ 경로) */
@@ -397,8 +408,14 @@ export type Database = {
       };
       instagram_oauth_states: {
         Row: InstagramOAuthStateRow;
-        Insert: Pick<InstagramOAuthStateRow, "value" | "is_test" | "expires_at"> & Partial<Pick<InstagramOAuthStateRow, "created_at" | "used_at">>;
+        Insert: Pick<InstagramOAuthStateRow, "value" | "is_test" | "expires_at"> & Partial<Pick<InstagramOAuthStateRow, "created_at" | "used_at" | "link_hash">>;
         Update: Partial<Pick<InstagramOAuthStateRow, "used_at">>;
+        Relationships: [];
+      };
+      instagram_connect_links: {
+        Row: InstagramConnectLinkRow;
+        Insert: Pick<InstagramConnectLinkRow, "token_hash" | "is_test" | "expires_at"> & Partial<Pick<InstagramConnectLinkRow, "created_at" | "used_at">>;
+        Update: Partial<Pick<InstagramConnectLinkRow, "expires_at" | "used_at">>;
         Relationships: [];
       };
       /** 휴대폰 알림 기기 — 서버 키로만 읽고 쓴다 */

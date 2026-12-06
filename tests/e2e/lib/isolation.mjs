@@ -292,13 +292,14 @@ export async function mediaOrphans(sb) {
  * 실제 쪽은 글자로 적어 두고 시험 전후로 같은지 본다(토큰 암호문도 글자 그대로 비교만 하고 출력하지 않는다).
  */
 export async function instagramState(sb) {
-  const tables = ["instagram_connection", "instagram_posts", "instagram_oauth_states"];
+  // instagram_connect_links(Phase 4e): 실제 링크 줄은 시험이 끝내거나 '씀'으로 바꾸면 안 된다 — 글자 그대로 비교
+  const tables = ["instagram_connection", "instagram_posts", "instagram_oauth_states", "instagram_connect_links"];
   const out = { real: {}, test: {} };
   for (const t of tables) {
     const { data, error } = await sb.from(t).select("*").eq("is_test", false);
     if (error) throw new Error(`${t}: ${error.code}`);
     // 연결 표시는 실제 관리자가 [연결하기]를 누를 때마다 생긴다(시험이 아님): 개수 대신 시험 쪽만 센다
-    out.real[t] = t === "instagram_oauth_states" ? null : JSON.stringify([...data].sort((a, b) => String(a.id ?? a.is_test).localeCompare(String(b.id ?? b.is_test))));
+    out.real[t] = t === "instagram_oauth_states" ? null : JSON.stringify([...data].sort((a, b) => String(a.id ?? a.token_hash ?? a.is_test).localeCompare(String(b.id ?? b.token_hash ?? b.is_test))));
     const { count } = await sb.from(t).select("is_test", { count: "exact", head: true }).eq("is_test", true);
     out.test[t] = count ?? -1;
   }
@@ -311,7 +312,7 @@ export async function instagramState(sb) {
 /** 시험 줄 · 시험 사진을 지운다(실패해도 늘). 지운 수를 돌려준다 */
 export async function dropTestInstagram(sb) {
   let rows = 0;
-  for (const t of ["instagram_posts", "instagram_oauth_states", "instagram_connection"]) {
+  for (const t of ["instagram_posts", "instagram_oauth_states", "instagram_connection", "instagram_connect_links"]) {
     const { data } = await sb.from(t).delete().eq("is_test", true).select("is_test");
     rows += data?.length ?? 0;
   }

@@ -7,7 +7,7 @@ import { Copy, ExternalLink, Play } from "@/components/icons";
 import { InstagramGlyph } from "@/components/icons/BrandLogos";
 import type { AdminState } from "@/lib/instagram/service";
 import { formatDateTimeYMDHM } from "@/lib/time";
-import { disconnectInstagram, refreshInstagram } from "./actions";
+import { createInstagramConnectLink, disconnectInstagram, refreshInstagram, type LinkResult } from "./actions";
 
 const btn =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
@@ -55,7 +55,35 @@ export function InstagramPanel({ initial }: { initial: AdminState }) {
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [refreshing, runRefresh] = useSaving();
   const [disconnecting, runDisconnect] = useSaving();
-  const busy = refreshing || disconnecting;
+  const [linking, runLink] = useSaving();
+  const [link, setLink] = useState<Extract<LinkResult, { ok: true }> | null>(null);
+  const [copied, setCopied] = useState<"idle" | "done" | "fail">("idle");
+  const busy = refreshing || disconnecting || linking;
+
+  const makeLink = () => {
+    if (link && !window.confirm("새 링크를 만들면 전에 만든 링크는 쓸 수 없습니다. 새로 만들까요?")) return;
+    void runLink(async () => {
+      const r = await createInstagramConnectLink();
+      setCopied("idle");
+      if (r.ok) {
+        setLink(r);
+        setMessage(null);
+      } else {
+        setLink(null);
+        setMessage({ ok: false, text: r.message });
+      }
+    });
+  };
+
+  const copyLink = async () => {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link.message);
+      setCopied("done");
+    } catch {
+      setCopied("fail");
+    }
+  };
 
   const refresh = () =>
     void runRefresh(async () => {
@@ -92,6 +120,7 @@ export function InstagramPanel({ initial }: { initial: AdminState }) {
         {state.kind === "disconnected" && (
           <>
             <p className="mt-2 text-sm text-slate-700">아래 단추를 누르고 인스타그램으로 로그인해 허용하면 연결됩니다.</p>
+            <p className="mt-1 text-sm text-slate-700">대표님 휴대폰에서 연결하려면 [연결 링크 만들기]로 링크를 만들어 카카오톡으로 보내 주세요.</p>
             <Guide invite />
           </>
         )}
@@ -144,6 +173,11 @@ export function InstagramPanel({ initial }: { initial: AdminState }) {
               인스타그램 연결하기
             </a>
           )}
+          {(state.kind === "disconnected" || state.kind === "reconnect") && (
+            <button type="button" className={neutral} onClick={makeLink} disabled={busy} data-instagram-link-create>
+              {linking ? "만드는 중…" : "연결 링크 만들기"}
+            </button>
+          )}
           {linked && (
             <button type="button" className={state.kind === "connected" ? primary : neutral} onClick={refresh} disabled={busy} data-instagram-refresh>
               {refreshing ? "가져오는 중…" : "지금 새로 가져오기"}
@@ -155,6 +189,37 @@ export function InstagramPanel({ initial }: { initial: AdminState }) {
             </button>
           )}
         </div>
+
+        {link && (state.kind === "disconnected" || state.kind === "reconnect") && (
+          <div className="mt-4 rounded-xl border border-brand-200 bg-brand-50 p-4" data-instagram-link-box>
+            <p className="text-sm font-bold text-slate-900">카카오톡으로 대표님께 보낼 문장</p>
+            <textarea
+              readOnly
+              value={link.message}
+              rows={4}
+              aria-label="카카오톡으로 보낼 문장과 연결 링크"
+              className="mt-2 w-full resize-none rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900"
+              onFocus={(e) => e.currentTarget.select()}
+              data-instagram-link-text
+            />
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <button type="button" className={primary} onClick={copyLink} data-instagram-link-copy>
+                <Copy size={15} aria-hidden />
+                {copied === "done" ? "복사함" : "복사"}
+              </button>
+              <span className="text-xs text-slate-700" role="status" aria-live="polite">
+                {copied === "done" ? "문장과 링크를 복사했습니다. 카카오톡에 붙여 넣어 주세요." : copied === "fail" ? "위 칸을 길게 눌러 복사해 주세요." : ""}
+              </span>
+            </div>
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-slate-700">
+              <li>
+                이 링크는 <span data-instagram-link-expires>{formatDateTimeYMDHM(link.expiresAt)}</span>까지 쓸 수 있고, 연결에 한 번 쓰면 끝납니다.
+              </li>
+              <li>링크는 지금 한 번만 보입니다. 새로 만들면 전 링크는 쓸 수 없습니다.</li>
+              <li>대표님이 링크를 열고 [인스타그램 연결하기] → 메타 로그인 → [허용]을 누르면 이 화면이 &apos;연결됨&apos;으로 바뀝니다(새로 고침).</li>
+            </ul>
+          </div>
+        )}
 
         <p role="status" aria-live="polite" className="min-h-5 pt-3 text-sm font-semibold" data-instagram-message>
           {message && <span className={message.ok ? "text-success" : "text-live"}>{message.text}</span>}

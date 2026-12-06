@@ -114,16 +114,24 @@ export function storageFiles(): InstagramFiles {
   };
 }
 
-/** 한 번만 쓰는 연결 표시를 넣는다(15분). 하루 지난 표시는 함께 지운다 */
-export async function insertState(nonce: string, expiresAt: Date): Promise<void> {
+/**
+ * 한 번만 쓰는 연결 표시를 넣는다(15분). 하루 지난 표시는 함께 지운다.
+ * linkHash: 연결 링크(Phase 4e)에서 시작했으면 그 링크의 해시 — 연결이 성공하면 그 링크를 '씀'으로 바꾼다.
+ */
+export async function insertState(nonce: string, expiresAt: Date, linkHash: string | null = null): Promise<void> {
   const sb = db();
   await sb.from("instagram_oauth_states").delete().lt("expires_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
-  const { error } = await sb.from("instagram_oauth_states").insert({ value: nonce, is_test: T(), expires_at: expiresAt.toISOString() });
+  const { error } = await sb
+    .from("instagram_oauth_states")
+    .insert({ value: nonce, is_test: T(), expires_at: expiresAt.toISOString(), link_hash: linkHash });
   if (error) throw new Error(`db:${error.code}`);
 }
 
-/** 표시를 한 번 쓴다: 아직 쓰지 않았고 만료 전일 때만 true(동시에 두 번 와도 하나만 true) */
-export async function consumeState(nonce: string, now = new Date()): Promise<boolean> {
+/**
+ * 표시를 한 번 쓴다: 아직 쓰지 않았고 만료 전일 때만 ok(동시에 두 번 와도 하나만 ok).
+ * 그 표시가 연결 링크에서 왔으면 링크 해시도 돌려준다.
+ */
+export async function consumeState(nonce: string, now = new Date()): Promise<{ ok: boolean; linkHash: string | null }> {
   const { data, error } = await db()
     .from("instagram_oauth_states")
     .update({ used_at: now.toISOString() })
@@ -131,7 +139,8 @@ export async function consumeState(nonce: string, now = new Date()): Promise<boo
     .eq("is_test", T())
     .is("used_at", null)
     .gt("expires_at", now.toISOString())
-    .select("value");
+    .select("value, link_hash");
   if (error) throw new Error(`db:${error.code}`);
-  return (data ?? []).length === 1;
+  const rows = data ?? [];
+  return { ok: rows.length === 1, linkHash: rows.length === 1 ? (rows[0].link_hash ?? null) : null };
 }

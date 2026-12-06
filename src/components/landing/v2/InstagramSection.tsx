@@ -4,21 +4,38 @@ import { Container } from "@/components/ui/Container";
 import { InstagramGlyph } from "@/components/icons/BrandLogos";
 import { Copy, Play } from "@/components/icons";
 import { BUSINESS } from "@/lib/business";
-import { IS_PREVIEW } from "@/lib/env";
 import { getInstagramFeed, type FeedPost } from "@/lib/instagram/service";
 
 /**
  * 인스타그램 — 계정 줄 + 최신 게시물 9칸(Phase 5).
- * - 연결돼 있고 옮겨 둔 게시물이 3개 이상일 때만 보인다(3 · 6 · 9개로 끊는다). 아니면 숨긴다.
- * - 미리보기 단계는 연결 전이면 예전처럼 자리표시로 보인다(실제 주소에는 자리표시가 나오지 않는다).
+ * - 연결돼 있고 옮겨 둔 게시물이 3개 이상일 때 게시물 칸이 보인다(3 · 6 · 9개로 끊는다).
+ * - 그 전(연결 전 · 게시물 3개 미만)에는 구역 머리(프로필 · @wannab.homecare · 팔로우)와
+ *   '인스타그램에서 최신 작업 보기' 안내 한 칸만 보인다(Phase 4e, 단계와 상관없이 같다).
+ *   게시물처럼 보이는 그림이나 '게시물 1 – 9' 자리 칸은 넣지 않는다. 그림이 없어 화면이 무거워지지 않는다.
  * - 사진은 우리 저장소(site-media 의 instagram/)에서 온다. 방문자 브라우저는 인스타그램 · 페이스북 서버를 부르지 않는다.
- *   칸을 누르면 그 게시물이 새 창으로 열린다(링크일 뿐 미리 불러오지 않는다).
+ *   칸을 누르면 그 게시물(안내 칸은 프로필)이 새 창으로 열린다(링크일 뿐 미리 불러오지 않는다).
  */
 export async function InstagramSection() {
   const posts = await getInstagramFeed();
-  if (!posts) return IS_PREVIEW ? <Frame>{placeholder}</Frame> : null;
+  if (!posts) {
+    return (
+      <Frame connected={false}>
+        <a
+          href={BUSINESS.instagramUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-instagram-follow-tile
+          className="mt-5 flex min-h-24 items-center justify-center gap-2.5 rounded-xl bg-brand-100 px-4 py-6 text-base font-bold text-brand-800 outline-offset-2 transition hover:bg-brand-200 focus-visible:outline-2 focus-visible:outline-brand-600 sm:text-lg"
+        >
+          <InstagramGlyph aria-hidden className="size-6 shrink-0" />
+          <span>인스타그램에서 최신 작업 보기</span>
+          <span className="sr-only"> (새 창)</span>
+        </a>
+      </Frame>
+    );
+  }
   return (
-    <Frame>
+    <Frame connected>
       <ul data-instagram-grid={posts.length} className={`mt-5 grid grid-cols-3 gap-2 sm:gap-3 ${GRID[posts.length as 3 | 6 | 9]}`}>
         {posts.map((p) => (
           <Tile key={p.id} post={p} />
@@ -60,18 +77,7 @@ function Tile({ post }: { post: FeedPost }) {
   );
 }
 
-const placeholder = (
-  <ul className="mt-5 grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-9">
-    {Array.from({ length: 9 }).map((_, i) => (
-      <li key={i} className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-xl bg-brand-100 text-brand-800">
-        <InstagramGlyph aria-hidden className="size-6" />
-        <span className="text-[13px] font-bold">게시물 {i + 1}</span>
-      </li>
-    ))}
-  </ul>
-);
-
-function Frame({ children }: { children: ReactNode }) {
+function Frame({ children, connected }: { children: ReactNode; connected: boolean }) {
   return (
     <section id="instagram" aria-labelledby="instagram-title" className="scroll-mt-24 border-b border-slate-200 bg-white py-12 md:py-16">
       <Container>
@@ -83,7 +89,9 @@ function Frame({ children }: { children: ReactNode }) {
             <h2 id="instagram-title" className="truncate text-lg font-black text-brand-900 sm:text-xl">
               @{BUSINESS.instagramHandle}
             </h2>
-            <p className="text-[13px] text-slate-600 sm:text-[15px]">인스타그램 최신 게시물 9개 · 자동 업데이트</p>
+            <p className="text-[13px] text-slate-600 sm:text-[15px]" data-instagram-sub>
+              {connected ? "인스타그램 최신 게시물 9개 · 자동 업데이트" : "인스타그램에서 작업 소식을 확인하세요"}
+            </p>
           </div>
           <a
             href={BUSINESS.instagramUrl}

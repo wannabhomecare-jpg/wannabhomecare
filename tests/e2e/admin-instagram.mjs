@@ -7,7 +7,7 @@
  *  - 새 게시물 1개 + [지금 새로 가져오기] → 맨 앞이 바뀌고 아홉 번째가 빠진다(줄 · 파일 삭제) · 1분 안에 또 누르면 안내
  *  - 토큰 만료 응답 → '다시 연결 필요' · 대시보드 안내 · 구역은 그대로
  *  - 취소로 돌아온 화면 · 다른 계정 화면 · 다시 쓴 state · 위조 state · 쿠키 없이 돌아와도 연결
- *  - [연결 끊기] → 줄 0 · 파일 0 · 구역 숨김(이 로컬 빌드는 미리보기 단계라 자리표시로 돌아간다)
+ *  - [연결 끊기] → 줄 0 · 파일 0 · 메인은 연결 전 모습(구역 머리 + '인스타그램에서 최신 작업 보기' 한 칸, Phase 4e)
  *  나. 토큰 옮기기 스크립트(scripts/instagram-seed.mjs) → 같은 결과 · 다른 계정 토큰은 저장하지 않음
  *  - 코드가 부른 메타 주소는 로그인 · 코드 교환 · 계정 확인 · 게시물 목록 · 토큰 상태 · 사진뿐
  *
@@ -87,7 +87,12 @@ async function mainState(page) {
   if (grid) return `grid:${grid}`;
   const sec = await page.locator("#instagram").count();
   if (!sec) return "hidden";
-  return (await page.locator("#instagram").innerText()).includes("게시물 1") ? "placeholder" : "other";
+  const text = await page.locator("#instagram").innerText();
+  if (text.includes("게시물 1")) return "placeholder";
+  // 연결 전(Phase 4e): 머리 + 안내 한 칸만, 게시물 칸 · 사진 없음
+  const tile = await page.locator("[data-instagram-follow-tile]").count();
+  const posts = await page.locator("#instagram [data-instagram-post], #instagram li").count();
+  return tile === 1 && posts === 0 && text.includes("인스타그램에서 작업 소식을 확인하세요") ? "guide" : "other";
 }
 async function waitMain(page, want, ms = 45000) {
   let last = "";
@@ -137,14 +142,15 @@ try {
     return ap.locator("[data-instagram-notice]").getAttribute("data-instagram-notice");
   };
 
-  await check("시작: 시험 줄 0 · 관리자 '연결 전'(안내 두 줄 · 연결 단추) · 메인은 자리표시(이 로컬 빌드는 미리보기 단계)", async () => {
+  await check("시작: 시험 줄 0 · 관리자 '연결 전'(안내 두 줄 · 연결 단추 · 연결 링크 단추) · 메인은 머리 + 안내 한 칸", async () => {
     const st = await openAdmin();
     assert(st === "disconnected", `상태 ${st}`);
     const guide = await ap.locator("[data-instagram-guide] li").allInnerTexts();
     assert(guide.length === 2 && guide[0].includes("테스터 초대") && guide[1].includes("카카오톡"), `안내 ${guide.join(" / ")}`);
     assert((await ap.locator("[data-instagram-connect]").innerText()).includes("인스타그램 연결하기"), "연결 단추");
+    assert((await ap.locator("[data-instagram-link-create]").innerText()).includes("연결 링크 만들기"), "연결 링크 단추");
     await shot(ap, "admin-instagram-before-390.webp");
-    const m = await waitMain(await admin.newPage(), "placeholder", 20000);
+    const m = await waitMain(await admin.newPage(), "guide", 20000);
     return `연결 전 · 메인 ${m}`;
   });
 
@@ -404,7 +410,7 @@ try {
   });
 
   // ---------- 연결 끊기 ----------
-  await check("[연결 끊기] → 연결 줄 0 · 게시물 줄 0 · 사진 0 · 메인은 자리표시로(미리보기 단계)", async () => {
+  await check("[연결 끊기] → 연결 줄 0 · 게시물 줄 0 · 사진 0 · 메인은 머리 + 안내 한 칸으로", async () => {
     await fetched();
     await openAdmin();
     const btn = ap.locator("[data-instagram-disconnect]");
@@ -413,7 +419,7 @@ try {
     assert((await ap.locator("[data-instagram-state]").getAttribute("data-instagram-state")) === "disconnected", "관리자 상태");
     assert(!(await db.conn()) && (await db.posts()).length === 0 && (await db.files()).length === 0, "줄 · 사진이 남음");
     const page = await admin.newPage();
-    const m = await waitMain(page, "placeholder");
+    const m = await waitMain(page, "guide");
     await page.close();
     return `줄 0 · 사진 0 · 메인 ${m}`;
   });
