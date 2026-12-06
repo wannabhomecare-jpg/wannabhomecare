@@ -13,19 +13,23 @@
  *  7. (Phase 4c) 격리 서버가 올린 방문 · 들어온 곳 숫자는 시험 날짜(2000-01-01)에만 있다. 시작 전과 끝난 뒤 그 날짜 줄을 지우고 0줄인지 본다
  *  8. (Phase 4c 5단계) 작업 사례: 격리 서버는 시험 표시 줄(is_test=true)만 만든다. 시작 전과 끝난 뒤 시험 줄과 그 사진을 지우고,
  *     시험 줄 0 · 시험 사진 0 · 어느 줄에도 없는 사진 0 인지 본다. 실제 줄 수와 실제 사진 수는 시험 전과 같아야 한다
+ *  9. (Phase 4c 보완 1) 전·후 · 후기 · 카테고리 사진: 'e2e:' 키를 지운 뒤 어느 키도 가리키지 않는 파일(시험이 남긴 사진)이
+ *     시작 전보다 늘지 않았는지 본다(세기만 한다. 지우지 않는다)
  *
  * 실행: npm run test:e2e
  *       node --env-file=.env.local tests/e2e/run-isolated.mjs [--only=quote-flow,admin-media] [--port=3200]
+ *       '연달아 저장' 시험(admin-repeat-*)만 3번: npm run test:e2e:repeat
  * 실제 주소 · 프리뷰 주소에서는 읽기만 하는 확인만 한다: npm run test:e2e:live
  */
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { adminClient, caseState, copyRealToNs, diffReal, dropNsKeys, dropTestCases, dropTestDayStats, freshPages, isIsolatedServer, isRealKey, NS, REAL_EXACT, servedBuildId, snapshotReal, TEST_STATS_DAY, testDayStatCount, testQuotes } from "./lib/isolation.mjs";
+import { adminClient, caseState, copyRealToNs, diffReal, dropNsKeys, dropTestCases, dropTestDayStats, freshPages, isIsolatedServer, isRealKey, mediaOrphans, NS, REAL_EXACT, servedBuildId, snapshotReal, TEST_STATS_DAY, testDayStatCount, testQuotes } from "./lib/isolation.mjs";
 
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const PORT = Number(arg("port") || 3200);
 const BASE = `http://localhost:${PORT}`;
-const ALL = ["quote-flow", "admin-content", "admin-media", "admin-category-media", "admin-alerts", "admin-leads", "source-stats", "admin-notice", "admin-cases"];
+const REPEAT = ["admin-repeat-content", "admin-repeat-requests", "admin-repeat-category-media", "admin-repeat-before-after", "admin-repeat-reviews", "admin-repeat-cases"];
+const ALL = ["quote-flow", "admin-content", "admin-media", "admin-category-media", "admin-alerts", "admin-leads", "source-stats", "admin-notice", "admin-cases", ...REPEAT];
 const ONLY = (arg("only") || "").split(",").filter(Boolean);
 const TESTS = ONLY.length ? ONLY : ALL;
 for (const t of TESTS) if (!existsSync(`tests/e2e/${t}.mjs`)) throw new Error(`시험 파일 없음: ${t}`);
@@ -41,6 +45,8 @@ let server = null;
 let failed = false;
 /** 시험 전 작업 사례 상태(실제 줄 · 실제 사진 수가 끝난 뒤에도 같아야 한다) */
 let casesBefore = null;
+/** 시험 전 전·후 · 후기 · 카테고리 폴더의 주인 없는 사진(끝난 뒤 늘면 안 된다) */
+let mediaBefore = null;
 
 async function stopServer() {
   if (!server || server.exitCode !== null) return;
@@ -83,6 +89,15 @@ async function cleanup() {
     `지움 ${gone.rows}줄 · 사진 ${gone.files}장 · 남은 시험 줄 ${cs.testRows} · 시험 사진 ${cs.testFiles} · 주인 없는 사진 ${cs.strayFiles} · 실제 줄 ${casesBefore?.realRows} → ${cs.realRows} · 실제 사진 ${casesBefore?.realFiles} → ${cs.realFiles}`,
   );
   if (!casesOk) failed = true;
+  // 전·후 · 후기 · 카테고리 사진: 'e2e:' 키를 지운 뒤라 시험 사진은 어느 키도 가리키지 않는다
+  const media = await mediaOrphans(sb);
+  const extra = mediaBefore ? media.orphans.filter((p) => !mediaBefore.orphans.includes(p)) : media.orphans;
+  add(
+    "전·후 · 후기 · 카테고리: 시험 사진 0(주인 없는 파일이 늘지 않음)",
+    extra.length === 0,
+    `파일 ${mediaBefore?.total} → ${media.total} · 주인 없는 파일 ${mediaBefore?.orphans.length} → ${media.orphans.length}${extra.length ? ` · 새로 남은 것 ${extra.slice(0, 5).join(", ")}` : ""}`,
+  );
+  if (extra.length) failed = true;
 }
 for (const sig of ["SIGINT", "SIGTERM"]) {
   process.on(sig, async () => {
@@ -100,6 +115,8 @@ function run(cmd, args, env) {
 }
 
 const before = await snapshotReal(sb);
+mediaBefore = await mediaOrphans(sb);
+add("시작 전 전·후 · 후기 · 카테고리 사진", true, `파일 ${mediaBefore.total} · 주인 없는 파일 ${mediaBefore.orphans.length}`);
 // 작업 사례: 예전 시험이 남긴 시험 줄 · 사진이 있으면 먼저 지운다(실제 배포는 시험 줄을 읽지 않는다)
 const casesWas = await caseState(sb);
 const casesDropped = await dropTestCases(sb);

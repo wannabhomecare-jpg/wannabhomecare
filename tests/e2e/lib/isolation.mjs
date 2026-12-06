@@ -257,3 +257,32 @@ export async function dropTestCases(sb) {
   if (e3) throw new Error(`시험 사례 지우기 실패: ${e3.message}`);
   return { rows: gone?.length ?? 0, files };
 }
+
+// ============================================================
+// 전·후 사진 · 고객 후기 · 카테고리 사진(Phase 4c 보완 1)
+// 사진은 site-media 의 before-after/<서비스>/ · reviews/ · category/<카테고리>/ 에 있고, site_content 의 값이 가리킨다.
+// '주인 없는 사진' = 어느 키의 값도 가리키지 않는 파일. 시험이 남긴 사진이 있으면 늘어난다.
+// 세기만 하고 지우지 않는다(실제 파일일 수 있다).
+// ============================================================
+const MEDIA_ROOTS = ["before-after", "reviews", "category"];
+
+async function listTree(sb, prefix, depth) {
+  const { data, error } = await sb.storage.from(CASE_BUCKET).list(prefix, { limit: 1000 });
+  if (error) throw new Error(`${prefix}/ 목록 읽기 실패: ${error.message}`);
+  const out = [];
+  for (const f of data ?? []) {
+    if (f.id !== null) out.push(`${prefix}/${f.name}`);
+    else if (depth > 0) out.push(...(await listTree(sb, `${prefix}/${f.name}`, depth - 1)));
+  }
+  return out;
+}
+
+/** 전·후 · 후기 · 카테고리 폴더에서 어느 키의 값도 가리키지 않는 파일(경로 목록) */
+export async function mediaOrphans(sb) {
+  const { data, error } = await sb.from("site_content").select("key, value");
+  if (error) throw new Error(`site_content 읽기 실패: ${error.message}`);
+  const ref = JSON.stringify(data.map((r) => r.value));
+  const files = [];
+  for (const root of MEDIA_ROOTS) files.push(...(await listTree(sb, root, 1)));
+  return { total: files.length, orphans: files.filter((p) => !ref.includes(p)) };
+}
