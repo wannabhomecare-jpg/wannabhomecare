@@ -21,16 +21,27 @@ let failed = false;
 const errors = [];
 
 const browser = await chromium.launch();
-const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
-await ctx.route(/\/api\/visit(\?|$)/, (route) => route.fulfill({ status: 204, body: "" }));
-await ctx.addInitScript(() => {
-  navigator.sendBeacon = () => false;
-});
-const page = await ctx.newPage();
-page.on("pageerror", (e) => errors.push(String(e).slice(0, 160)));
-page.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 160)));
+/**
+ * 서비스마다 새 브라우저 문맥을 연다. 세션 저장소가 비어 있어 앞 서비스의 임시 저장(wb-quote-draft)이 되살아나지 않는다.
+ * (같은 탭에서 지우고 다시 불러오면, 지운 뒤에 견적 화면이 임시 저장을 다시 써서 첫 화면이 안 나올 때가 있었다)
+ */
+async function open(width) {
+  const mobile = width < 768;
+  const ctx = await browser.newContext({
+    viewport: { width, height: mobile ? 844 : 900 },
+    ...(mobile ? { isMobile: true, hasTouch: true } : {}),
+    reducedMotion: "reduce",
+  });
+  await ctx.route(/\/api\/visit(\?|$)/, (route) => route.fulfill({ status: 204, body: "" }));
+  await ctx.addInitScript(() => {
+    navigator.sendBeacon = () => false;
+  });
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => errors.push(`${width} ${String(e).slice(0, 160)}`));
+  page.on("console", (m) => m.type() === "error" && errors.push(`${width} ${m.text().slice(0, 160)}`));
+  return { ctx, page, q: page.locator("#quote") };
+}
 
-const q = page.locator("#quote");
 const state = {};
 /** 견적 카드 + '선택한 내용'의 글자(옆 안내 한 줄은 가림) */
 const quoteText = (p) =>
@@ -61,10 +72,9 @@ const CASES = [
 
 try {
   for (const [svc, nextTitle, steps] of CASES) {
+    const { ctx, page, q } = await open(390);
     try {
       await page.goto(`${BASE}/?live-area=${Date.now()}#quote`, { waitUntil: "load" });
-      await page.evaluate(() => sessionStorage.clear());
-      await page.reload({ waitUntil: "load" });
       await q.locator("h3").filter({ hasText: "어떤 서비스가 필요하세요?" }).waitFor({ timeout: 15000 });
       state["390 첫 화면"] = await quoteText(page);
       await q.getByRole("radio", { name: svc, exact: false }).first().click();
@@ -78,25 +88,17 @@ try {
     } catch (e) {
       failed = true;
       rows.push(`| ${svc} → 다음 화면 | 실패 | ${String(e?.message ?? e).split("\n")[0].slice(0, 200)} |`);
+    } finally {
+      await ctx.close();
     }
   }
 
   // PC 1440: 옆 안내(Phase 2h). 서비스만 고르고 다음 화면을 읽는다(제출하지 않음)
-  const pc = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
-  await pc.route(/\/api\/visit(\?|$)/, (route) => route.fulfill({ status: 204, body: "" }));
-  await pc.addInitScript(() => {
-    navigator.sendBeacon = () => false;
-  });
-  const pp = await pc.newPage();
-  pp.on("pageerror", (e) => errors.push(`1440 ${String(e).slice(0, 160)}`));
-  pp.on("console", (m) => m.type() === "error" && errors.push(`1440 ${m.text().slice(0, 160)}`));
-  const pq = pp.locator("#quote");
-  const note = pp.getByRole("complementary", { name: "선택한 내용" }).locator("p", { hasText: "이어서" });
   for (const [svc, nextTitle] of CASES) {
+    const { ctx: pc, page: pp, q: pq } = await open(1440);
+    const note = pp.getByRole("complementary", { name: "선택한 내용" }).locator("p", { hasText: "이어서" });
     try {
       await pp.goto(`${BASE}/?live-note=${Date.now()}#quote`, { waitUntil: "load" });
-      await pp.evaluate(() => sessionStorage.clear());
-      await pp.reload({ waitUntil: "load" });
       await pq.locator("h3").filter({ hasText: "어떤 서비스가 필요하세요?" }).waitFor({ timeout: 15000 });
       state["1440 첫 화면"] = await quoteText(pp);
       const before = await note.count();
@@ -111,9 +113,10 @@ try {
     } catch (e) {
       failed = true;
       rows.push(`| 1440 ${svc} → 옆 안내 | 실패 | ${String(e?.message ?? e).split("\n")[0].slice(0, 200)} |`);
+    } finally {
+      await pc.close();
     }
   }
-  await pc.close();
 
   rows.push(`| 콘솔 오류 | ${errors.length ? "실패" : "통과"} | ${errors.length ? errors.slice(0, 2).join(" / ") : "0"} |`);
   if (errors.length) failed = true;
