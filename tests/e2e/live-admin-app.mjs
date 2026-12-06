@@ -5,6 +5,7 @@
  *  3단계: 대시보드 '어디서 오셨나' · '견적 문의 어디까지 가나' · '정확히 세는 주소'
  *  4단계: 안내 띠 · 채널 — 값이 비어 있으면 공개 화면에 흔적 0, 관리자 화면은 빈 상태(저장 단추를 누르지 않는다)
  *  5단계: 작업 사례 — 관리자 목록 · 새 작업 사례 화면이 열린다(사진을 고르거나 저장하지 않는다). 공개 화면 확인은 live-cases.mjs
+ *  보완 1: 4c 전 관리자 화면 9곳이 열리고 가만히 있을 때 저장 단추 · 칸이 눌리는 상태다(누르지 않는다)
  *
  * 값을 쓰지 않는다. 버튼(전화 · 문자 · 저장)을 누르지 않고, 서비스 워커를 등록하지 않는다.
  * 실제 문의의 성함 · 연락처는 읽거나 찍지 않는다(개수 · 속성만 본다).
@@ -252,6 +253,42 @@ try {
       assert.deepEqual(errors, []);
       await ctx.close();
       return `${order.join(" → ")} · 들어온 곳 ${lines}줄 · 견적 진행 ${few ? "'아직 숫자가 적습니다.'" : `${steps.length}칸`} · 정확히 세는 주소 6개`;
+    });
+
+    // 보완 1: 4c 전부터 있던 관리자 화면이 열리고, 가만히 있을 때 저장 단추 · 칸이 눌리는 상태다(누르지 않는다)
+    await check("보완 1: 4c 전 관리자 화면 9곳이 열리고 저장 단추가 눌리는 상태(읽기만, 누르지 않음)", async () => {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(String(e).slice(0, 160)));
+      page.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 160)));
+      await login(page);
+      const SCREENS = [
+        ["/admin/hero", "button", /^저장$/],
+        ["/admin/content", "button", /^저장$/],
+        ["/admin/categories?c=clean", "button", /^저장$/],
+        ["/admin/category-media?c=clean", "input[type=file]", null],
+        ["/admin/before-after", "a", /새 짝 만들기/],
+        ["/admin/reviews", "input[type=file]", null],
+        ["/admin/live-board", "[role=switch]", null],
+        ["/admin", "[data-sync-test]", /^시험 보내기$/],
+        ["/admin/cases", "[data-case-new]", null],
+      ];
+      const out = [];
+      for (const [path, sel, name] of SCREENS) {
+        const r = await page.goto(bust(path), { waitUntil: "load" });
+        assert.equal(r?.status(), 200, path);
+        let loc = page.locator(`main ${sel}`);
+        if (name) loc = loc.filter({ hasText: name });
+        const n = await loc.count();
+        assert.ok(n > 0, `${path}: ${sel} 없음`);
+        const on = await loc.evaluateAll((els) => els.filter((e) => !e.disabled).length);
+        assert.equal(on, n, `${path}: 꺼진 것 ${n - on}개`);
+        out.push(`${path.replace("/admin", "") || "대시보드"} ${n}`);
+      }
+      assert.deepEqual(errors, []);
+      await ctx.close();
+      return `${out.join(" · ")} · 콘솔 오류 0`;
     });
   }
 } finally {
