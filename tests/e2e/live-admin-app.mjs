@@ -280,6 +280,8 @@ try {
         assert.equal(r?.status(), 200, path);
         let loc = page.locator(`main ${sel}`);
         if (name) loc = loc.filter({ hasText: name });
+        // 화면이 늦게 이어 보내질 때(불러오는 중 화면)가 있어, 세기 전에 그 단추 · 칸이 뜰 때까지 기다린다
+        await loc.first().waitFor({ state: "attached", timeout: 15000 }).catch(() => {});
         const n = await loc.count();
         assert.ok(n > 0, `${path}: ${sel} 없음`);
         const on = await loc.evaluateAll((els) => els.filter((e) => !e.disabled).length);
