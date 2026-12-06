@@ -12,7 +12,7 @@ import { NoticeBar } from "./NoticeBar";
 
 /**
  * 사이트 헤더 — 상단 띠(PC) + 메인 헤더.
- * 띠: [무료 견적] 365일 상담 가능 · 대표번호
+ * 띠: [무료 견적] 365일 상담, 작업 가능 · 대표번호(문구는 대표님 2026-12-05 요청)
  * 메인: [가로 로고 | 한 줄]   [메뉴 6개] [전화]
  * 메뉴 6개는 카테고리 화면(/<slug>)으로 간다. 지금 화면의 메뉴는 강조하고 aria-current="page" 를 단다.
  * Phase 4c: 헤더 위에 안내 띠(관리자에서 켰을 때만, 헤더와 함께 고정되지 않고 같이 올라간다).
@@ -30,7 +30,7 @@ export async function Header({ current, withNotice = true }: { current?: Service
       <div className="hidden bg-brand-700 md:block">
         <Container className="flex h-9 items-center justify-center gap-3 text-[13px] font-bold">
           <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-brand-700">무료 견적</span>
-          <span className="text-white">365일 상담 가능</span>
+          <span className="text-white">365일 상담, 작업 가능</span>
           {phone && (
             <>
               <span aria-hidden className="text-brand-300">
