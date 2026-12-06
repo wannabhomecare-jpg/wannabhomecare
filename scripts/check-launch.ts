@@ -7,7 +7,6 @@ import path from "node:path";
 import { DEFAULT_SERVICES } from "../src/lib/services";
 import { DEFAULT_HERO_SLIDES } from "../src/lib/site-content";
 import { normalizeKakao, normalizePhone } from "../src/lib/contact";
-import { INSTAGRAM_CONNECTED } from "../src/lib/visibility";
 import { CATEGORIES, listDrafts } from "../src/content/categories";
 import { normalizeBeforeAfter, publishedBeforeAfter } from "../src/lib/media-items";
 import { imageMetaProblems, mp4Info } from "./lib/media-meta.mjs";
@@ -174,8 +173,9 @@ export async function runLaunchChecks(
   notes.push(
     "공개된 후기 캡처 수는 DB 에서 확인합니다. 0건이면 오픈 단계에서 후기 블록이 숨겨집니다.",
   );
-  if (!INSTAGRAM_CONNECTED)
-    notes.push("인스타그램 연동 전입니다. 오픈 단계에서 인스타그램 블록이 숨겨집니다.");
+  notes.push(
+    "인스타그램 구역은 연결돼 있고 옮겨 둔 게시물이 3개 이상일 때만 보입니다(상태: 관리자 › 사이트 설정 › 인스타그램).",
+  );
   notes.push("사람이 확인할 항목은 docs/launch-checklist.md 에 있습니다.");
 
   return { fails: out, notes };

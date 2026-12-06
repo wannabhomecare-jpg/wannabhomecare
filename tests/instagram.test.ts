@@ -78,6 +78,16 @@ test("고르기: 최신순 · 같은 게시물 한 번 · instagram.com 이 아�
   );
 });
 
+test("고르기: http 그림은 격리 서버의 가짜 메타 주소(testOrigin)일 때만 받는다", () => {
+  const fake = "http://127.0.0.1:3299";
+  const m = media(3, (i) => ({ media_url: i === 0 ? `${fake}/img/1.jpg` : i === 1 ? "http://127.0.0.1:9999/img/2.jpg" : "http://a.cdninstagram.com/3.jpg" }));
+  assert.deepEqual(pickPosts(m).map((x) => x.id), []);
+  assert.deepEqual(
+    pickPosts(m, 9, fake).map((x) => x.imageUrl),
+    [`${fake}/img/1.jpg`],
+  );
+});
+
 test("칸 수: 3개보다 적으면 0(숨김), 그 위로는 3 · 6 · 9 로 끊는다", () => {
   assert.deepEqual(
     [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 25].map(visibleCount),

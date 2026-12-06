@@ -21,6 +21,7 @@ import {
   GalleryHorizontalEnd,
   MessageSquareText,
 } from "@/components/icons";
+import { InstagramGlyph } from "@/components/icons/BrandLogos";
 
 type NavItem = { href: string; label: string; group?: string; icon: ReactNode };
 
@@ -70,6 +71,12 @@ const NAV: NavItem[] = [
     label: "고객 후기",
     group: "사이트 설정",
     icon: <MessageCircle size={17} />,
+  },
+  {
+    href: "/admin/instagram",
+    label: "인스타그램",
+    group: "사이트 설정",
+    icon: <InstagramGlyph aria-hidden className="size-[17px]" />,
   },
   {
     href: "/admin/cases",

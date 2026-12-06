@@ -8,7 +8,7 @@
  * - 요청 주소는 기록하지 않는다(메타 사진 주소에는 서명 값이 들어 있다).
  */
 import sharp from "sharp";
-import { metaHosts } from "./config";
+import { fakeMetaOrigin } from "./config";
 
 export const IMAGE_MAX_BYTES = 15 * 1024 * 1024;
 export const IMAGE_TIMEOUT_MS = 10_000;
@@ -26,8 +26,8 @@ export function imageHostAllowed(url: string, env: Record<string, string | undef
   } catch {
     return false;
   }
-  const hosts = metaHosts(env);
-  if (hosts.fake) return url.startsWith(`${new URL(hosts.graph).origin}/`);
+  const fake = fakeMetaOrigin(env);
+  if (fake) return url.startsWith(`${fake}/`);
   if (u.protocol !== "https:") return false;
   const h = u.hostname.toLowerCase();
   return h.endsWith(".cdninstagram.com") || h.endsWith(".fbcdn.net");

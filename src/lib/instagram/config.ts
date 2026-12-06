@@ -32,6 +32,12 @@ export function metaHosts(env: Env = process.env): MetaHosts {
   return { graph: GRAPH_HOST, dialog: DIALOG_URL, fake: false };
 }
 
+/** 격리 서버가 가짜 메타 서버를 쓸 때 그 origin(사진 주소 허용용). 실제 배포 · 평소에는 null */
+export function fakeMetaOrigin(env: Env = process.env): string | null {
+  const h = metaHosts(env);
+  return h.fake ? new URL(h.graph).origin : null;
+}
+
 export type MetaApp = { appId: string; appSecret: string; configId: string };
 
 /** 메타 앱 값 3개. 하나라도 없으면 null('설정 전') */

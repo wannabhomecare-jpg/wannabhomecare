@@ -49,15 +49,21 @@ export function permalinkOk(v: string | undefined): string | null {
   return host === "instagram.com" || host === "www.instagram.com" ? u : null;
 }
 
+/** 그림 주소: https 만. 격리 서버 시험에서만 가짜 메타 서버 주소(testOrigin, http://127.0.0.1:<포트>)도 받는다 */
+function imageUrl(v: string | undefined, testOrigin: string | null): string | null {
+  if (testOrigin && v?.startsWith(`${testOrigin}/`)) return v;
+  return httpsUrl(v);
+}
+
 /** 그 게시물에서 쓸 그림 주소 */
-export function imageOf(m: GraphMedia): string | null {
+export function imageOf(m: GraphMedia, testOrigin: string | null = null): string | null {
   switch (m.media_type) {
     case "IMAGE":
-      return httpsUrl(m.media_url);
+      return imageUrl(m.media_url, testOrigin);
     case "CAROUSEL_ALBUM":
-      return httpsUrl(m.media_url) ?? httpsUrl(m.thumbnail_url);
+      return imageUrl(m.media_url, testOrigin) ?? imageUrl(m.thumbnail_url, testOrigin);
     case "VIDEO":
-      return httpsUrl(m.thumbnail_url);
+      return imageUrl(m.thumbnail_url, testOrigin);
     default:
       return null;
   }
@@ -70,7 +76,7 @@ export function captionHead(caption: string | undefined, max = 200): string | nu
   return [...c].slice(0, max).join("");
 }
 
-export function pickPosts(media: GraphMedia[], max = MAX_POSTS): PickedPost[] {
+export function pickPosts(media: GraphMedia[], max = MAX_POSTS, testOrigin: string | null = null): PickedPost[] {
   const out: PickedPost[] = [];
   const seen = new Set<string>();
   const sorted = [...media]
@@ -80,14 +86,14 @@ export function pickPosts(media: GraphMedia[], max = MAX_POSTS): PickedPost[] {
     if (out.length >= max) break;
     if (!m.id || !/^[0-9A-Za-z_]{1,64}$/.test(m.id) || seen.has(m.id)) continue;
     if (!TYPES.has(m.media_type as MediaType)) continue;
-    const imageUrl = imageOf(m);
+    const image = imageOf(m, testOrigin);
     const permalink = permalinkOk(m.permalink);
-    if (!imageUrl || !permalink) continue;
+    if (!image || !permalink) continue;
     seen.add(m.id);
     out.push({
       id: m.id,
       mediaType: m.media_type as MediaType,
-      imageUrl,
+      imageUrl: image,
       permalink,
       caption: captionHead(m.caption),
       postedAt: new Date(m.timestamp!).toISOString(),

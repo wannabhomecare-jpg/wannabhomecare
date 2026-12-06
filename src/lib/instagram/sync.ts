@@ -12,12 +12,11 @@
  * 기록에는 오류 종류 이름과 메타 오류 코드만 남긴다.
  */
 import { decryptToken, parseTokenKey } from "./crypto";
-import { readMetaApp, type MetaApp } from "./config";
+import { fakeMetaOrigin, postImagePath, readMetaApp, type MetaApp } from "./config";
 import { MetaError, needsReconnect } from "./errors";
 import { debugToken, fetchMedia, type GraphDeps } from "./graph";
 import { downloadImage, toSquareWebp } from "./image";
 import { MAX_POSTS, pickPosts } from "./pick";
-import { postImagePath } from "./config";
 import type { InstagramFiles, InstagramStore, PostInput } from "./store";
 
 /** 새 사진 옮기기에 쓰는 시간 상한(하루 한 번 Cron 이 시트 · 메일 일을 할 시간을 남긴다). 못 옮긴 것은 다음에 */
@@ -88,7 +87,7 @@ export async function syncInstagram(deps: SyncDeps): Promise<SyncResult> {
   const download = deps.download ?? ((url: string) => downloadImage(url, { fetchImpl: deps.graph?.fetchImpl, env: deps.graph?.env }));
   const convert = deps.convert ?? toSquareWebp;
   const existing = new Map((await store.readPosts()).map((p) => [p.id, p]));
-  const candidates = pickPosts(media, 25);
+  const candidates = pickPosts(media, 25, fakeMetaOrigin(deps.graph?.env ?? process.env));
   const chosen: PostInput[] = [];
   let added = 0;
   let skipped = 0;

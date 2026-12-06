@@ -15,6 +15,8 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { BellOff } from "@/components/icons";
 import { pushOverview } from "@/lib/push/notify";
+import { instagramNeedsAttention } from "@/lib/instagram/service";
+import { InstagramGlyph } from "@/components/icons/BrandLogos";
 import { boardServiceLabel } from "@/lib/quote";
 import { formatScrollTime } from "@/lib/time";
 import { STATUS_LABEL, STATUS_ORDER, type RequestStatus } from "@/types/database";
@@ -53,7 +55,7 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
     ...STATUS_ORDER.map((s) => supabase.from("quote_requests").select("id", { count: "exact", head: true }).eq("status", s)),
   ]);
   const since30 = daysAgoIso(30);
-  const [services, push, { templates }, ua, recentRes, waitingRes, contactedRes] = await Promise.all([
+  const [services, push, { templates }, ua, recentRes, waitingRes, contactedRes, instagram] = await Promise.all([
     getServices(),
     pushOverview(),
     getReplyTemplates(),
@@ -77,6 +79,8 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
       .gte("created_at", since30)
       .not("first_contact_at", "is", null)
       .limit(1000),
+    // 인스타그램: 다시 연결이 필요하거나 연결이 곧 끝날 때만 안내 카드
+    instagramNeedsAttention(),
   ]);
   const recent = recentRes.data;
   const waiting = waitingRes.data ?? [];
@@ -116,6 +120,25 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
             className="inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 text-sm font-bold text-white hover:bg-brand-700"
           >
             알림 켜기
+          </Link>
+        </section>
+      )}
+
+      {instagram && (
+        <section
+          data-instagram-banner={instagram}
+          className="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-live bg-white p-4 shadow-sm"
+          aria-label="인스타그램"
+        >
+          <InstagramGlyph aria-hidden className="size-5 shrink-0 text-live" />
+          <p className="flex-1 text-sm font-bold text-slate-900">
+            {instagram === "reconnect" ? "인스타그램 연결을 다시 해 주세요." : "인스타그램 연결이 곧 끝납니다. 다시 연결해 주세요."}
+          </p>
+          <Link
+            href="/admin/instagram"
+            className="inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 text-sm font-bold text-white hover:bg-brand-700"
+          >
+            다시 연결하기
           </Link>
         </section>
       )}
