@@ -132,5 +132,9 @@ test("코드: fbq 는 meta-pixel.ts 에서만 · Lead 는 견적 완료 한 곳 
   const comp = readFileSync("src/components/common/MetaPixel.tsx", "utf8");
   assert.ok(!/PageView/.test(comp.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")), "MetaPixel 이 PageView 를 직접 보냄");
   assert.match(comp, /strategy="lazyOnload"/);
+  // 브라우저 번들에 환경변수 모듈(zod)을 싣지 않는다 — 공개 화면 성능(Phase 4e 에서 TBT 가 늘었던 원인)
+  const clientFiles = files.filter((f) => /^["']use client["']/m.test(readFileSync(f, "utf8")));
+  const withEnv = clientFiles.filter((f) => /from ["']@\/lib\/env["']/.test(readFileSync(f, "utf8"))).map((f) => f.replace(/\\/g, "/"));
+  assert.deepEqual(withEnv, [], "client 파일이 @/lib/env 를 부름");
   assert.ok(!files.some((f) => f.includes("/app/admin/") && /<Footer\b/.test(readFileSync(f, "utf8"))), "관리자 화면에 푸터");
 });

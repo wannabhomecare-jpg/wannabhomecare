@@ -227,14 +227,14 @@ try {
     return "fbq('track','Lead',{content_name:'에어컨청소'}) 한 번 · 개인정보 0 · 새로 고침 뒤 0";
   });
 
-  await check("7. 방침 화면: 8절 '자동 수집 장치와 행태정보' · 국외 이전 표의 Meta · 시행일 2026-12-06 · 9절 문의처", async () => {
+  await check("7. 방침 화면: 8절 '자동 수집 장치와 행태정보' · 국외 이전 표의 Meta · 시행일 2026-12-07 · 9절 문의처", async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await guard(ctx, "방침");
     const page = await ctx.newPage();
     watch(page, "방침");
     await page.goto(`${BASE}/privacy`, { waitUntil: "load" });
     const t = await page.locator("main").innerText();
-    for (const w of ["시행일: 2026-12-06", "8. 자동 수집 장치와 행태정보", "메타 픽셀(Meta Pixel)", "Meta Platforms, Inc.", "거부하는 방법", "9. 문의처", "Meta 광고 기본 설정"]) assert.ok(t.includes(w), w);
+    for (const w of ["시행일: 2026-12-07", "8. 자동 수집 장치와 행태정보", "메타 픽셀(Meta Pixel)", "Meta Platforms, Inc.", "거부하는 방법", "9. 문의처", "Meta 광고 기본 설정"]) assert.ok(t.includes(w), w);
     assert.equal(await page.locator('[data-overseas="Meta Platforms, Inc."]').count(), 1);
     await ctx.close();
     return "8절 · 국외 이전 Meta · 시행일 · 9절";

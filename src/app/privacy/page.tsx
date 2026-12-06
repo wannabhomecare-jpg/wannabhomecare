@@ -26,7 +26,7 @@ export const metadata: Metadata = pageMetadata({
 });
 
 /** 시행일. 내용을 바꾸면 함께 바꾼다. */
-const EFFECTIVE_DATE = "2026-12-06";
+const EFFECTIVE_DATE = "2026-12-07";
 
 export default function PrivacyPage() {
   const phone = BUSINESS.contact.phone;

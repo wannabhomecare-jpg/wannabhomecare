@@ -42,6 +42,8 @@ export function lighthouseOnce(url) {
     lcp: a("largest-contentful-paint"),
     tbt: a("total-blocking-time"),
     cls: a("cumulative-layout-shift"),
+    // 이 기계의 CPU 빠르기(Lighthouse 가 잰 값, 클수록 빠름) — 다른 때 잰 값과 견줄 때 본다
+    bench: Math.round(r.environment?.benchmarkIndex ?? 0),
     // 메타 코드(fbevents.js)를 받았는가 — LH_PIXEL=1 로 잴 때 픽셀이 실제로 실렸는지 본다
     pixel: (r.audits["network-requests"]?.details?.items ?? []).some((i) => /connect\.facebook\.net\/.*fbevents\.js/.test(i.url ?? "")),
   };
@@ -53,12 +55,12 @@ export function lighthouseMedian(url, runs = 3) {
   for (let i = 0; i < runs; i++) all.push(lighthouseOnce(url));
   const m = median(all.map((x) => x.score));
   const pick = all.find((x) => x.score === m);
-  return { url, runs: all.map((x) => x.score), median: m, at: pick, pixels: all.filter((x) => x.pixel).length };
+  return { url, runs: all.map((x) => x.score), median: m, at: pick, pixels: all.filter((x) => x.pixel).length, bench: median(all.map((x) => x.bench)) };
 }
 
 export function formatRow(r) {
   const s = (ms) => `${(ms / 1000).toFixed(1)}초`;
-  return `| \`${new URL(r.url).pathname}\` | ${r.runs.join(" · ")} → **${r.median}** | ${s(r.at.fcp)} · ${s(r.at.lcp)} · ${Math.round(r.at.tbt)}ms · ${r.at.cls.toFixed(3)}${PIXEL_ON ? ` · 메타 코드 ${r.pixels}/${r.runs.length}번` : ""} |`;
+  return `| \`${new URL(r.url).pathname}\` | ${r.runs.join(" · ")} → **${r.median}** | ${s(r.at.fcp)} · ${s(r.at.lcp)} · ${Math.round(r.at.tbt)}ms · ${r.at.cls.toFixed(3)}${PIXEL_ON ? ` · 메타 코드 ${r.pixels}/${r.runs.length}번` : ""}${r.bench ? ` · CPU ${r.bench}` : ""} |`;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

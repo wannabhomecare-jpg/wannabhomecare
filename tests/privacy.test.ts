@@ -26,7 +26,7 @@ test("방침 확인(2026-12-04): 초안 표시 없음, 1절에 '자동으로 남
   assert.equal(PRIVACY_ITEMS.auto, "접속 기록(서버 운영사 보관)");
   const page = readFileSync("src/app/privacy/page.tsx", "utf8");
   assert.match(page, /자동으로 남는 정보: \{PRIVACY_ITEMS\.auto\}/);
-  assert.match(page, /const EFFECTIVE_DATE = "2026-12-06"/);
+  assert.match(page, /const EFFECTIVE_DATE = "2026-12-07"/);
 });
 
 test("견적 폼 동의 안내: 방침과 같은 문장(같은 상수)으로 항목 · 쓰는 곳 · 보관 기간 · 거부 방법을 체크 칸 위에", () => {

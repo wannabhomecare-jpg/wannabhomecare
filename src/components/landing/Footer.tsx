@@ -6,7 +6,7 @@ import { MapPin } from "@/components/icons";
 import { BUSINESS } from "@/lib/business";
 import { getSectionVisibility } from "@/lib/visibility";
 import { getChannels, getMetaPixelSettings } from "@/lib/site-content";
-import { SITE_STAGE } from "@/lib/env";
+import { SITE_STAGE, siteConfig } from "@/lib/env";
 import { contentNamespace } from "@/lib/content-ns";
 import { pixelIdForPage } from "@/lib/meta-pixel";
 import { MetaPixel } from "@/components/common/MetaPixel";
@@ -111,7 +111,7 @@ export async function Footer({ withAdminValues = true }: { withAdminValues?: boo
         <p className="mt-6 text-xs text-brand-200">COPYRIGHT © {BUSINESS.legalName}. ALL RIGHTS RESERVED.</p>
         <p className="mt-3 text-xs text-brand-200">일부 이미지는 AI로 제작한 연출 이미지입니다.</p>
       </Container>
-      {pixelId && <MetaPixel id={pixelId} />}
+      {pixelId && <MetaPixel id={pixelId} siteHost={new URL(siteConfig.url).hostname.toLowerCase().replace(/^www\./, "")} />}
     </footer>
   );
 }

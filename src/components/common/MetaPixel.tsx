@@ -3,7 +3,6 @@
 import Script from "next/script";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { siteConfig } from "@/lib/env";
 import { pixelAllowedInBrowser, pixelBaseCode } from "@/lib/meta-pixel";
 
 /**
@@ -16,29 +15,24 @@ import { pixelAllowedInBrowser, pixelBaseCode } from "@/lib/meta-pixel";
  *
  * 주소가 바뀔 때(화면 이동) PageView 는 메타 코드가 history 변화를 보고 스스로 보낸다 — 여기서 따로 보내지 않는다(두 번 세지 않게).
  * 같은 id 의 Script 는 화면을 옮겨도 다시 실행되지 않는다.
+ * siteHost 는 서버(푸터)가 넘긴다 — 브라우저 번들에 환경변수 모듈(zod)을 싣지 않으려고 @/lib/env 를 여기서 부르지 않는다.
  */
-export function MetaPixel({ id }: { id: string }) {
+export function MetaPixel({ id, siteHost }: { id: string; siteHost: string }) {
   const pathname = usePathname();
   const [allowed, setAllowed] = useState(false);
 
   useEffect(() => {
-    let host = "";
-    try {
-      host = new URL(siteConfig.url).hostname.toLowerCase().replace(/^www\./, "");
-    } catch {
-      return;
-    }
     const ok = pixelAllowedInBrowser({
       webdriver: navigator.webdriver === true,
       userAgent: navigator.userAgent,
       pathname: pathname ?? location.pathname,
       hostname: location.hostname,
-      siteHost: host,
+      siteHost,
     });
     // 한 번 허락되면 그대로 둔다(화면 이동마다 다시 판단하지 않는다 — 코드는 한 번만 싣는다)
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 브라우저에서만 아는 값(webdriver · UA · 도메인)으로 한 번 정한다
     if (ok) setAllowed(true);
-  }, [pathname]);
+  }, [pathname, siteHost]);
 
   if (!allowed) return null;
   return <Script id="meta-pixel" strategy="lazyOnload" dangerouslySetInnerHTML={{ __html: pixelBaseCode(id) }} />;
