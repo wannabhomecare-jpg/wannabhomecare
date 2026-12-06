@@ -32,9 +32,9 @@ export const REAL_EXACT = [
 ];
 /**
  * 실제 배포가 스스로 쓰는 상태 키 — 시험은 쓰지 않는다(격리 서버는 'e2e:' 만 쓴다).
- * 실제 주소의 Cron(아침 요약, 한국 9시대)이 시험 도중 써도 '실제 키 비교'가 틀리지 않게 비교에서 뺀다.
+ * 실제 주소의 Cron(아침 요약 · 인스타그램 다시 연결 알림, 한국 9시대)이 시험 도중 써도 '실제 키 비교'가 틀리지 않게 비교에서 뺀다.
  */
-export const PROD_STATE_KEYS = ["push_digest_state"];
+export const PROD_STATE_KEYS = ["push_digest_state", "instagram_alert_state"];
 export const REAL_PREFIX = ["category_text:", "category_media:"];
 export const isRealKey = (k) => REAL_EXACT.includes(k) || REAL_PREFIX.some((p) => k.startsWith(p));
 
@@ -285,4 +285,37 @@ export async function mediaOrphans(sb) {
   const files = [];
   for (const root of MEDIA_ROOTS) files.push(...(await listTree(sb, root, 1)));
   return { total: files.length, orphans: files.filter((p) => !ref.includes(p)) };
+}
+
+/**
+ * Phase 5 인스타그램: 실제 줄(is_test=false)과 실제 사진(instagram/)의 모습, 시험 줄(is_test=true)과 시험 사진(e2e/instagram/)의 수.
+ * 실제 쪽은 글자로 적어 두고 시험 전후로 같은지 본다(토큰 암호문도 글자 그대로 비교만 하고 출력하지 않는다).
+ */
+export async function instagramState(sb) {
+  const tables = ["instagram_connection", "instagram_posts", "instagram_oauth_states"];
+  const out = { real: {}, test: {} };
+  for (const t of tables) {
+    const { data, error } = await sb.from(t).select("*").eq("is_test", false);
+    if (error) throw new Error(`${t}: ${error.code}`);
+    // 연결 표시는 실제 관리자가 [연결하기]를 누를 때마다 생긴다(시험이 아님): 개수 대신 시험 쪽만 센다
+    out.real[t] = t === "instagram_oauth_states" ? null : JSON.stringify([...data].sort((a, b) => String(a.id ?? a.is_test).localeCompare(String(b.id ?? b.is_test))));
+    const { count } = await sb.from(t).select("is_test", { count: "exact", head: true }).eq("is_test", true);
+    out.test[t] = count ?? -1;
+  }
+  const list = async (folder) => ((await sb.storage.from("site-media").list(folder, { limit: 1000 })).data ?? []).filter((f) => f.id).map((f) => `${folder}/${f.name}`);
+  out.real.files = JSON.stringify((await list("instagram")).sort());
+  out.test.files = (await list("e2e/instagram")).length;
+  return out;
+}
+
+/** 시험 줄 · 시험 사진을 지운다(실패해도 늘). 지운 수를 돌려준다 */
+export async function dropTestInstagram(sb) {
+  let rows = 0;
+  for (const t of ["instagram_posts", "instagram_oauth_states", "instagram_connection"]) {
+    const { data } = await sb.from(t).delete().eq("is_test", true).select("is_test");
+    rows += data?.length ?? 0;
+  }
+  const files = ((await sb.storage.from("site-media").list("e2e/instagram", { limit: 1000 })).data ?? []).filter((f) => f.id).map((f) => `e2e/instagram/${f.name}`);
+  if (files.length) await sb.storage.from("site-media").remove(files);
+  return { rows, files: files.length };
 }

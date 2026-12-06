@@ -15,6 +15,8 @@
  *     시험 줄 0 · 시험 사진 0 · 어느 줄에도 없는 사진 0 인지 본다. 실제 줄 수와 실제 사진 수는 시험 전과 같아야 한다
  *  9. (Phase 4c 보완 1) 전·후 · 후기 · 카테고리 사진: 'e2e:' 키를 지운 뒤 어느 키도 가리키지 않는 파일(시험이 남긴 사진)이
  *     시작 전보다 늘지 않았는지 본다(세기만 한다. 지우지 않는다)
+ * 10. (Phase 5) 인스타그램: 격리 서버는 가짜 메타 서버(INSTAGRAM_FAKE_META)를 부르고 시험 줄(is_test=true) · e2e/instagram/ 사진만 쓴다.
+ *     시작 전과 끝난 뒤 시험 줄 · 시험 사진을 지우고 0 인지, 실제 연결 줄 · 게시물 줄 · instagram/ 사진이 시험 전과 같은지 본다
  *
  * 실행: npm run test:e2e
  *       node --env-file=.env.local tests/e2e/run-isolated.mjs [--only=quote-flow,admin-media] [--port=3200]
@@ -23,13 +25,14 @@
  */
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { adminClient, caseState, copyRealToNs, diffReal, dropNsKeys, dropTestCases, dropTestDayStats, freshPages, isIsolatedServer, isRealKey, mediaOrphans, NS, REAL_EXACT, servedBuildId, snapshotReal, TEST_STATS_DAY, testDayStatCount, testQuotes } from "./lib/isolation.mjs";
+import { adminClient, caseState, copyRealToNs, diffReal, dropNsKeys, dropTestCases, dropTestDayStats, dropTestInstagram, freshPages, instagramState, isIsolatedServer, isRealKey, mediaOrphans, NS, REAL_EXACT, servedBuildId, snapshotReal, TEST_STATS_DAY, testDayStatCount, testQuotes } from "./lib/isolation.mjs";
+import { FAKE_PORT } from "./lib/fake-meta.mjs";
 
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const PORT = Number(arg("port") || 3200);
 const BASE = `http://localhost:${PORT}`;
 const REPEAT = ["admin-repeat-content", "admin-repeat-requests", "admin-repeat-category-media", "admin-repeat-before-after", "admin-repeat-reviews", "admin-repeat-cases"];
-const ALL = ["quote-flow", "admin-content", "admin-media", "admin-category-media", "admin-alerts", "admin-leads", "source-stats", "admin-notice", "admin-cases", ...REPEAT];
+const ALL = ["quote-flow", "admin-content", "admin-media", "admin-category-media", "admin-alerts", "admin-leads", "source-stats", "admin-notice", "admin-cases", "admin-instagram", ...REPEAT];
 const ONLY = (arg("only") || "").split(",").filter(Boolean);
 const TESTS = ONLY.length ? ONLY : ALL;
 for (const t of TESTS) if (!existsSync(`tests/e2e/${t}.mjs`)) throw new Error(`시험 파일 없음: ${t}`);
@@ -47,6 +50,8 @@ let failed = false;
 let casesBefore = null;
 /** 시험 전 전·후 · 후기 · 카테고리 폴더의 주인 없는 사진(끝난 뒤 늘면 안 된다) */
 let mediaBefore = null;
+/** 시험 전 인스타그램 실제 줄 · 사진(끝난 뒤 같아야 한다) */
+let igBefore = null;
 
 async function stopServer() {
   if (!server || server.exitCode !== null) return;
@@ -98,6 +103,17 @@ async function cleanup() {
     `파일 ${mediaBefore?.total} → ${media.total} · 주인 없는 파일 ${mediaBefore?.orphans.length} → ${media.orphans.length}${extra.length ? ` · 새로 남은 것 ${extra.slice(0, 5).join(", ")}` : ""}`,
   );
   if (extra.length) failed = true;
+  // 인스타그램 시험 줄 · 시험 사진(격리 서버만 만든다)
+  const igGone = await dropTestInstagram(sb);
+  const ig = await instagramState(sb);
+  const igTestZero = Object.values(ig.test).every((v) => v === 0);
+  const igRealSame = igBefore && ["instagram_connection", "instagram_posts", "files"].every((k) => ig.real[k] === igBefore.real[k]);
+  add(
+    "인스타그램 시험 줄 · 사진 지우기(실패해도 늘) · 실제 줄 · 사진 그대로",
+    igTestZero && igRealSame,
+    `지움 ${igGone.rows}줄 · 사진 ${igGone.files}장 · 남은 시험 줄 ${["instagram_connection", "instagram_posts", "instagram_oauth_states"].map((t) => ig.test[t]).join("/")} · 시험 사진 ${ig.test.files} · 실제 연결 · 게시물 · 사진 ${igRealSame ? "같음" : "다름"}`,
+  );
+  if (!igTestZero || !igRealSame) failed = true;
 }
 for (const sig of ["SIGINT", "SIGTERM"]) {
   process.on(sig, async () => {
@@ -116,6 +132,16 @@ function run(cmd, args, env) {
 
 const before = await snapshotReal(sb);
 mediaBefore = await mediaOrphans(sb);
+{
+  const was = await instagramState(sb);
+  const gone = await dropTestInstagram(sb);
+  igBefore = await instagramState(sb);
+  add(
+    "시작 전 인스타그램",
+    Object.values(igBefore.test).every((v) => v === 0),
+    `시험 줄 ${["instagram_connection", "instagram_posts", "instagram_oauth_states"].map((t) => was.test[t]).join("/")} · 시험 사진 ${was.test.files}${gone.rows || gone.files ? ` → 지움 ${gone.rows}줄 · ${gone.files}장` : ""}`,
+  );
+}
 add("시작 전 전·후 · 후기 · 카테고리 사진", true, `파일 ${mediaBefore.total} · 주인 없는 파일 ${mediaBefore.orphans.length}`);
 // 작업 사례: 예전 시험이 남긴 시험 줄 · 사진이 있으면 먼저 지운다(실제 배포는 시험 줄을 읽지 않는다)
 const casesWas = await caseState(sb);
@@ -142,7 +168,7 @@ try {
 
   server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], {
     stdio: ["ignore", "ignore", "inherit"],
-    env: { ...process.env, SITE_CONTENT_NS: NS, SYNC_DISABLED: "1" },
+    env: { ...process.env, SITE_CONTENT_NS: NS, SYNC_DISABLED: "1", INSTAGRAM_FAKE_META: `http://127.0.0.1:${FAKE_PORT}` },
   });
   let up = false;
   for (let i = 0; i < 60 && !up; i++) {
