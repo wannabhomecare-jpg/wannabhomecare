@@ -2,12 +2,13 @@ import Link from "next/link";
 import { assertAdmin } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getLiveBoardSettings } from "@/lib/site-content";
+import { getRecentBoardItems } from "@/lib/board";
 import { BoardVisibilityToggle } from "@/components/admin/BoardVisibilityToggle";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { boardServiceLabel } from "@/lib/quote";
 import { formatDateYMD } from "@/lib/time";
 import { SITE_STAGE } from "@/lib/env";
-import { MIN_REAL_ROWS } from "@/lib/live-board";
+import { BOARD_ROWS, MIN_REAL_ROWS, planBoard } from "@/lib/live-board";
 import { LiveBoardToggle } from "./LiveBoardToggle";
 import type { RequestStatus } from "@/types/database";
 
@@ -15,7 +16,11 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminLiveBoardPage() {
   await assertAdmin();
-  const settings = await getLiveBoardSettings();
+  const [settings, boardItems] = await Promise.all([getLiveBoardSettings(), getRecentBoardItems(40)]);
+  // 지금 메인에 보이는 줄(오픈 단계 규칙으로 센다)
+  const plan = planBoard({ stage: "production", enabled: true, fillDemo: settings.fillDemo, real: boardItems, now: new Date() });
+  const shownReal = plan.mode === "list" ? plan.rows.filter((r) => !r.demo).length : 0;
+  const shownDemo = plan.mode === "list" ? plan.rows.filter((r) => r.demo).length : 0;
   const supabase = createSupabaseAdminClient();
   const { data } = await supabase
     .from("quote_requests")
@@ -33,12 +38,28 @@ export default async function AdminLiveBoardPage() {
       </header>
 
       <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <LiveBoardToggle initial={settings.enabled} />
+        <LiveBoardToggle initial={settings.enabled} kind="enabled" />
         <ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-slate-700">
-          <li>지금 단계: {SITE_STAGE === "preview" ? "미리보기 — 예시 행을 '예시' 표시와 함께 보여 줍니다." : "오픈 — 실제 요청만 보여 줍니다."}</li>
-          <li>오픈 단계에서 노출할 실제 요청이 {MIN_REAL_ROWS}건 미만이면 목록 대신 &apos;견적 시작 카드&apos;가 보입니다. (지금 노출 {visibleCount}건)</li>
+          <li>지금 단계: {SITE_STAGE === "preview" ? "미리보기 — 예시 행을 '예시' 표시와 함께 보여 줍니다." : "오픈 — 실제 접수를 맨 위에 보여 줍니다."}</li>
           <li>목록에는 가린 이름과 시/구, 서비스, 상태, 접수 시각만 보입니다.</li>
         </ul>
+      </section>
+
+      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="board-fill-title">
+        <h2 id="board-fill-title" className="sr-only">
+          예시 줄
+        </h2>
+        <LiveBoardToggle initial={settings.fillDemo} kind="fillDemo" />
+        <p className="mt-3 text-sm text-slate-700">
+          실제 접수가 {BOARD_ROWS}건보다 적을 때 빈 칸을 &apos;예시&apos; 표시 줄로 채웁니다. 끄면 실제 접수가 {MIN_REAL_ROWS}건 이상일 때만 목록이 보입니다.
+        </p>
+        <p className="mt-2 text-sm font-bold text-slate-900" data-board-counts={`${shownReal}/${shownDemo}`}>
+          지금 실제 {shownReal}건 · 예시 {shownDemo}줄
+          {plan.mode === "start" && <span className="ml-1 font-normal text-slate-600">(목록 대신 &apos;견적 시작 카드&apos;)</span>}
+        </p>
+        <p className="mt-1 text-xs text-slate-600">
+          예시 줄은 시각 대신 &apos;예시&apos;로 보이고, NEW · 상태 바뀜 없이 실제 접수 아래에 놓입니다. 바꾸면 1분 안에 메인에 반영됩니다. (노출로 표시한 실제 요청 {visibleCount}건)
+        </p>
       </section>
 
       <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">

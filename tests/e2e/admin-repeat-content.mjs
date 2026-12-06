@@ -185,25 +185,29 @@ try {
     });
   }
 
-  // ---------- 실시간 현황판 ----------
-  {
+  // ---------- 실시간 현황판(Phase 4e: 스위치 둘 — 목록 보이기 · 예시 줄 함께 보이기) ----------
+  for (const [kind, label, onText, offText] of [
+    ["enabled", "켜기 · 끄기", "메인에 목록을 보여 줍니다", "목록 대신 '견적 시작 카드'를 보여 줍니다"],
+    ["fillDemo", "예시 줄 켜기 · 끄기", "예시 줄 함께 보이기 — 켜짐", "예시 줄 함께 보이기 — 꺼짐"],
+  ]) {
     await open(page, `${BASE}/admin/live-board`);
-    const sw = page.getByRole("switch");
+    const sw = page.locator(`[data-board-switch="${kind}"]`);
     let want = null;
-    await rec.repeat(page, "실시간 현황판", "켜기 · 끄기", "LiveBoardToggle", async () => {
+    await rec.repeat(page, "실시간 현황판", label, "LiveBoardToggle", async () => {
       want = (await sw.getAttribute("aria-checked")) !== "true";
       return {
         click: () => sw.click(),
         ready: () => enabled(sw),
-        shown: async () =>
-          (await sw.getAttribute("aria-checked")) === String(want) &&
-          (await present(page.getByText(want ? "메인에 목록을 보여 줍니다" : "목록 대신 '견적 시작 카드'를 보여 줍니다", { exact: true }))),
-        saved: async () => (await readNs("live_board"))?.enabled === want,
+        shown: async () => (await sw.getAttribute("aria-checked")) === String(want) && (await present(page.getByText(want ? onText : offText, { exact: true }))),
+        saved: async () => {
+          const v = await readNs("live_board");
+          return kind === "enabled" ? v?.enabled === want : (v?.fillDemo !== false) === want;
+        },
         state: async () => `스위치 ${(await enabled(sw)) ? "켜짐" : "꺼짐(누를 수 없음)"} · aria-checked=${await sw.getAttribute("aria-checked")}`,
       };
     });
-    await rec.afterReload(page, "켜기 · 끄기", async () => {
-      const v = await page.getByRole("switch").getAttribute("aria-checked");
+    await rec.afterReload(page, label, async () => {
+      const v = await page.locator(`[data-board-switch="${kind}"]`).getAttribute("aria-checked");
       return v === String(want) || v;
     });
   }

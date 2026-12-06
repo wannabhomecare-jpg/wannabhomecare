@@ -8,7 +8,8 @@ import { ContactAction } from "@/components/common/ContactAction";
 import { BUSINESS } from "@/lib/business";
 import { IS_PREVIEW, SITE_STAGE } from "@/lib/env";
 import { getRecentBoardItems } from "@/lib/board";
-import { planBoard } from "@/lib/live-board";
+import { e2eProduction } from "@/lib/content-ns";
+import { BOARD_ROWS, planBoard } from "@/lib/live-board";
 import { getHeroSlides, getLiveBoardSettings, getServices } from "@/lib/site-content";
 
 /**
@@ -21,7 +22,9 @@ export async function HeroV2() {
     getRecentBoardItems(40),
     getServices(),
   ]);
-  const plan = planBoard({ stage: SITE_STAGE, enabled: settings.enabled, real, now: new Date() });
+  // 격리 서버는 E2E_PRODUCTION=1 일 때 오픈 단계 규칙으로 그린다(시험용 · src/lib/content-ns.ts)
+  const stage = e2eProduction() ? "production" : SITE_STAGE;
+  const plan = planBoard({ stage, enabled: settings.enabled, fillDemo: settings.fillDemo, real, now: new Date() });
   const phone = BUSINESS.contact.phone;
   const kakao = BUSINESS.contact.kakao;
 
@@ -44,7 +47,7 @@ export async function HeroV2() {
         <aside aria-label="견적 접수 현황" className="flex flex-col overflow-hidden bg-white lg:min-h-0">
           <div className="min-h-0 flex-1 overflow-hidden">
             {plan.mode === "list" ? (
-              <LiveStatusTableClient initial={plan.rows} demo={plan.demo} live={plan.live} rows={8} />
+              <LiveStatusTableClient initial={plan.rows} preview={plan.preview} live={plan.live} rows={BOARD_ROWS} />
             ) : (
               <QuoteStartCard services={services.filter((s) => s.inQuoteFirst)} />
             )}

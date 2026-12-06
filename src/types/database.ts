@@ -232,6 +232,8 @@ export type LegacyReviewCapture = {
 
 export type LiveBoardSettings = {
   enabled: boolean;
+  /** Phase 4e: 실제 접수가 8건보다 적을 때 빈 칸을 '예시' 표시 줄로 채운다. 값이 없으면 켬 */
+  fillDemo?: boolean;
 };
 
 export type ServiceOverride = {

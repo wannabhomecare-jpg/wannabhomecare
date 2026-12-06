@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import sharp from "sharp";
-import { assertWriteTarget, nsKey } from "./lib/isolation.mjs";
+import { adminClient, assertWriteTarget, nsKey, TEST_PHONE } from "./lib/isolation.mjs";
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
 await assertWriteTarget(BASE);
@@ -201,7 +201,7 @@ if (!PW || !service) {
       await page.goto(`${BASE}/admin/live-board`, { waitUntil: "networkidle" });
       step("왼쪽 메뉴 '고객 관리 › 실시간 현황판'");
       if (SHOTS) await shot(page, "admin-live-board");
-      const sw = page.getByRole("switch").first();
+      const sw = page.locator('[data-board-switch="enabled"]');
       const wasOn = (await sw.getAttribute("aria-checked")) === "true";
       if (!wasOn) {
         await sw.click();
@@ -230,24 +230,20 @@ if (!PW || !service) {
       await sw.click();
       step("다시 눌러 켜기");
       await until(async () => (await readKey("live_board"))?.enabled === true);
-      // 오픈 단계(production)는 실제 접수가 MIN_REAL_ROWS 줄보다 적으면 켜도 견적 시작 카드를 둔다(src/lib/live-board.ts planBoard)
-      const stage = (await (await fetch(`${BASE}/version.json?t=${Date.now()}`)).json()).stage;
+      // 오픈 단계(production): '예시 줄 함께 보이기'가 켜져 있으면(기본) 늘 8줄. 꺼져 있으면 실제 접수가 MIN_REAL_ROWS 줄보다 적을 때
+      // 견적 시작 카드(src/lib/live-board.ts planBoard). 격리 서버의 목록은 시험 접수만 읽는다(src/lib/board.ts)
+      // 격리 서버는 E2E_PRODUCTION=1 로 떠서 목록을 오픈 단계 규칙으로 그린다(run-isolated.mjs)
       const minReal = Number(
         readFileSync("src/lib/live-board.ts", "utf8").match(/MIN_REAL_ROWS\s*=\s*(\d+)/)?.[1] ?? 5,
       );
-      const realCount = (
-        await (
-          await fetch(`${supa}/rest/v1/quote_request_board?select=id&limit=40`, {
-            headers: { apikey: anon },
-          })
-        ).json()
-      ).length;
-      if (stage === "production" && realCount < minReal) {
+      const fillDemo = (await readKey("live_board"))?.fillDemo !== false;
+      const realCount = (await adminClient().from("quote_requests").select("id", { count: "exact", head: true }).eq("phone", TEST_PHONE)).count ?? 0;
+      if (!fillDemo && realCount < minReal) {
         await page.waitForTimeout(3000);
         const h = await home();
         assert.equal(h.rows, 0);
         assert.ok(h.start > 0, "견적 시작 카드가 없음");
-        return `끔 → 견적 시작 카드 · 켬 → 저장됨(enabled true). 오픈 단계에서 실제 접수 ${realCount}줄 < ${minReal}줄이라 켜도 견적 시작 카드(규칙대로)`;
+        return `끔 → 견적 시작 카드 · 켬 → 저장됨(enabled true). 예시 줄 끔 · 시험 접수 ${realCount}줄 < ${minReal}줄이라 켜도 견적 시작 카드(규칙대로)`;
       }
       const n = await until(async () => {
         const c = (await home()).rows;
@@ -283,7 +279,7 @@ if (!PW || !service) {
     // 시작 전 값으로 되돌린다(없던 키는 '기본값과 같은' 빈 값으로)
     await writeKey("services", saved.services ?? []);
     await writeKey("category_text:clean", saved.clean ?? {});
-    await writeKey("live_board", saved.board ?? { enabled: true });
+    await writeKey("live_board", saved.board ?? { enabled: true, fillDemo: true });
     await browser.close();
   }
 }

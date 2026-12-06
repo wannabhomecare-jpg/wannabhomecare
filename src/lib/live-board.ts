@@ -1,9 +1,14 @@
 /**
  * 실시간 접수 목록 규칙(순수 함수 — 테스트로 고정한다).
  *
- * preview: 예시 행을 섞어 보여 준다('예시' 표시). 상태는 견적접수 → 상담진행까지만 넘긴다.
- * production: 실제 요청만, 실제 접수 시각·상태 그대로. 시각을 '방금'으로 다시 찍거나
- *   상태를 임의로 넘기지 않는다. 실제 요청이 5건 미만이면 목록 대신 '견적 시작 카드'.
+ * preview: 예시 행을 섞어 보여 준다('예시' 표시). 상태는 견적접수 → 상담진행까지만 넘긴다(예전 그대로).
+ * production(Phase 4e, 2026-12-06 에 바꿈):
+ *   - 실제 접수를 최신순으로 먼저 두고, 보이는 8칸 가운데 남는 칸을 예시 줄로 채운다('예시 줄 함께 보이기'가 켜져 있을 때).
+ *     실제 줄이 8줄 이상이면 예시 줄은 0이다.
+ *   - 예시 줄은 시각이 없다(시각 자리에 '예시'). NEW · 상태 바뀜 · 새 줄 연출도 없다. 같은 날에는 같은 줄, 상태는 줄마다 고정.
+ *   - 실제 줄은 실제 접수 시각 · 상태 그대로. 시각을 '방금'으로 다시 찍거나 상태를 넘기거나 같은 줄을 두 번 보이지 않는다.
+ *   - '예시 줄 함께 보이기'가 꺼져 있으면 예전 규칙: 실제 요청이 5건 미만이면 목록 대신 '견적 시작 카드'.
+ *   - LIVE 머리줄은 24시간 안에 실제 접수가 있을 때만.
  */
 import { DEMO_POOL } from "@/data/live-board-demo";
 import { cyrb53, kstDateKey } from "./live-board-rand";
@@ -19,6 +24,8 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
 export const MIN_REAL_ROWS = 5;
+/** 첫 화면 오른쪽 목록에 보이는 줄 수(시안 8줄) */
+export const BOARD_ROWS = 8;
 export const NEW_WINDOW_MS = 10 * MIN;
 export const LIVE_WINDOW_MS = DAY;
 export const ROW_INTERVAL_MS = 2_500;
@@ -77,33 +84,110 @@ export function realRows(items: QuoteBoardItem[]): BoardRow[] {
   return items.map((it) => ({ ...it, demo: false, time_variant: "relative" as const }));
 }
 
+/**
+ * production 의 빈 칸을 채우는 예시 줄. 같은 날(한국 날짜)이면 같은 줄 · 같은 순서다.
+ * 시각이 없다(created_at 빈 글자 — 화면은 시각 대신 '예시'). 상태는 시안 순서로 줄마다 고정한다.
+ * 실제 줄 수가 바뀌어도 남은 예시 줄의 상태는 그대로다(그날의 8줄에서 앞에서부터 잘라 쓴다).
+ */
+export const FILLER_STATUS: readonly RequestStatus[] = ["pending", "quote", "pending", "pending", "quote", "done", "done", "done"];
+
+export function buildFillerRows(now: Date, count: number): BoardRow[] {
+  const n = Math.max(0, Math.min(count, BOARD_ROWS));
+  if (n === 0) return [];
+  const seed = kstDateKey(now);
+  const day = [...DEMO_POOL]
+    .map((row) => ({ row, k: cyrb53(`${seed}|${row.id}|fill`) }))
+    .sort((a, b) => a.k - b.k || a.row.id.localeCompare(b.row.id))
+    .slice(0, BOARD_ROWS);
+  return day.slice(0, n).map(({ row }, i) => ({
+    id: `demo-${row.id}`,
+    masked_name: row.masked_name,
+    region: row.region,
+    service_label: row.service_label,
+    status: FILLER_STATUS[i],
+    created_at: "",
+    demo: true,
+    time_variant: "relative",
+  }));
+}
+
+/** 실제 줄: 같은 id 는 한 번만, 최신순 */
+export function newestReal(items: QuoteBoardItem[]): QuoteBoardItem[] {
+  const seen = new Set<string>();
+  return [...items]
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .filter((it) => (seen.has(it.id) ? false : (seen.add(it.id), true)));
+}
+
 export type BoardPlan =
-  | { mode: "list"; rows: BoardRow[]; live: boolean; demo: boolean }
+  | {
+      mode: "list";
+      rows: BoardRow[];
+      /** 24시간 안에 실제 접수가 있다(LIVE 머리줄) */
+      live: boolean;
+      /** 목록에 예시 줄이 하나라도 있다('예시' 칩 · 안내 한 줄) */
+      demo: boolean;
+      /** preview 단계(예전 움직임 그대로) */
+      preview: boolean;
+    }
   | { mode: "start" };
 
 /** 단계·설정·실제 요청으로 무엇을 보여 줄지 정한다 */
 export function planBoard(opts: {
   stage: "preview" | "production";
   enabled: boolean;
+  /** '예시 줄 함께 보이기'(관리자). 값이 없으면 켬 */
+  fillDemo?: boolean;
   real: QuoteBoardItem[];
   now: Date;
 }): BoardPlan {
   const { stage, enabled, real, now } = opts;
+  const fillDemo = opts.fillDemo !== false;
   if (!enabled) return { mode: "start" };
-  const reals = realRows(real);
   if (stage === "production") {
+    const reals = realRows(newestReal(real));
+    const live = hasRecent(reals, now);
+    if (fillDemo) {
+      const shown = reals.slice(0, BOARD_ROWS);
+      const rows = [...shown, ...buildFillerRows(now, BOARD_ROWS - shown.length)];
+      return { mode: "list", rows, live, demo: rows.some((r) => r.demo), preview: false };
+    }
     if (reals.length < MIN_REAL_ROWS) return { mode: "start" };
-    return { mode: "list", rows: reals, live: hasRecent(reals, now), demo: false };
+    return { mode: "list", rows: reals.slice(0, BOARD_ROWS), live, demo: false, preview: false };
   }
-  return { mode: "list", rows: [...reals, ...buildDemoRows(now)], live: true, demo: true };
+  const reals = realRows(real);
+  return { mode: "list", rows: [...reals, ...buildDemoRows(now)], live: true, demo: true, preview: true };
 }
 
-export function hasRecent(rows: Pick<BoardRow, "created_at">[], now: Date): boolean {
-  return rows.some((r) => now.getTime() - new Date(r.created_at).getTime() <= LIVE_WINDOW_MS);
+/** production 목록에 새 실제 줄을 더한다: 실제 줄은 최신순으로 맨 위, 예시 줄은 그 아래에서 남는 칸만큼. 같은 줄은 한 번만 */
+export function mergeRealRows(visible: BoardRow[], added: QuoteBoardItem[], rows = BOARD_ROWS): BoardRow[] {
+  const known = new Map(visible.filter((r) => !r.demo).map((r) => [r.id, r] as const));
+  for (const it of added) if (!known.has(it.id)) known.set(it.id, { ...it, demo: false, time_variant: "relative" });
+  const reals = realRows(newestReal([...known.values()])).slice(0, rows);
+  const demos = visible.filter((r) => r.demo).slice(0, rows - reals.length);
+  return [...reals, ...demos];
+}
+
+/** 화면의 머리줄 글자 */
+export const BOARD_HEAD = {
+  live: "지금도 견적 신청이 들어오고 있습니다",
+  recent: "최근 견적 접수 현황",
+} as const;
+/** production 목록 아래 안내 한 줄(예시 줄이 있을 때) */
+export const BOARD_NOTE = "‘예시’ 표시 줄은 화면 이해를 돕기 위한 예시입니다. 실제 접수는 맨 위에 보입니다.";
+
+/** 24시간 안에 실제 접수가 있는가(예시 줄은 세지 않는다) */
+export function hasRecent(rows: (Pick<BoardRow, "created_at"> & { demo?: boolean })[], now: Date): boolean {
+  return rows.some((r) => {
+    if (r.demo || !r.created_at) return false;
+    const d = now.getTime() - new Date(r.created_at).getTime();
+    return d >= 0 && d <= LIVE_WINDOW_MS;
+  });
 }
 
 /** production 의 NEW: 10분 안에 실제로 들어온 요청에만 */
 export function isFresh(createdAt: string, now: Date): boolean {
+  if (!createdAt) return false;
   const d = now.getTime() - new Date(createdAt).getTime();
   return d >= 0 && d <= NEW_WINDOW_MS;
 }

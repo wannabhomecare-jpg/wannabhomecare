@@ -149,7 +149,13 @@ export const DEFAULT_PROMISE: PromiseSectionData = {
   ],
 };
 
-export const DEFAULT_LIVE_BOARD: LiveBoardSettings = { enabled: true };
+export const DEFAULT_LIVE_BOARD: LiveBoardSettings = { enabled: true, fillDemo: true };
+
+/** 저장된 값이 모자라거나 이상해도 화면이 쓸 수 있게(값이 없는 칸은 기본값: 켬) */
+export function normalizeLiveBoard(v: unknown): Required<LiveBoardSettings> {
+  const o = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+  return { enabled: o.enabled !== false, fillDemo: o.fillDemo !== false };
+}
 
 // ============================================================
 // 읽기 (공개 — 공개 키)
@@ -193,8 +199,8 @@ export const getReviewCaptures = async (): Promise<ReviewCaptureData[]> =>
   normalizeReviews(await getSiteContent<unknown>(REVIEWS_KEY, []));
 export const getBeforeAfter = async (): Promise<BeforeAfterItem[]> =>
   normalizeBeforeAfter(await getSiteContent<unknown>(BEFORE_AFTER_KEY, []));
-export const getLiveBoardSettings = () =>
-  getSiteContent<LiveBoardSettings>("live_board", DEFAULT_LIVE_BOARD);
+export const getLiveBoardSettings = async () =>
+  normalizeLiveBoard(await getSiteContent<unknown>("live_board", DEFAULT_LIVE_BOARD));
 /** Phase 4c — 안내 띠(없으면 null — 기본 문구 없음, 공개 화면에 아무것도 그리지 않는다) */
 export const getNoticeBar = async () => normalizeNotice(await getSiteContent<unknown>(NOTICE_KEY, null), SERVICE_KEYS);
 /** Phase 4c — 채널 주소(없으면 빈 값 — 푸터 · sameAs 그대로) */

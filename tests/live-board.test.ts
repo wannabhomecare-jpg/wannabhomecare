@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { advanceDemoStatus, buildDemoRows, isFresh, planBoard } from "../src/lib/live-board";
+import {
+  advanceDemoStatus,
+  BOARD_HEAD,
+  BOARD_NOTE,
+  BOARD_ROWS,
+  buildDemoRows,
+  buildFillerRows,
+  hasRecent,
+  isFresh,
+  mergeRealRows,
+  planBoard,
+} from "../src/lib/live-board";
+import { normalizeLiveBoard } from "../src/lib/site-content";
 import type { QuoteBoardItem } from "../src/types/database";
 
 const now = new Date("2026-11-21T03:00:00.000Z");
@@ -12,45 +25,145 @@ const mk = (i: number, minutesAgo: number, status: QuoteBoardItem["status"] = "q
   status,
   created_at: new Date(now.getTime() - minutesAgo * 60_000).toISOString(),
 });
+/** n건의 실제 접수(섞인 순서로 — 화면은 최신순으로 놓아야 한다). 첫 줄만 3분 전, 나머지는 이틀 넘게 전 */
+const reals = (n: number, recent = true) =>
+  Array.from({ length: n }, (_, i) => mk(i + 1, i === 0 && recent ? 3 : 3000 + i * 7, (["pending", "quote", "done"] as const)[i % 3])).reverse();
 
-test("production: 예시 행이 나오지 않고, 실제 시각·상태 그대로다", () => {
-  const real = [mk(1, 3, "pending"), mk(2, 50), mk(3, 120, "done"), mk(4, 300), mk(5, 2000)];
-  const plan = planBoard({ stage: "production", enabled: true, real, now });
-  assert.equal(plan.mode, "list");
-  if (plan.mode !== "list") return;
-  assert.equal(plan.demo, false);
-  assert.ok(plan.rows.every((r) => !r.demo));
-  assert.deepEqual(
-    plan.rows.map((r) => [r.created_at, r.status]),
-    real.map((r) => [r.created_at, r.status]),
+const COUNTS = [0, 1, 4, 5, 8, 12];
+
+test("production · 목록 켬 · 예시 켬: 늘 8줄, 실제 줄이 최신순으로 위, 남는 칸만 예시 줄", () => {
+  for (const n of COUNTS) {
+    const real = reals(n);
+    const plan = planBoard({ stage: "production", enabled: true, fillDemo: true, real, now });
+    assert.equal(plan.mode, "list", `${n}건`);
+    if (plan.mode !== "list") continue;
+    assert.equal(plan.rows.length, BOARD_ROWS, `${n}건: 8줄`);
+    const realShown = Math.min(n, BOARD_ROWS);
+    const demoShown = BOARD_ROWS - realShown;
+    assert.equal(plan.rows.filter((r) => !r.demo).length, realShown, `${n}건: 실제 줄 수`);
+    assert.equal(plan.rows.filter((r) => r.demo).length, demoShown, `${n}건: 예시 줄 수`);
+    // 실제 줄이 모두 예시 줄보다 위
+    const firstDemo = plan.rows.findIndex((r) => r.demo);
+    if (firstDemo >= 0) assert.ok(plan.rows.slice(firstDemo).every((r) => r.demo), `${n}건: 예시 줄 아래에 실제 줄 없음`);
+    // 실제 줄은 최신순, 시각 · 상태는 들어온 그대로
+    const shown = plan.rows.filter((r) => !r.demo);
+    const want = [...real].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, BOARD_ROWS);
+    assert.deepEqual(
+      shown.map((r) => [r.id, r.created_at, r.status]),
+      want.map((r) => [r.id, r.created_at, r.status]),
+    );
+    // 예시 줄에는 시각이 없고, NEW 가 붙지 않는다
+    for (const r of plan.rows.filter((x) => x.demo)) {
+      assert.equal(r.created_at, "", "예시 줄 시각 없음");
+      assert.equal(isFresh(r.created_at, now), false, "예시 줄 NEW 없음");
+    }
+    assert.equal(plan.demo, demoShown > 0);
+    assert.equal(plan.preview, false);
+    // 머리줄: 24시간 안에 실제 접수가 있을 때만 LIVE
+    assert.equal(plan.live, n > 0, `${n}건: LIVE`);
+  }
+});
+
+test("production · 예시 켬: 24시간 안 실제 접수가 없으면 LIVE 아님(예시 줄만 있어도)", () => {
+  for (const n of COUNTS) {
+    const plan = planBoard({ stage: "production", enabled: true, fillDemo: true, real: reals(n, false), now });
+    assert.equal(plan.mode === "list" && plan.live, false, `${n}건`);
+  }
+});
+
+test("production · 예시 끔: 실제 5건 미만이면 견적 시작 카드, 5건 이상이면 실제 줄만(최대 8)", () => {
+  for (const n of COUNTS) {
+    const plan = planBoard({ stage: "production", enabled: true, fillDemo: false, real: reals(n), now });
+    if (n < 5) {
+      assert.equal(plan.mode, "start", `${n}건`);
+      continue;
+    }
+    assert.equal(plan.mode, "list", `${n}건`);
+    if (plan.mode !== "list") continue;
+    assert.equal(plan.rows.length, Math.min(n, BOARD_ROWS));
+    assert.ok(plan.rows.every((r) => !r.demo), "예시 줄 0");
+    assert.equal(plan.demo, false);
+  }
+});
+
+test("production · 목록 끔: 예시 켬 · 끔 모두 견적 시작 카드", () => {
+  for (const n of COUNTS)
+    for (const fillDemo of [true, false])
+      assert.equal(planBoard({ stage: "production", enabled: false, fillDemo, real: reals(n), now }).mode, "start", `${n}건 · 예시 ${fillDemo}`);
+});
+
+test("production: 예시 값이 없으면(예전 저장 값) 켬으로 본다", () => {
+  const plan = planBoard({ stage: "production", enabled: true, real: [], now });
+  assert.equal(plan.mode === "list" && plan.rows.length, BOARD_ROWS);
+  assert.deepEqual(normalizeLiveBoard({ enabled: true }), { enabled: true, fillDemo: true });
+  assert.deepEqual(normalizeLiveBoard({ enabled: false, fillDemo: false }), { enabled: false, fillDemo: false });
+  assert.deepEqual(normalizeLiveBoard(null), { enabled: true, fillDemo: true });
+});
+
+test("예시 줄: 같은 날 같은 줄 · 상태는 줄마다 고정(실제 줄 수가 바뀌어도) · 세 가지 상태가 섞임 · 같은 줄 두 번 없음", () => {
+  const all = buildFillerRows(now, 8);
+  assert.equal(all.length, 8);
+  assert.equal(new Set(all.map((r) => r.id)).size, 8, "같은 줄 두 번 없음");
+  assert.deepEqual(buildFillerRows(new Date(now.getTime() + 60 * 60_000), 8), all, "같은 날 같은 결과");
+  for (let k = 0; k <= 8; k++) assert.deepEqual(buildFillerRows(now, k), all.slice(0, k), `${k}줄: 앞에서부터 같은 줄 · 같은 상태`);
+  assert.deepEqual(new Set(all.map((r) => r.status)), new Set(["pending", "quote", "done"]));
+  assert.ok(all.every((r) => !r.service_label.includes("컬비")));
+  assert.notDeepEqual(
+    buildFillerRows(new Date("2026-11-25T03:00:00.000Z"), 8).map((r) => r.id),
+    all.map((r) => r.id),
+    "다른 날에는 다른 줄",
   );
 });
 
-test("production: 실제 요청이 5건 미만이면 견적 시작 카드", () => {
-  const plan = planBoard({ stage: "production", enabled: true, real: [mk(1, 1), mk(2, 2)], now });
-  assert.equal(plan.mode, "start");
+test("새로 읽은 실제 접수: 맨 위에 더하고 예시 줄이 아래에서 빠짐 · 같은 실제 줄 두 번 없음 · 실제 줄은 최신순", () => {
+  const plan = planBoard({ stage: "production", enabled: true, fillDemo: true, real: [mk(1, 3000)], now });
+  assert.ok(plan.mode === "list");
+  if (plan.mode !== "list") return;
+  const fresh = mk(2, 1, "pending");
+  const next = mergeRealRows(plan.rows, [fresh, mk(1, 3000)]);
+  assert.equal(next.length, 8);
+  assert.deepEqual(next.slice(0, 2).map((r) => r.id), ["r2", "r1"]);
+  assert.equal(next.filter((r) => r.demo).length, 6);
+  assert.deepEqual(next.slice(2).map((r) => r.id), plan.rows.filter((r) => r.demo).slice(0, 6).map((r) => r.id), "남은 예시 줄은 그대로");
+  // 같은 목록을 다시 읽어도 그대로
+  assert.deepEqual(mergeRealRows(next, [fresh, mk(1, 3000)]), next);
+  // 실제가 8줄을 넘으면 예시 줄 0, 최신 8줄
+  const many = mergeRealRows(next, Array.from({ length: 10 }, (_, i) => mk(10 + i, 2 + i)));
+  assert.equal(many.length, 8);
+  assert.ok(many.every((r) => !r.demo));
+  assert.equal(new Set(many.map((r) => r.id)).size, 8);
+  assert.equal(hasRecent(many, now), true);
 });
 
-test("production: 24시간 안에 요청이 없으면 LIVE 가 아니다", () => {
-  const old = [1, 2, 3, 4, 5].map((i) => mk(i, 60 * 30 + i));
-  const plan = planBoard({ stage: "production", enabled: true, real: old, now });
-  assert.equal(plan.mode === "list" && plan.live, false);
+test("hasRecent 는 예시 줄을 세지 않는다", () => {
+  assert.equal(hasRecent(buildFillerRows(now, 8), now), false);
+});
+
+test("머리줄 · 안내 한 줄 글자(그대로)", () => {
+  assert.equal(BOARD_HEAD.live, "지금도 견적 신청이 들어오고 있습니다");
+  assert.equal(BOARD_HEAD.recent, "최근 견적 접수 현황");
+  assert.equal(BOARD_NOTE, "‘예시’ 표시 줄은 화면 이해를 돕기 위한 예시입니다. 실제 접수는 맨 위에 보입니다.");
+  const ui = readFileSync("src/components/landing/v2/LiveStatusTableClient.tsx", "utf8");
+  assert.match(ui, /최근 견적 접수 목록\(예시 포함\)/);
+  // production 예시 줄에는 시각 대신 '예시', NEW 는 실제 줄(10분 안)만
+  assert.match(ui, /!item\.demo && isFresh\(item\.created_at, now\)/);
 });
 
 test("NEW 는 10분 안의 실제 요청에만", () => {
   assert.equal(isFresh(mk(1, 9).created_at, now), true);
   assert.equal(isFresh(mk(1, 11).created_at, now), false);
+  assert.equal(isFresh("", now), false);
 });
 
-test("preview: 예시 행이 '예시'로 붙고, 상태는 상담진행까지만 넘어간다", () => {
+test("preview: 예전 그대로 — 예시 행이 '예시'로 붙고, 상태는 상담진행까지만 넘어간다", () => {
   const plan = planBoard({ stage: "preview", enabled: true, real: [], now });
-  assert.equal(plan.mode === "list" && plan.demo, true);
+  assert.equal(plan.mode === "list" && plan.demo && plan.preview, true);
   assert.equal(advanceDemoStatus("pending"), "quote");
   assert.equal(advanceDemoStatus("quote"), "quote");
   const labels = new Set(buildDemoRows(now).map((r) => r.service_label));
   assert.ok(!labels.has("컬비청소" as never));
 });
 
-test("목록을 끄면 견적 시작 카드", () => {
+test("preview: 목록을 끄면 견적 시작 카드", () => {
   assert.equal(planBoard({ stage: "preview", enabled: false, real: [], now }).mode, "start");
 });
