@@ -262,6 +262,45 @@ export type AdminPushSubscription = {
   fail_count: number;
 };
 
+/** Phase 5 — 인스타그램 연결(실제 줄 하나 · 시험 줄 하나). 토큰은 암호문만. 서버 키로만 읽고 쓴다 */
+export type InstagramConnectionRow = {
+  is_test: boolean;
+  ig_user_id: string;
+  username: string;
+  token_ciphertext: string;
+  token_expires_at: string | null;
+  connected_at: string;
+  connected_via: "owner" | "seed";
+  checked_at: string | null;
+  synced_at: string | null;
+  manual_sync_at: string | null;
+  status: "connected" | "needs_reconnect";
+  last_error: string | null;
+  updated_at: string;
+};
+
+/** Phase 5 — 옮겨 둔 인스타그램 게시물(사진은 site-media 의 instagram/<id>.webp) */
+export type InstagramPostRow = {
+  id: string;
+  is_test: boolean;
+  permalink: string;
+  media_type: "IMAGE" | "VIDEO" | "CAROUSEL_ALBUM";
+  caption: string | null;
+  posted_at: string;
+  image_path: string;
+  position: number;
+  created_at: string;
+};
+
+/** Phase 5 — 한 번만 쓰는 연결 표시(15분) */
+export type InstagramOAuthStateRow = {
+  value: string;
+  is_test: boolean;
+  created_at: string;
+  expires_at: string;
+  used_at: string | null;
+};
+
 /** Phase 4c — 작업 사례 사진 한 장(site-media 의 cases/<id>/ 경로) */
 export type CasePhotoKind = "before" | "after" | "process";
 export type CasePhoto = {
@@ -337,6 +376,26 @@ export type Database = {
         Row: CaseRow;
         Insert: CaseInsert;
         Update: Partial<Omit<CaseRow, "no" | "id" | "created_at" | "updated_at" | "is_test">>;
+        Relationships: [];
+      };
+      /** 인스타그램 — 세 표 모두 서버 키로만 읽고 쓴다 */
+      instagram_connection: {
+        Row: InstagramConnectionRow;
+        Insert: Pick<InstagramConnectionRow, "is_test" | "ig_user_id" | "username" | "token_ciphertext" | "connected_via"> &
+          Partial<Omit<InstagramConnectionRow, "is_test" | "ig_user_id" | "username" | "token_ciphertext" | "connected_via">>;
+        Update: Partial<Omit<InstagramConnectionRow, "is_test">>;
+        Relationships: [];
+      };
+      instagram_posts: {
+        Row: InstagramPostRow;
+        Insert: Omit<InstagramPostRow, "created_at"> & Partial<Pick<InstagramPostRow, "created_at">>;
+        Update: Partial<Omit<InstagramPostRow, "id" | "is_test">>;
+        Relationships: [];
+      };
+      instagram_oauth_states: {
+        Row: InstagramOAuthStateRow;
+        Insert: Pick<InstagramOAuthStateRow, "value" | "is_test" | "expires_at"> & Partial<Pick<InstagramOAuthStateRow, "created_at" | "used_at">>;
+        Update: Partial<Pick<InstagramOAuthStateRow, "used_at">>;
         Relationships: [];
       };
       /** 휴대폰 알림 기기 — 서버 키로만 읽고 쓴다 */
