@@ -72,12 +72,32 @@ async function picture(n) {
 
 const outside = [];
 const errors = [];
+// 7번에서 [연결 끊기]를 누르면 자동 사진 파일을 바로 지운다(설계대로). 그 순간 화면에 남아 있던 자동 사진 · 예전 캐시 화면이
+// 그 사진을 부르면 400 이 난다 — 이것만 따로 세고(예상된 것), 다른 400 · 콘솔 오류는 그대로 실패로 본다
+let disconnectAt = Infinity;
+const goneAuto = [];
+const console400After = [];
+const AUTO_RE = /^site-media\/e2e\/instagram\//;
 function watch(page, where) {
   page.on("request", (r) => {
     if (/instagram\.com|cdninstagram|fbcdn|facebook\.(com|net)/.test(new URL(r.url()).hostname)) outside.push(`${where} ${new URL(r.url()).hostname}`);
   });
   page.on("pageerror", (e) => errors.push(`${where} ${String(e).slice(0, 160)}`));
-  page.on("console", (m) => m.type() === "error" && errors.push(`${where} console ${m.text().slice(0, 160)}`));
+  page.on("console", (m) => {
+    if (m.type() !== "error") return;
+    const text = m.text();
+    if (Date.now() >= disconnectAt && /^Failed to load resource: the server responded with a status of 400/.test(text)) console400After.push(`${where} console ${text.slice(0, 160)}`);
+    else errors.push(`${where} console ${text.slice(0, 160)}`);
+  });
+  // 400 같은 응답은 콘솔 글에 주소가 없다 — 어느 사진인지 함께 적는다(저장소 안의 경로만)
+  page.on("response", (r) => {
+    if (r.status() < 400) return;
+    const u = new URL(r.url());
+    const inner = u.searchParams.get("url");
+    const path = (inner ? new URL(inner, u.origin).pathname : u.pathname).replace(/^.*\/site-media\//, "site-media/");
+    if (r.status() === 400 && Date.now() >= disconnectAt && AUTO_RE.test(path)) goneAuto.push(`${where} ${path}`);
+    else errors.push(`${where} ${r.status()} ${path.slice(0, 120)}`);
+  });
 }
 
 /** 메인 구역을 기다린다(데이터가 바뀐 뒤 첫 요청은 예전 화면일 수 있어 다시 연다) */
@@ -270,8 +290,11 @@ try {
     await openAdmin();
     assert((await ap.locator("[data-manual-status]").getAttribute("data-manual-status")) === "auto", "관리자 안내");
     assert((await count()) === 8, "직접 올린 목록은 그대로");
+    disconnectAt = Date.now();
     await ap.locator("[data-instagram-disconnect]").click();
     await ap.waitForFunction(() => document.querySelector("[data-instagram-state]")?.getAttribute("data-instagram-state") === "disconnected", null, { timeout: 20000 });
+    // 끊은 뒤 메인을 새로 그리게 하고 본다(예전 캐시 화면이 지운 자동 사진을 부르지 않게)
+    await freshPages(BASE, ["/"]);
     const back = await readMain(page1440, (x) => x.source === "manual" && x.hrefs.length === 6);
     assert(back.follow === 0, "안내 한 칸");
     return "연결 중: 자동 9칸 · 직접 목록 8개 그대로 → 끊은 뒤: 직접 6칸";
@@ -292,9 +315,11 @@ try {
 
   await check("방문자 화면이 인스타그램 · 페이스북으로 보낸 요청 0 · 콘솔 오류 0 · 메타 가짜 서버가 모르는 주소 0", async () => {
     assert(outside.length === 0, outside.slice(0, 5).join(", "));
-    assert(errors.length === 0, errors.slice(0, 3).join(" / "));
+    // 끊은 뒤의 콘솔 400 은 지운 자동 사진 응답 수만큼만 예상된 것으로 본다. 넘는 것은 오류
+    const extra = console400After.slice(goneAuto.length);
+    assert(errors.length === 0 && extra.length === 0, [...errors, ...extra].slice(0, 3).join(" / "));
     assert(fake.st.unexpected.length === 0, fake.st.unexpected.join(", "));
-    return "0 · 0 · 0";
+    return `0 · 0 · 0${goneAuto.length ? ` · [연결 끊기]로 지운 자동 사진을 부른 요청 ${goneAuto.length}(예상된 것)` : ""}`;
   });
   await admin.close();
 } finally {
