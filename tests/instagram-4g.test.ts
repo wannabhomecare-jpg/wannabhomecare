@@ -147,7 +147,8 @@ test("4g 직접 올리기: 9개까지 · 꼴이 틀린 줄은 뺀다 · 순서 �
   assert.ok(!ownManualPath(`instagram-manual/../reviews/${id(1)}.webp`, false));
   assert.equal(cleanAlt("  욕실\n줄눈  작업 "), "욕실 줄눈 작업");
   assert.equal(cleanAlt("가".repeat(150)).length, 100);
-  assert.equal(altOrDefault("", 2), "인스타그램 게시물 3");
+  assert.equal(altOrDefault(""), "@wannab.homecare 인스타그램 게시물");
+  assert.equal(altOrDefault("줄눈 시공 사진 ✨ #줄눈"), "줄눈 시공 사진");
 });
 
 test("4g 직접 올리기: 메인에 보일 차례 — 연결 + 자동 3개 이상이면 자동, 아니면 직접 3개 이상, 아니면 안내 한 칸", () => {

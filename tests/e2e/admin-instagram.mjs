@@ -226,7 +226,9 @@ try {
         const raw = await page.request.get(inner);
         assert(raw.status() === 200 && raw.headers()["content-type"] === "image/webp", `저장소 사진 ${raw.status()}`);
       }
-      assert(tiles.some((t) => t.alt.startsWith("인스타그램 게시물 ")), "캡션 없는 게시물의 대체 텍스트");
+      // 캡션 없는 게시물: '@wannab.homecare 인스타그램 게시물'(Phase 4h). 대체 텍스트에 해시태그 · 이모지 없음
+      assert(tiles.some((t) => t.alt === "@wannab.homecare 인스타그램 게시물"), "캡션 없는 게시물의 대체 텍스트");
+      assert(tiles.every((t) => t.alt && !/[#\p{Extended_Pictographic}]/u.test(t.alt) && [...t.alt].length <= 60), `대체 텍스트 모양 ${JSON.stringify(tiles.map((t) => t.alt))}`);
       assert(tiles.some((t) => t.alt.startsWith("시험 게시물")), "캡션 대체 텍스트");
       const badges = await page.locator("[data-instagram-post] span[aria-hidden]").count();
       assert(badges >= 2, `영상 · 여러 장 표시 ${badges}`);
@@ -349,6 +351,33 @@ try {
     await ap.goto(`${BASE}/admin/requests`, { waitUntil: "load" });
     assert((await ap.locator("[data-instagram-banner]").count()) === 0, "다시 연결 뒤 빨간 띠가 남음");
     return "connected · 가져오기 끝 · 관리자 빨간 띠 사라짐";
+  });
+
+  await check("Phase 4h: 토큰이 7일 안에 끝나면 모든 관리자 화면에 '곧 끊깁니다' 띠 → 8일 남으면 띠 없음", async () => {
+    // 시험 연결 줄(is_test)의 끝나는 날만 잠깐 바꾸고 되돌린다
+    const was = (await db.conn()).token_expires_at;
+    const setExpiry = async (days) => {
+      const { error } = await sb.from("instagram_connection").update({ token_expires_at: days === null ? null : new Date(Date.now() + days * 86400e3).toISOString() }).eq("is_test", true);
+      assert(!error, error?.message);
+    };
+    try {
+      await setExpiry(3);
+      for (const p of ["/admin", "/admin/live-board", "/admin/instagram"]) {
+        await ap.goto(`${BASE}${p}`, { waitUntil: "load" });
+        const b = ap.locator("[data-instagram-banner]");
+        assert((await b.getAttribute("data-instagram-banner")) === "expiring", `${p} 띠 ${await b.getAttribute("data-instagram-banner")}`);
+        const t = (await b.innerText()).replace(/\s+/g, " ").trim();
+        assert(t.includes("인스타그램 연결이 곧 끊깁니다. 연결 링크를 만들어 대표님께 보내 주세요."), `${p} '${t}'`);
+        // 인스타그램 화면에서는 [인스타그램 설정으로] 단추를 숨긴다(이미 그 화면)
+        assert((await b.getByRole("link", { name: "인스타그램 설정으로" }).count()) === (p === "/admin/instagram" ? 0 : 1), `${p} 단추`);
+      }
+      await setExpiry(8);
+      await ap.goto(`${BASE}/admin`, { waitUntil: "load" });
+      assert((await ap.locator("[data-instagram-banner]").count()) === 0, "8일 남았는데 띠");
+    } finally {
+      await sb.from("instagram_connection").update({ token_expires_at: was }).eq("is_test", true);
+    }
+    return "3일 남음 → 대시보드 · 실시간 현황판 · 인스타그램 화면에 '곧 끊깁니다' 띠(인스타그램 화면은 단추 없음) · 8일 남음 → 띠 없음 · 끝나는 날 되돌림";
   });
 
   // ---------- 취소 · 다른 계정 · state ----------

@@ -95,11 +95,18 @@ test("칸 수: 3개보다 적으면 0(숨김), 그 위로는 3 · 6 · 9 로 끊
   );
 });
 
-test("대체 텍스트: 캡션 앞 60자, 없으면 '인스타그램 게시물 N' · 캡션은 앞 200자만", () => {
-  assert.equal(altText(null, 0), "인스타그램 게시물 1");
-  assert.equal(altText("  ", 4), "인스타그램 게시물 5");
-  assert.equal(altText("가".repeat(80), 0), "가".repeat(60));
-  assert.equal(altText("줄눈\n\n시공 #워너비", 0), "줄눈 시공 #워너비");
+test("대체 텍스트(Phase 4h): 캡션 첫 문장 · 해시태그 · 이모지 빼고 60자, 없으면 '@wannab.homecare 인스타그램 게시물' · 캡션은 앞 200자만", () => {
+  const FALLBACK = "@wannab.homecare 인스타그램 게시물";
+  assert.equal(altText(null), FALLBACK);
+  assert.equal(altText("  "), FALLBACK);
+  assert.equal(altText("#줄눈 #워너비홈케어 ✨🏠"), FALLBACK, "해시태그 · 이모지뿐");
+  assert.equal(altText("가".repeat(80)), "가".repeat(60));
+  assert.equal(altText("줄눈\n\n시공 #워너비"), "줄눈", "첫 줄");
+  assert.equal(altText("✨ 욕실 줄눈 시공을 마쳤어요! 깔끔하게 바뀌었습니다. #줄눈 #욕실"), "욕실 줄눈 시공을 마쳤어요!");
+  assert.equal(altText("#입주청소 강동구 입주청소 현장입니다. 다음 주 예약 받아요 👍"), "강동구 입주청소 현장입니다.");
+  assert.equal(altText("🇰🇷👨‍👩‍👧 에어컨 분해 세척 3대 완료"), "에어컨 분해 세척 3대 완료", "국기 · 이어 붙인 이모지");
+  assert.equal(altText("1.5평 베란다 탄성코트 시공 후 모습"), "1.5평 베란다 탄성코트 시공 후 모습", "숫자 속 점은 문장 끝이 아니다");
+  assert.ok(!/[#\p{Extended_Pictographic}]/u.test(altText("새집증후군 시공 🌿 #새집증후군")));
   assert.equal(captionHead("나".repeat(250))?.length, 200);
 });
 

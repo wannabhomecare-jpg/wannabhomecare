@@ -38,7 +38,7 @@ export type ManualView = { id: string; href: string; src: string; alt: string; a
 export type ManualAdmin = { posts: ManualView[]; autoActive: boolean };
 
 export function manualViews(list: ManualPost[]): ManualView[] {
-  return list.map((p, i) => ({ id: p.id, href: p.href, src: mediaUrl(p.path), alt: altOrDefault(p.alt, i), altSet: p.alt !== "" }));
+  return list.map((p) => ({ id: p.id, href: p.href, src: mediaUrl(p.path), alt: altOrDefault(p.alt), altSet: p.alt !== "" }));
 }
 
 /** 자동 게시물이 메인에 보이는 중인가(연결 줄이 있고 자동 게시물 3개 이상) */

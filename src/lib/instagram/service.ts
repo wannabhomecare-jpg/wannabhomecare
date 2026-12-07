@@ -126,7 +126,7 @@ export async function getInstagramFeed(): Promise<Feed | null> {
   try {
     const store = dbStore();
     if (await store.readConnection()) {
-      auto = (await store.readPosts()).map((p, i) => ({ id: p.id, href: p.permalink, src: mediaUrl(p.image_path), alt: altText(p.caption, i), kind: p.media_type }));
+      auto = (await store.readPosts()).map((p) => ({ id: p.id, href: p.permalink, src: mediaUrl(p.image_path), alt: altText(p.caption), kind: p.media_type }));
     }
   } catch (e) {
     console.warn(`[instagram] feed: ${e instanceof Error ? e.name : "unknown"}`);
@@ -142,7 +142,7 @@ export async function getInstagramFeed(): Promise<Feed | null> {
 
 export type AdminPost = { id: string; href: string; src: string; alt: string; kind: InstagramPostRow["media_type"] };
 async function adminPosts(): Promise<AdminPost[]> {
-  return (await dbStore().readPosts()).map((p, i) => ({ id: p.id, href: p.permalink, src: mediaUrl(p.image_path), alt: altText(p.caption, i), kind: p.media_type }));
+  return (await dbStore().readPosts()).map((p) => ({ id: p.id, href: p.permalink, src: mediaUrl(p.image_path), alt: altText(p.caption), kind: p.media_type }));
 }
 
 export type AdminState =

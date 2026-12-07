@@ -5,7 +5,7 @@
  *
  * 메인에 보이는 차례: 연결돼 있고 자동 게시물이 3개 이상 → 자동 게시물. 아니면 직접 올린 게시물이 3개 이상 → 그것. 아니면 안내 한 칸.
  */
-import { visibleCount } from "./pick";
+import { altText, visibleCount } from "./pick";
 
 export const MANUAL_KEY = "instagram_manual";
 export const MAX_MANUAL = 9;
@@ -43,8 +43,9 @@ export function cleanAlt(input: unknown): string {
   return typeof input === "string" ? input.replace(/\s+/g, " ").trim().slice(0, ALT_MAX) : "";
 }
 
-export function altOrDefault(alt: string, index: number): string {
-  return alt || `인스타그램 게시물 ${index + 1}`;
+/** 직접 올린 게시물의 대체 텍스트: 캡션과 같은 규칙(첫 문장 · 해시태그 · 이모지 빼고 60자, 비면 '@wannab.homecare 인스타그램 게시물') */
+export function altOrDefault(alt: string): string {
+  return altText(alt);
 }
 
 /** 저장 경로: 실제 instagram-manual/<id>.webp, 시험 e2e/instagram-manual/<id>.webp */

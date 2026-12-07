@@ -110,8 +110,28 @@ export function visibleCount(n: number): 0 | 3 | 6 | 9 {
   return 0;
 }
 
-/** 칸의 대체 텍스트: 캡션 앞 60자, 없으면 '인스타그램 게시물 N' */
-export function altText(caption: string | null, index: number): string {
-  const c = captionHead(caption ?? undefined, 60);
-  return c ?? `인스타그램 게시물 ${index + 1}`;
+/** 캡션에서 쓸 글이 없을 때의 대체 텍스트(Phase 4h) */
+export const ALT_FALLBACK = "@wannab.homecare 인스타그램 게시물";
+export const ALT_MAX = 60;
+// 그림 글자(이모지)와 그 꾸밈(피부색 · 국기 · 이어 붙이기 · 모양 고르기 · 키캡)
+const EMOJI_RE = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u200D\uFE0E\uFE0F\u20E3]/gu;
+// 해시태그: '#' 과 전각 샵(\uFF03)
+const HASHTAG_RE = /[#\uFF03][^\s#\uFF03]*/gu;
+
+/**
+ * 칸의 대체 텍스트(Phase 4h): 캡션의 첫 문장 — 해시태그 · 이모지는 빼고 60자까지.
+ * 쓸 글이 없으면 '@wannab.homecare 인스타그램 게시물'.
+ */
+export function altText(caption: string | null | undefined): string {
+  const lines = (caption ?? "")
+    .replace(HASHTAG_RE, " ")
+    .replace(EMOJI_RE, " ")
+    .split(/\r?\n/)
+    .map((l) => l.replace(/\s+/g, " ").trim())
+    .filter((l) => /[\p{L}\p{N}]/u.test(l));
+  const first = lines[0];
+  if (!first) return ALT_FALLBACK;
+  // 문장 끝: . ! ? 와 전각 마침표 · 느낌표 · 물음표(\u3002 · \uFF01 · \uFF1F)
+  const sentence = (first.match(/^(.+?[.!?\u3002\uFF01\uFF1F])(?=\s|$)/u)?.[1] ?? first).trim();
+  return [...sentence].slice(0, ALT_MAX).join("").trim() || ALT_FALLBACK;
 }
