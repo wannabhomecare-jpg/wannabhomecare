@@ -7,6 +7,7 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { SITE_MEDIA_BUCKET } from "@/lib/media-items";
 import type { InstagramConnectionRow, InstagramPostRow } from "@/types/database";
+import { cleanDetail, KEEP_DAYS, type AttemptRow, type AttemptStage, type AttemptVia } from "./attempts";
 import { isTestRows } from "./config";
 
 export type ConnectionPatch = Partial<Omit<InstagramConnectionRow, "is_test" | "updated_at">>;
@@ -143,4 +144,42 @@ export async function consumeState(nonce: string, now = new Date()): Promise<{ o
   if (error) throw new Error(`db:${error.code}`);
   const rows = data ?? [];
   return { ok: rows.length === 1, linkHash: rows.length === 1 ? (rows[0].link_hash ?? null) : null };
+}
+
+/**
+ * 연결 시도 한 줄을 남긴다(Phase 4g). 실패해도 연결 흐름을 막지 않는다(경고 한 줄만, 값 없이).
+ * 90일 지난 줄은 함께 지운다.
+ */
+export async function recordAttempt(stage: AttemptStage, opts: { via?: AttemptVia | null; detail?: string | null } = {}): Promise<void> {
+  try {
+    const sb = db();
+    await sb
+      .from("instagram_connect_events")
+      .delete()
+      .eq("is_test", T())
+      .lt("created_at", new Date(Date.now() - KEEP_DAYS * 24 * 60 * 60 * 1000).toISOString());
+    const { error } = await sb
+      .from("instagram_connect_events")
+      .insert({ is_test: T(), stage, via: opts.via ?? null, detail: cleanDetail(opts.detail) });
+    if (error) throw new Error(`db:${error.code}`);
+  } catch (e) {
+    console.warn(`[instagram] attempt log: ${e instanceof Error ? e.message.slice(0, 20) : "unknown"}`);
+  }
+}
+
+/** 최근 연결 시도(새것부터). 읽지 못하면 빈 목록 */
+export async function readAttempts(limit = 20): Promise<AttemptRow[]> {
+  try {
+    const { data, error } = await db()
+      .from("instagram_connect_events")
+      .select("created_at, stage, via, detail")
+      .eq("is_test", T())
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (error) throw new Error(`db:${error.code}`);
+    return (data ?? []) as AttemptRow[];
+  } catch (e) {
+    console.warn(`[instagram] attempt read: ${e instanceof Error ? e.message.slice(0, 20) : "unknown"}`);
+    return [];
+  }
 }

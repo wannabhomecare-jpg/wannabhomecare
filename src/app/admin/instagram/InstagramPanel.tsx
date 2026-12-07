@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useSaving } from "@/components/admin/useSaving";
 import { Copy, ExternalLink, Play } from "@/components/icons";
 import { InstagramGlyph } from "@/components/icons/BrandLogos";
+import type { AttemptLine } from "@/lib/instagram/attempts";
 import type { AdminState } from "@/lib/instagram/service";
 import { formatDateTimeYMDHM } from "@/lib/time";
 import { createInstagramConnectLink, disconnectInstagram, refreshInstagram, type LinkResult } from "./actions";
@@ -50,7 +51,43 @@ function errorText(label: string): string {
   return code ? `${text}(메타 코드 ${code})` : text;
 }
 
-export function InstagramPanel({ initial }: { initial: AdminState }) {
+export type AttemptsView = { last: AttemptLine | null; recent: { at: string; time: string; text: string }[] };
+
+/** 마지막 연결 시도(Phase 4g) — 시각 · 멈춘 단계 · 오류 종류를 쉬운 말로. 최근 기록은 접어 둔다 */
+function Attempts({ attempts }: { attempts: AttemptsView }) {
+  const { last, recent } = attempts;
+  return (
+    <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm" data-instagram-attempts>
+      <p className="text-slate-900" data-instagram-attempt={last?.stage ?? "none"}>
+        <span className="font-bold">마지막 연결 시도: </span>
+        {last ? (
+          <>
+            <time dateTime={last.at}>{last.time}</time> · {last.text}
+          </>
+        ) : (
+          "아직 기록이 없습니다"
+        )}
+      </p>
+      {recent.length > 1 && (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs font-semibold text-slate-600">최근 기록 {recent.length}줄</summary>
+          <ul className="mt-2 space-y-1 text-xs text-slate-700" data-instagram-attempt-list>
+            {recent.map((r, i) => (
+              <li key={`${r.at}-${i}`}>
+                <time dateTime={r.at} className="tabular-nums text-slate-500">
+                  {r.time}
+                </time>{" "}
+                {r.text}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+export function InstagramPanel({ initial, attempts }: { initial: AdminState; attempts: AttemptsView }) {
   const [state, setState] = useState<AdminState>(initial);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [refreshing, runRefresh] = useSaving();
@@ -220,6 +257,8 @@ export function InstagramPanel({ initial }: { initial: AdminState }) {
             </ul>
           </div>
         )}
+
+        {state.kind !== "unconfigured" && <Attempts attempts={attempts} />}
 
         <p role="status" aria-live="polite" className="min-h-5 pt-3 text-sm font-semibold" data-instagram-message>
           {message && <span className={message.ok ? "text-success" : "text-live"}>{message.text}</span>}

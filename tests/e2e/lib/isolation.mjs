@@ -31,6 +31,8 @@ export const REAL_EXACT = [
   "channels",
   // Phase 4e: 메타 픽셀 설정(관리자 시험은 'e2e:meta_pixel' 만 바꾼다)
   "meta_pixel",
+  // Phase 4g: 인스타그램 게시물 직접 올리기(시험은 'e2e:instagram_manual' 과 e2e/instagram-manual/ 사진만)
+  "instagram_manual",
 ];
 /**
  * 실제 배포가 스스로 쓰는 상태 키 — 시험은 쓰지 않는다(격리 서버는 'e2e:' 만 쓴다).
@@ -266,7 +268,7 @@ export async function dropTestCases(sb) {
 // '주인 없는 사진' = 어느 키의 값도 가리키지 않는 파일. 시험이 남긴 사진이 있으면 늘어난다.
 // 세기만 하고 지우지 않는다(실제 파일일 수 있다).
 // ============================================================
-const MEDIA_ROOTS = ["before-after", "reviews", "category"];
+const MEDIA_ROOTS = ["before-after", "reviews", "category", "instagram-manual"];
 
 async function listTree(sb, prefix, depth) {
   const { data, error } = await sb.storage.from(CASE_BUCKET).list(prefix, { limit: 1000 });
@@ -295,30 +297,37 @@ export async function mediaOrphans(sb) {
  */
 export async function instagramState(sb) {
   // instagram_connect_links(Phase 4e): 실제 링크 줄은 시험이 끝내거나 '씀'으로 바꾸면 안 된다 — 글자 그대로 비교
-  const tables = ["instagram_connection", "instagram_posts", "instagram_oauth_states", "instagram_connect_links"];
+  // instagram_connect_events(Phase 4g): 실제 줄은 실제 사람이 링크를 열거나 연결할 때 생긴다(시험이 아님) — 시험 줄만 센다
+  const tables = ["instagram_connection", "instagram_posts", "instagram_oauth_states", "instagram_connect_links", "instagram_connect_events"];
   const out = { real: {}, test: {} };
   for (const t of tables) {
     const { data, error } = await sb.from(t).select("*").eq("is_test", false);
     if (error) throw new Error(`${t}: ${error.code}`);
     // 연결 표시는 실제 관리자가 [연결하기]를 누를 때마다 생긴다(시험이 아님): 개수 대신 시험 쪽만 센다
-    out.real[t] = t === "instagram_oauth_states" ? null : JSON.stringify([...data].sort((a, b) => String(a.id ?? a.token_hash ?? a.is_test).localeCompare(String(b.id ?? b.token_hash ?? b.is_test))));
+    out.real[t] = t === "instagram_oauth_states" || t === "instagram_connect_events" ? null : JSON.stringify([...data].sort((a, b) => String(a.id ?? a.token_hash ?? a.is_test).localeCompare(String(b.id ?? b.token_hash ?? b.is_test))));
     const { count } = await sb.from(t).select("is_test", { count: "exact", head: true }).eq("is_test", true);
     out.test[t] = count ?? -1;
   }
   const list = async (folder) => ((await sb.storage.from("site-media").list(folder, { limit: 1000 })).data ?? []).filter((f) => f.id).map((f) => `${folder}/${f.name}`);
   out.real.files = JSON.stringify((await list("instagram")).sort());
   out.test.files = (await list("e2e/instagram")).length;
+  // Phase 4g: 직접 올린 게시물 사진
+  out.real.manualFiles = JSON.stringify((await list("instagram-manual")).sort());
+  out.test.manualFiles = (await list("e2e/instagram-manual")).length;
   return out;
 }
 
 /** 시험 줄 · 시험 사진을 지운다(실패해도 늘). 지운 수를 돌려준다 */
 export async function dropTestInstagram(sb) {
   let rows = 0;
-  for (const t of ["instagram_posts", "instagram_oauth_states", "instagram_connection", "instagram_connect_links"]) {
+  for (const t of ["instagram_posts", "instagram_oauth_states", "instagram_connection", "instagram_connect_links", "instagram_connect_events"]) {
     const { data } = await sb.from(t).delete().eq("is_test", true).select("is_test");
     rows += data?.length ?? 0;
   }
-  const files = ((await sb.storage.from("site-media").list("e2e/instagram", { limit: 1000 })).data ?? []).filter((f) => f.id).map((f) => `e2e/instagram/${f.name}`);
+  const files = [];
+  for (const folder of ["e2e/instagram", "e2e/instagram-manual"]) {
+    files.push(...((await sb.storage.from("site-media").list(folder, { limit: 1000 })).data ?? []).filter((f) => f.id).map((f) => `${folder}/${f.name}`));
+  }
   if (files.length) await sb.storage.from("site-media").remove(files);
   return { rows, files: files.length };
 }

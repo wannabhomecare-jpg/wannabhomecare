@@ -8,6 +8,8 @@
  *  5. 성공 → '연결됐습니다' · 관리자 단추 없음 · 링크 '씀' · 다시 열면 끝 · POST 도 끝(표시를 새로 만들지 않음) → 메인 9칸
  *  6. 연결됨 → 관리자에 [연결 링크 만들기] 없음 · 다시 연결 필요 → 다시 보임
  *  7. 틀린 링크 · 모르는 링크 → 410 안내(404 화면 아님) · 링크 화면 · 결과 화면은 noindex · no-store · 픽셀 · 방문 통계 요청 0
+ *  8. 연결 시도 기록(Phase 4g) — 카카오톡 열기 · 브라우저 열기 · 메타로 보냄 · 취소 · 다른 계정 · 연결됨 · 쓴 링크 열기가 한 줄씩 ·
+ *     오류 종류 말고는 값이 없음 · 모르는 링크는 남기지 않음 · 관리자에 '마지막 연결 시도: M/D HH:mm · 연결됐습니다'
  *
  * 값을 쓰는 시험이다 — 격리 서버(SITE_CONTENT_NS=e2e)에서만 돈다. 시험 줄(is_test=true)만 만들고, 끝나면 지운다.
  * 링크 값은 출력하지 않는다(캡처에서도 가린다). 캡처: docs/reports/phase-4e/link-{admin,ready,kakao,expired,connected}-390.webp
@@ -16,7 +18,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import sharp from "sharp";
-import { adminClient, assertWriteTarget, dropTestInstagram } from "./lib/isolation.mjs";
+import { adminClient, assertWriteTarget, dropTestInstagram, freshPages } from "./lib/isolation.mjs";
 import { FAKE_PORT, startFakeMeta } from "./lib/fake-meta.mjs";
 import { hydrated, login } from "./lib/repeat.mjs";
 
@@ -58,6 +60,7 @@ const db = {
   links: async () => (await sb.from("instagram_connect_links").select("*").eq("is_test", true).order("created_at")).data ?? [],
   states: async () => (await sb.from("instagram_oauth_states").select("value, link_hash, used_at").eq("is_test", true)).data ?? [],
   conn: async () => (await sb.from("instagram_connection").select("status, username").eq("is_test", true).maybeSingle()).data,
+  events: async () => (await sb.from("instagram_connect_events").select("*").eq("is_test", true).order("created_at")).data ?? [],
 };
 
 const errors = [];
@@ -87,6 +90,8 @@ let linkA = null;
 let linkB = null;
 try {
   await dropTestInstagram(sb);
+  // DB 에서 바로 지운 뒤에는 메인이 예전 화면(캐시)일 수 있다 — 다음 시험이 기다리지 않게 다시 그린다(Phase 4g)
+  await freshPages(BASE, ["/"]).catch(() => {});
   const admin = await browser.newContext({ ...mobile, permissions: ["clipboard-read", "clipboard-write"] });
   const ap = await admin.newPage();
   watch(ap, "관리자");
@@ -265,8 +270,9 @@ try {
     return "연결됨 0개 · 다시 연결 필요 1개";
   });
 
-  await check("7. 틀린 링크 · 모르는 링크 → 410 안내(404 아님) · POST 도 410 · 표시 늘지 않음", async () => {
+  await check("7. 틀린 링크 · 모르는 링크 → 410 안내(404 아님) · POST 도 410 · 표시 늘지 않음 · 기록 늘지 않음", async () => {
     const before = (await db.states()).length;
+    const eventsBefore = (await db.events()).length;
     const out = [];
     for (const t of ["abc", "x".repeat(43), "A".repeat(42) + "!"]) {
       const r = await fetch(`${BASE}/instagram/connect/${t}`);
@@ -277,7 +283,34 @@ try {
       out.push(r.status);
     }
     assert((await db.states()).length === before, "표시가 생김");
-    return `GET ${out.join("/")} · POST 410`;
+    assert((await db.events()).length === eventsBefore, "모르는 링크가 기록됨");
+    return `GET ${out.join("/")} · POST 410 · 기록 그대로`;
+  });
+
+  await check("8. 연결 시도 기록(Phase 4g) — 단계마다 한 줄 · 오류 종류 말고는 값 없음 · 관리자에 '마지막 연결 시도'", async () => {
+    const ev = await db.events();
+    const seq = ev.map((e) => `${e.stage}${e.detail ? `:${e.detail}` : ""}`);
+    for (const need of ["link_open:kakao", "link_open:browser", "start", "cancelled", "other_account", "connected", "link_closed:used"]) {
+      assert(seq.includes(need), `${need} 없음(${seq.join(", ")})`);
+    }
+    assert(ev.filter((e) => e.stage !== "bad_state").every((e) => e.via === "link"), "시작한 곳");
+    const cols = new Set(ev.flatMap((e) => Object.keys(e)));
+    assert([...cols].sort().join(",") === "created_at,detail,id,is_test,stage,via", `열 ${[...cols].join(",")}`);
+    assert(ev.every((e) => e.detail === null || /^[a-z_]{1,20}(:[0-9]{1,6}(\/[0-9]{1,8})?)?$/.test(e.detail)), "오류 종류 꼴");
+    const all = JSON.stringify(ev);
+    assert(!all.includes(linkA) && !all.includes(linkB) && !all.includes(sha(linkB)), "링크 값 · 해시가 기록됨");
+    await openAdmin();
+    const line = (await ap.locator("[data-instagram-attempt]").innerText()).replace(/\s+/g, " ").trim();
+    assert(/^마지막 연결 시도: \d{1,2}\/\d{1,2} \d{2}:\d{2} · 연결됐습니다$/.test(line), line);
+    assert((await ap.locator("[data-instagram-attempt]").getAttribute("data-instagram-attempt")) === "connected", "단계 표시");
+    // 최근 기록(접어 둠)은 새것부터 8줄
+    await ap.locator("[data-instagram-attempts] summary").click();
+    const items = await ap.locator("[data-instagram-attempt-list] li").allInnerTexts();
+    assert(items.length === Math.min(8, ev.length), `최근 기록 ${items.length}줄`);
+    assert(items[0].includes("이미 쓴 연결 링크를 열었습니다") && items.some((t) => t.includes("연결됐습니다")), items.slice(0, 3).join(" / "));
+    // Phase 4g 캡처는 이번 리포트 폴더에(관리자 화면 · 링크 값 없음)
+    await sharp(await ap.screenshot({ fullPage: true })).webp({ quality: 80 }).toFile(`${process.env.E2E_4G_SHOTS ?? "docs/reports/phase-4g"}/admin-attempts-390.webp`);
+    return `${ev.length}줄(${seq.join(" → ")}) · 관리자 '${line}'`;
   });
 
   await check("링크 · 결과 화면에서 픽셀 · 방문 통계 요청 0 · 콘솔 오류 0 · 메타 가짜 서버가 모르는 주소 0", async () => {
@@ -291,6 +324,8 @@ try {
   await browser.close();
   await fake.close();
   const gone = await dropTestInstagram(sb).catch(() => ({ rows: -1, files: -1 }));
+  // DB 에서 바로 지운 뒤에는 메인이 예전 화면(캐시)일 수 있다 — 다음 시험이 기다리지 않게 다시 그린다(Phase 4g)
+  await freshPages(BASE, ["/"]).catch(() => {});
   rows.push(`| 정리: 시험 줄 지움 | ${gone.rows >= 0 ? "통과" : "실패"} | ${gone.rows}줄 · 사진 ${gone.files}장 |`);
 }
 console.log(`\n인스타그램 연결 링크 · 격리 서버(${BASE})\n| 무엇을 | 결과 | 값 |\n| --- | --- | --- |\n${rows.join("\n")}`);

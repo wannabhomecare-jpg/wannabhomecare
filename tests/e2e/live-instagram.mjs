@@ -36,7 +36,10 @@ const assert = (ok, msg) => {
 const META_HOST = /(^|\.)(instagram\.com|facebook\.com|facebook\.net|fbcdn\.net|cdninstagram\.com)$/i;
 const bust = (p) => `${BASE}${p}${p.includes("?") ? "&" : "?"}t=${Date.now()}`;
 
-/** DB 의 실제 상태(읽기만): 연결 줄 · 게시물 수 → 메인에 보여야 할 칸 수 */
+/**
+ * DB 의 실제 상태(읽기만): 연결 줄 · 자동 게시물 수 · 직접 올린 게시물 수(Phase 4g) → 메인에 보여야 할 칸 수와 출처.
+ * 연결돼 있고 자동 게시물이 3개 이상이면 자동, 아니면 직접 올린 게시물이 3개 이상이면 그것, 아니면 안내 한 칸.
+ */
 async function expected() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -44,8 +47,12 @@ async function expected() {
   const sb = createClient(url, key, { auth: { persistSession: false } });
   const conn = (await sb.from("instagram_connection").select("status, username").eq("is_test", false).maybeSingle()).data;
   const { count } = await sb.from("instagram_posts").select("id", { count: "exact", head: true }).eq("is_test", false);
-  const n = conn ? Math.min(9, Math.floor((count ?? 0) / 3) * 3) : 0;
-  return { connected: Boolean(conn), status: conn?.status ?? null, posts: count ?? 0, tiles: n };
+  const manualValue = (await sb.from("site_content").select("value").eq("key", "instagram_manual").maybeSingle()).data?.value;
+  const manual = Array.isArray(manualValue) ? manualValue.length : 0;
+  const vis = (k) => Math.min(9, Math.floor(k / 3) * 3);
+  const auto = conn ? vis(count ?? 0) : 0;
+  const tiles = auto || vis(manual);
+  return { connected: Boolean(conn), status: conn?.status ?? null, posts: count ?? 0, manual, tiles, source: auto ? "auto" : tiles ? "manual" : null };
 }
 
 const want = await expected();
@@ -57,6 +64,9 @@ try {
       const ctx = await browser.newContext({ viewport: { width, height: mobile ? 844 : 900 }, ...(mobile ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}), reducedMotion: "reduce" });
       const page = await ctx.newPage();
       const outside = [];
+      const consoleErrors = [];
+      page.on("console", (m) => m.type() === "error" && consoleErrors.push(m.text().slice(0, 120)));
+      page.on("pageerror", (e) => consoleErrors.push(String(e).slice(0, 120)));
       page.on("request", (r) => {
         try {
           if (META_HOST.test(new URL(r.url()).hostname)) outside.push(new URL(r.url()).hostname);
@@ -92,11 +102,14 @@ try {
           as.map((a) => ({ href: a.getAttribute("href"), target: a.getAttribute("target"), rel: a.getAttribute("rel"), src: a.querySelector("img")?.currentSrc, name: a.textContent })),
         );
         assert(tiles.length === want.tiles, `칸 ${tiles.length} · DB 로는 ${want.tiles}`);
+        const source = await page.locator("#instagram [data-instagram-grid]").getAttribute("data-instagram-source");
+        assert(source === want.source, `출처 ${source} · DB 로는 ${want.source}`);
         for (const t of tiles) {
           assert(/^https:\/\/www\.instagram\.com\//.test(t.href) && t.target === "_blank" && t.rel === "noopener noreferrer", `링크 ${t.href}`);
           assert((t.name ?? "").includes("(새 창)"), "이름에 '새 창'");
           const inner = new URL(t.src).searchParams.get("url") ?? t.src;
-          assert(inner.includes("/storage/v1/object/public/site-media/instagram/"), `사진 주소 ${new URL(inner).pathname.slice(0, 60)}`);
+          const folder = want.source === "auto" ? "instagram" : "instagram-manual";
+          assert(inner.includes(`/storage/v1/object/public/site-media/${folder}/`), `사진 주소 ${new URL(inner).pathname.slice(0, 60)}`);
           const r = await page.request.get(t.src);
           assert(r.status() === 200 && (r.headers()["content-type"] ?? "").startsWith("image/"), `사진 ${r.status()}`);
         }
@@ -104,7 +117,21 @@ try {
           mkdirSync(SHOTS, { recursive: true });
           await sharp(await page.locator("#instagram").screenshot()).webp({ quality: 80 }).toFile(`${SHOTS}/instagram-live-${width}.webp`);
         }
-        note = `${tiles.length}칸 · 사진 200 · 링크 instagram.com · 상태 ${want.status}`;
+        if (process.env.OUT_4G) {
+          mkdirSync(process.env.OUT_4G, { recursive: true });
+          await sharp(await page.locator("#instagram").screenshot()).webp({ quality: 80 }).toFile(`${process.env.OUT_4G}/instagram-${width}.webp`);
+        }
+        // 칸을 누르면 그 게시물이 새 창으로 열린다(새 창의 인스타그램 화면은 불러오지 않고 막는다 — 주소만 본다)
+        const before = outside.length;
+        await ctx.route(/instagram\.com/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<title>blocked</title>" }));
+        const [popup] = await Promise.all([ctx.waitForEvent("page"), page.locator("[data-instagram-post]").first().click()]);
+        await popup.waitForURL(/instagram\.com/, { timeout: 10000 }).catch(() => {});
+        const popupUrl = popup.url();
+        await popup.close();
+        outside.length = before; // 누른 뒤 새 창의 요청은 방문자가 누른 것(막아 두었다)
+        assert(popupUrl === tiles[0].href, `새 창 주소 ${popupUrl.slice(0, 60)} · 칸 ${tiles[0].href}`);
+        assert(consoleErrors.length === 0, `콘솔 오류 ${consoleErrors.join(" / ")}`);
+        note = `${tiles.length}칸(${want.source}) · 사진 200 · 링크 instagram.com · 누르면 새 창 그 게시물 · 콘솔 오류 0 · 상태 ${want.status}`;
       }
       assert(outside.length === 0, `인스타그램 · 페이스북 요청 ${outside.length}건`);
       await ctx.close();

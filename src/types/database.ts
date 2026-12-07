@@ -315,6 +315,16 @@ export type InstagramConnectLinkRow = {
   used_at: string | null;
 };
 
+/** Phase 4g — 인스타그램 연결 시도 기록 한 줄(값 · 주소 · 기기 정보 없음) */
+export type InstagramConnectEventRow = {
+  id: number;
+  is_test: boolean;
+  created_at: string;
+  via: "admin" | "link" | null;
+  stage: import("@/lib/instagram/attempts").AttemptStage;
+  detail: string | null;
+};
+
 /** Phase 4c — 작업 사례 사진 한 장(site-media 의 cases/<id>/ 경로) */
 export type CasePhotoKind = "before" | "after" | "process";
 export type CasePhoto = {
@@ -416,6 +426,12 @@ export type Database = {
         Row: InstagramConnectLinkRow;
         Insert: Pick<InstagramConnectLinkRow, "token_hash" | "is_test" | "expires_at"> & Partial<Pick<InstagramConnectLinkRow, "created_at" | "used_at">>;
         Update: Partial<Pick<InstagramConnectLinkRow, "expires_at" | "used_at">>;
+        Relationships: [];
+      };
+      instagram_connect_events: {
+        Row: InstagramConnectEventRow;
+        Insert: Pick<InstagramConnectEventRow, "is_test" | "stage"> & Partial<Pick<InstagramConnectEventRow, "via" | "detail" | "created_at">>;
+        Update: never;
         Relationships: [];
       };
       /** 휴대폰 알림 기기 — 서버 키로만 읽고 쓴다 */

@@ -9,7 +9,9 @@ import type { InstagramPostRow } from "@/types/database";
 import { encryptToken, parseTokenKey } from "./crypto";
 import { MetaError } from "./errors";
 import { fetchAccounts, type GraphDeps, type IgAccount } from "./graph";
-import { altText, visibleCount } from "./pick";
+import { altText } from "./pick";
+import { pickFeed } from "./manual";
+import { manualViews, readManual } from "./manual-service";
 import { dbStore, storageFiles } from "./store";
 import { syncInstagram, type SyncResult } from "./sync";
 import { chooseAccount, expiringSoon, manualAllowed, missingConfig } from "./rules";
@@ -112,20 +114,30 @@ export type FeedPost = { id: string; href: string; src: string; alt: string; kin
 
 const mediaUrl = (path: string) => publicMediaUrl(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", path);
 
-/** 메인 구역: 연결돼 있고 옮겨 둔 게시물이 3개 이상일 때만 3 · 6 · 9개. 아니면 null(숨김) */
-export async function getInstagramFeed(): Promise<FeedPost[] | null> {
+export type Feed = { source: "auto" | "manual"; posts: FeedPost[] };
+
+/**
+ * 메인 구역(Phase 4g): 연결돼 있고 자동 게시물이 3개 이상이면 자동 게시물,
+ * 아니면 직접 올린 게시물(관리자 › 인스타그램 › 게시물 직접 올리기)이 3개 이상이면 그것. 3 · 6 · 9개로 끊는다.
+ * 둘 다 아니면 null(구역 머리 + 안내 한 칸).
+ */
+export async function getInstagramFeed(): Promise<Feed | null> {
+  let auto: FeedPost[] | null = null;
   try {
     const store = dbStore();
-    const conn = await store.readConnection();
-    if (!conn) return null;
-    const posts = await store.readPosts();
-    const n = visibleCount(posts.length);
-    if (n === 0) return null;
-    return posts.slice(0, n).map((p, i) => ({ id: p.id, href: p.permalink, src: mediaUrl(p.image_path), alt: altText(p.caption, i), kind: p.media_type }));
+    if (await store.readConnection()) {
+      auto = (await store.readPosts()).map((p, i) => ({ id: p.id, href: p.permalink, src: mediaUrl(p.image_path), alt: altText(p.caption, i), kind: p.media_type }));
+    }
   } catch (e) {
     console.warn(`[instagram] feed: ${e instanceof Error ? e.name : "unknown"}`);
-    return null;
   }
+  let manual: FeedPost[] = [];
+  try {
+    manual = manualViews(await readManual()).map((p) => ({ id: p.id, href: p.href, src: p.src, alt: p.alt, kind: "IMAGE" as const }));
+  } catch (e) {
+    console.warn(`[instagram] manual feed: ${e instanceof Error ? e.name : "unknown"}`);
+  }
+  return pickFeed(auto, manual);
 }
 
 export type AdminPost = { id: string; href: string; src: string; alt: string; kind: InstagramPostRow["media_type"] };

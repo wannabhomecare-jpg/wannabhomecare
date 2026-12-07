@@ -18,7 +18,7 @@ import { mkdirSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "playwright";
 import sharp from "sharp";
-import { adminClient, assertWriteTarget, dropTestInstagram } from "./lib/isolation.mjs";
+import { adminClient, assertWriteTarget, dropTestInstagram, freshPages } from "./lib/isolation.mjs";
 import { ALLOWED_PATHS, FAKE_PORT, OWNER, post, postId, runSeed, SEED_TOKEN, startFakeMeta } from "./lib/fake-meta.mjs";
 import { hydrated, login } from "./lib/repeat.mjs";
 
@@ -120,6 +120,8 @@ const fake = await startFakeMeta({ port: FAKE_PORT, appId: process.env.META_APP_
 const browser = await chromium.launch();
 try {
   await dropTestInstagram(sb);
+  // DB 에서 바로 지운 뒤에는 메인이 예전 화면(캐시)일 수 있다 — 다음 시험이 기다리지 않게 다시 그린다(Phase 4g)
+  await freshPages(BASE, ["/"]).catch(() => {});
   const realFilesBefore = await db.realFiles();
   const admin = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: "reduce" });
   const ap = await admin.newPage();
@@ -473,6 +475,8 @@ try {
   await browser.close();
   await fake.close();
   const gone = await dropTestInstagram(sb);
+  // DB 에서 바로 지운 뒤에는 메인이 예전 화면(캐시)일 수 있다 — 다음 시험이 기다리지 않게 다시 그린다(Phase 4g)
+  await freshPages(BASE, ["/"]).catch(() => {});
   const left = {
     conn: (await sb.from("instagram_connection").select("is_test", { count: "exact", head: true }).eq("is_test", true)).count,
     posts: (await sb.from("instagram_posts").select("is_test", { count: "exact", head: true }).eq("is_test", true)).count,

@@ -34,6 +34,13 @@ export function formatDateTimeYMDHM(input: Date | string | number): string {
   return `${formatDateYMD(d)} ${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
 }
 
+/** KST "M/D HH:mm"(예: 12/7 18:28) — 관리자 화면의 짧은 시각 */
+export function formatMonthDayHM(input: Date | string | number): string {
+  const d = typeof input === "string" || typeof input === "number" ? new Date(input) : input;
+  const p = kstParts(d.getTime());
+  return `${p.month}/${p.day} ${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
+}
+
 /** KST 기준 자정 0시의 epoch ms. 같은 KST 일자 판정용. */
 function kstStartOfDay(t: number): number {
   const local = t + KST_OFFSET_MS;

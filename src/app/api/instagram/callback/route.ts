@@ -6,7 +6,7 @@ import { exchangeCode } from "@/lib/instagram/graph";
 import { noticePage } from "@/lib/instagram/page";
 import { runSync, saveToken } from "@/lib/instagram/service";
 import { acceptState } from "@/lib/instagram/state";
-import { consumeState } from "@/lib/instagram/store";
+import { consumeState, recordAttempt } from "@/lib/instagram/store";
 import { markLinkUsed } from "@/lib/instagram/link";
 
 /**
@@ -17,6 +17,7 @@ import { markLinkUsed } from "@/lib/instagram/link";
  * - code 를 토큰으로 바꾸고 → 토큰의 인스타그램 계정이 wannab.homecare 인지 보고 → 암호화해 저장 → after() 로 첫 가져오기.
  * - 결과 화면에는 관리자 자료를 보여 주지 않는다. 검색에 잡히지 않게 한다. 요청 주소(code 포함)는 기록하지 않는다.
  * - 연결 링크(Phase 4e)에서 시작했으면: 성공할 때만 그 링크를 '씀'으로 바꾼다. 결과 화면에는 '관리자로 가기' 대신 링크 안내를 둔다.
+ * - 연결 시도 기록(Phase 4g): 돌아온 결과마다 한 줄(단계 · 오류 종류 · 관리자 · 링크만). 코드 · state · 토큰은 남기지 않는다.
  */
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -43,16 +44,20 @@ export async function GET(request: Request) {
     return r.ok;
   });
   const viaLink = from.linkHash !== null;
+  const via = viaLink ? "link" : "admin";
   const again = viaLink ? AGAIN_LINK : AGAIN;
   const button = viaLink ? undefined : back;
   if (!check.ok) {
+    await recordAttempt("bad_state");
     return noticePage({ kind: "invalid", status: 400, title: "연결 정보가 맞지 않습니다", lines: ["이미 쓴 연결이거나 시간이 지났습니다.", AGAIN], button: back });
   }
   if (error) {
+    await recordAttempt("cancelled", { via });
     return noticePage({ kind: "cancelled", title: "연결을 취소했습니다", lines: [again], button });
   }
   const app = readMetaApp();
   if (!app || !code) {
+    await recordAttempt("unconfigured", { via });
     return noticePage({ kind: "unconfigured", status: 503, title: "아직 설정 전입니다", lines: ["메타 앱 값이 아직 없어 연결할 수 없습니다."], button });
   }
 
@@ -62,10 +67,12 @@ export async function GET(request: Request) {
   } catch (e) {
     const label = e instanceof MetaError ? e.label : "other";
     console.warn(`[instagram] exchange: ${label}`);
+    await recordAttempt("exchange_failed", { via, detail: label });
     return noticePage({ kind: "failed", status: 502, title: "연결하지 못했습니다", lines: [`메타가 연결을 받아 주지 않았습니다(${label}).`, again], button });
   }
   const saved = await saveToken(token.token, "owner", { expiresAt: token.expiresAt });
   if (!saved.ok) {
+    await recordAttempt(saved.why === "meta" ? "account_failed" : saved.why, { via, detail: saved.error ?? null });
     if (saved.why === "other_account" || saved.why === "no_account") {
       return noticePage({
         kind: "other_account",
@@ -88,6 +95,7 @@ export async function GET(request: Request) {
       console.warn(`[instagram] link used: ${e instanceof Error ? e.message.slice(0, 20) : "unknown"}`);
     }
   }
+  await recordAttempt("connected", { via });
   // 첫 가져오기는 응답 뒤에(화면은 바로 보인다)
   after(async () => {
     const r = await runSync();

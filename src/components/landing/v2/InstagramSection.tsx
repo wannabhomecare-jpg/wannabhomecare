@@ -9,6 +9,7 @@ import { getInstagramFeed, type FeedPost } from "@/lib/instagram/service";
 /**
  * 인스타그램 — 계정 줄 + 최신 게시물 9칸(Phase 5).
  * - 연결돼 있고 옮겨 둔 게시물이 3개 이상일 때 게시물 칸이 보인다(3 · 6 · 9개로 끊는다).
+ * - Phase 4g: 그렇지 않을 때 관리자가 직접 올린 @wannab.homecare 게시물(사진 + 그 게시물 주소)이 3개 이상이면 그것을 같은 모양으로 보인다.
  * - 그 전(연결 전 · 게시물 3개 미만)에는 구역 머리(프로필 · @wannab.homecare · 팔로우)와
  *   '인스타그램에서 최신 작업 보기' 안내 한 칸만 보인다(Phase 4e, 단계와 상관없이 같다).
  *   게시물처럼 보이는 그림이나 '게시물 1 – 9' 자리 칸은 넣지 않는다. 그림이 없어 화면이 무거워지지 않는다.
@@ -16,8 +17,8 @@ import { getInstagramFeed, type FeedPost } from "@/lib/instagram/service";
  *   칸을 누르면 그 게시물(안내 칸은 프로필)이 새 창으로 열린다(링크일 뿐 미리 불러오지 않는다).
  */
 export async function InstagramSection() {
-  const posts = await getInstagramFeed();
-  if (!posts) {
+  const feed = await getInstagramFeed();
+  if (!feed) {
     return (
       <Frame connected={false}>
         <a
@@ -34,9 +35,10 @@ export async function InstagramSection() {
       </Frame>
     );
   }
+  const { posts, source } = feed;
   return (
-    <Frame connected>
-      <ul data-instagram-grid={posts.length} className={`mt-5 grid grid-cols-3 gap-2 sm:gap-3 ${GRID[posts.length as 3 | 6 | 9]}`}>
+    <Frame connected sub={source === "auto" ? `인스타그램 최신 게시물 ${posts.length}개 · 자동 업데이트` : `인스타그램 게시물 ${posts.length}개`}>
+      <ul data-instagram-grid={posts.length} data-instagram-source={source} className={`mt-5 grid grid-cols-3 gap-2 sm:gap-3 ${GRID[posts.length as 3 | 6 | 9]}`}>
         {posts.map((p) => (
           <Tile key={p.id} post={p} />
         ))}
@@ -77,7 +79,7 @@ function Tile({ post }: { post: FeedPost }) {
   );
 }
 
-function Frame({ children, connected }: { children: ReactNode; connected: boolean }) {
+function Frame({ children, connected, sub }: { children: ReactNode; connected: boolean; sub?: string }) {
   return (
     <section id="instagram" aria-labelledby="instagram-title" className="scroll-mt-24 border-b border-slate-200 bg-white py-12 md:py-16">
       <Container>
@@ -90,7 +92,7 @@ function Frame({ children, connected }: { children: ReactNode; connected: boolea
               @{BUSINESS.instagramHandle}
             </h2>
             <p className="text-[13px] text-slate-600 sm:text-[15px]" data-instagram-sub>
-              {connected ? "인스타그램 최신 게시물 9개 · 자동 업데이트" : "인스타그램에서 작업 소식을 확인하세요"}
+              {connected && sub ? sub : "인스타그램에서 작업 소식을 확인하세요"}
             </p>
           </div>
           <a
