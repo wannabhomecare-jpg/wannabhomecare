@@ -32,7 +32,8 @@ export async function solidPng(width, height, [r, g, b], name = "e2e.png") {
 export async function hydrated(page, selector = "main button, main input, main select, main a") {
   await page.waitForFunction(
     (sel) => {
-      const el = document.querySelector(sel);
+      // 모든 관리자 화면 맨 위의 빨간 띠(Phase 4h, AdminShell)는 화면 본문보다 먼저 연결된다 — 띠 안의 단추는 세지 않는다
+      const el = [...document.querySelectorAll(sel)].find((e) => !e.closest("[data-admin-banners]"));
       return !!el && Object.keys(el).some((k) => k.startsWith("__reactProps$"));
     },
     selector,

@@ -16,12 +16,14 @@
  */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { adminClient, assertWriteTarget, nsKey, TEST_PHONE } from "./lib/isolation.mjs";
+import { adminClient, assertWriteTarget, newTestQuoteCount, nsKey, TEST_PHONE, testQuoteIds } from "./lib/isolation.mjs";
 
 const BASE = (process.env.BASE_URL || "http://localhost:3200").replace(/\/$/, "");
 await assertWriteTarget(BASE);
 const PW = process.env.ADMIN_PASSWORD;
 const sb = adminClient();
+// 시험 전부터 있던 시험 번호 줄(사람이 넣은 시험 접수)은 세지도 지우지도 않는다(Phase 4h)
+const KEEP = await testQuoteIds(sb);
 const stamp = Date.now().toString().slice(-5);
 const NAME_PREFIX = "시험평수";
 
@@ -348,9 +350,9 @@ try {
   });
 } finally {
   await sb.from("site_content").delete().eq("key", nsKey("reply_templates"));
-  const { data } = await sb.from("quote_requests").select("id").eq("phone", TEST_PHONE).like("customer_name", `${NAME_PREFIX}%`);
-  if (data?.length) await sb.from("quote_requests").delete().in("id", data.map((r) => r.id));
-  const { count } = await sb.from("quote_requests").select("id", { count: "exact", head: true }).eq("phone", TEST_PHONE);
+  const data = ((await sb.from("quote_requests").select("id").eq("phone", TEST_PHONE).like("customer_name", `${NAME_PREFIX}%`)).data ?? []).filter((r) => !KEEP.has(r.id));
+  if (data.length) await sb.from("quote_requests").delete().in("id", data.map((r) => r.id));
+  const count = await newTestQuoteCount(sb, KEEP);
   rows.push(`| 시험 행 정리 | ${count === 0 ? "통과" : "실패"} | 지운 행 ${data?.length ?? 0} · 남은 시험 행 ${count} · 'e2e:reply_templates' 지움 |`);
   if (count !== 0) failed = true;
   await browser.close();

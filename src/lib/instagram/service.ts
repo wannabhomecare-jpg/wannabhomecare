@@ -14,7 +14,7 @@ import { pickFeed } from "./manual";
 import { manualViews, readManual } from "./manual-service";
 import { dbStore, storageFiles } from "./store";
 import { syncInstagram, type SyncResult } from "./sync";
-import { chooseAccount, expiringSoon, manualAllowed, missingConfig } from "./rules";
+import { chooseAccount, expiringSoon, instagramBanner, manualAllowed, missingConfig, type InstagramBanner } from "./rules";
 
 export { missingConfig } from "./rules";
 
@@ -180,13 +180,11 @@ export async function getInstagramAdmin(): Promise<AdminState> {
   };
 }
 
-/** 대시보드 안내 카드: 다시 연결이 필요하거나 토큰 만료가 14일 안이면 */
-export async function instagramNeedsAttention(): Promise<"reconnect" | "expiring" | null> {
+/** 관리자 모든 화면의 인스타그램 띠(Phase 4h): 연결이 끊겼거나(연결 전 · 다시 연결 필요) 토큰 만료가 7일 안이면. 읽지 못하면 띠 없음 */
+export async function instagramBannerState(): Promise<InstagramBanner> {
   try {
-    const conn = await dbStore().readConnection();
-    if (!conn) return null;
-    if (conn.status === "needs_reconnect") return "reconnect";
-    return expiringSoon(conn.token_expires_at) ? "expiring" : null;
+    if (missingConfig().length) return null;
+    return instagramBanner(await dbStore().readConnection(), true);
   } catch {
     return null;
   }

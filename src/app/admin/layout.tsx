@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { adminBanners } from "@/lib/admin-banners";
 
 export const metadata: Metadata = {
   title: "관리자",
@@ -17,6 +18,9 @@ export const metadata: Metadata = {
  * 일단 단순화: 로그인 페이지에서도 shell이 노출되어도 큰 문제 없음 (네비는 무용해도 OK).
  * 더 깔끔하게 가려면 (admin)/login 라우트 그룹으로 분리.
  */
-export default function AdminRootLayout({ children }: { children: React.ReactNode }) {
-  return <AdminShell>{children}</AdminShell>;
+export default async function AdminRootLayout({ children }: { children: React.ReactNode }) {
+  // Phase 4h: 모든 관리자 화면 맨 위의 빨간 띠(휴대폰 알림 · 인스타그램). 로그인 전에는 읽지 않는다.
+  // 레이아웃은 화면을 옮길 때 다시 그려지지 않는다 — 알림을 켜고 끈 화면이 router.refresh() 로 새로 받는다
+  const banners = await adminBanners();
+  return <AdminShell banners={banners}>{children}</AdminShell>;
 }

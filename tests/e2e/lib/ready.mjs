@@ -11,7 +11,8 @@
 export async function waitHydrated(page, selector, timeout = 15000) {
   await page.waitForFunction(
     (sel) => {
-      const el = document.querySelector(sel);
+      // 관리자 화면 맨 위의 빨간 띠(Phase 4h)는 본문보다 먼저 연결된다 — 띠 안의 요소는 세지 않는다
+      const el = [...document.querySelectorAll(sel)].find((e) => !e.closest("[data-admin-banners]"));
       return !!el && Object.keys(el).some((k) => k.startsWith("__reactProps$"));
     },
     selector,

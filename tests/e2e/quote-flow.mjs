@@ -13,7 +13,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { createClient } from "@supabase/supabase-js";
 import sharp from "sharp";
-import { assertWriteTarget } from "./lib/isolation.mjs";
+import { assertWriteTarget, newTestQuoteCount, testQuoteIds } from "./lib/isolation.mjs";
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
 await assertWriteTarget(BASE);
@@ -23,6 +23,10 @@ const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUP
   auth: { persistSession: false },
 });
 const TEST_PHONE = "010-0000-0000";
+// 시험 전부터 있던 시험 번호 줄(사람이 넣은 시험 접수)은 세지도 지우지도 않는다(Phase 4h)
+const KEEP = await testQuoteIds(admin);
+// 이번 시험이 넣는 줄의 이름 끝(정리할 때 이것으로 고른다)
+const stamp = Date.now().toString().slice(-4);
 const results = [];
 let shotNo = 0;
 
@@ -90,7 +94,6 @@ async function run() {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
   const page = await ctx.newPage();
-  const stamp = Date.now().toString().slice(-4);
 
   // 1) 집 청소
   await page.goto(`${BASE}/#quote`, { waitUntil: "networkidle" });
@@ -228,11 +231,12 @@ async function run() {
 }
 
 async function cleanup() {
-  const { data } = await admin.from("quote_requests").select("id, image_paths").eq("phone", TEST_PHONE).like("customer_name", "시험%");
+  // 이번 시험이 넣은 줄만(이름 끝의 stamp · 시험 전부터 있던 줄 제외). 사람이 넣은 시험 접수(이름이 '시험'으로 시작할 수 있다)는 지우지 않는다
+  const data = ((await admin.from("quote_requests").select("id, image_paths").eq("phone", TEST_PHONE).like("customer_name", `시험%${stamp}`)).data ?? []).filter((r) => !KEEP.has(r.id));
   const paths = (data ?? []).flatMap((r) => r.image_paths);
   if (paths.length) await admin.storage.from("request-images").remove(paths);
   if (data?.length) await admin.from("quote_requests").delete().in("id", data.map((r) => r.id));
-  const { count } = await admin.from("quote_requests").select("id", { count: "exact", head: true }).eq("phone", TEST_PHONE);
+  const count = await newTestQuoteCount(admin, KEEP);
   results.push(["시험 행 정리", `지운 행 ${data?.length ?? 0}건, 남은 시험 행 ${count}건`]);
   results.push(["견적 완료 화면 카카오 버튼", doneKakao || "카카오 값 없음 — 생략"]);
 }

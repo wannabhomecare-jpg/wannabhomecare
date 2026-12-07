@@ -118,3 +118,27 @@ export function deviceLabelFromUA(ua: string): DeviceLabel {
   if (/Android/i.test(ua)) return "안드로이드 휴대폰";
   return "PC";
 }
+
+/** 기기 이름 바꾸기(Phase 4h): 1–20글자. 누구의 어떤 기기인지만 적는다 — 전화번호 · 메일 주소처럼 보이는 글자는 받지 않는다 */
+export const DEVICE_NAME_MAX = 20;
+export const DEVICE_NAME_HINT = "예: 대표님 아이폰. 전화번호는 적지 마세요.";
+
+export function cleanDeviceName(v: unknown): { ok: true; name: string } | { ok: false; error: string } {
+  if (typeof v !== "string") return { ok: false, error: "이름을 적어 주세요." };
+  // 줄바꿈 · 제어 문자는 빈칸 하나로, 앞뒤 빈칸은 지운다
+  // eslint-disable-next-line no-control-regex
+  const name = v.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!name) return { ok: false, error: "이름을 적어 주세요." };
+  if ([...name].length > DEVICE_NAME_MAX) return { ok: false, error: `이름은 ${DEVICE_NAME_MAX}글자까지 쓸 수 있습니다.` };
+  if (/[<>]/.test(name)) return { ok: false, error: "이름에 < > 는 쓸 수 없습니다." };
+  if (/@/.test(name) || /\d[\d\s.-]{5,}\d/.test(name)) return { ok: false, error: "전화번호나 메일 주소는 적지 마세요." };
+  return { ok: true, name };
+}
+
+/** [시험 알림 보내기] 결과를 쉬운 말로(Phase 4h): '2대 중 2대에 보냈습니다.' · '1대는 알림이 꺼져 있어 지웠습니다.' */
+export function testPushResultText(r: { sent: number; accepted: number; gone: number; failed: number }): string {
+  const parts = [`${r.sent}대 중 ${r.accepted}대에 보냈습니다.`];
+  if (r.gone) parts.push(`${r.gone}대는 알림이 꺼져 있어 지웠습니다.`);
+  if (r.failed) parts.push(`${r.failed}대는 보내지 못했습니다. 잠시 뒤 다시 눌러 주세요.`);
+  return parts.join(" ");
+}

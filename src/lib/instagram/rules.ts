@@ -21,6 +21,27 @@ export function expiringSoon(expiresAt: string | null, now = new Date()): boolea
   return Date.parse(expiresAt) - now.getTime() < EXPIRY_WARN_DAYS * 24 * 60 * 60 * 1000;
 }
 
+/** 관리자 모든 화면의 인스타그램 띠(Phase 4h): 토큰 만료가 이 날수 안이면 */
+export const BANNER_EXPIRY_DAYS = 7;
+export type InstagramBanner = "disconnected" | "expiring" | null;
+
+/**
+ * 관리자 모든 화면 맨 위의 인스타그램 띠(Phase 4h).
+ * - 앱 값이 없으면(프리뷰 · 로컬) 띠를 두지 않는다 — 그 주소에서는 연결할 수 없다
+ * - 연결 전이거나 '다시 연결 필요'면 disconnected
+ * - 토큰 만료가 7일 안이면 expiring(만료를 모르면 띠 없음)
+ */
+export function instagramBanner(
+  conn: { status: string; token_expires_at: string | null } | null,
+  configured: boolean,
+  now = new Date(),
+): InstagramBanner {
+  if (!configured) return null;
+  if (!conn || conn.status === "needs_reconnect") return "disconnected";
+  if (conn.token_expires_at && Date.parse(conn.token_expires_at) - now.getTime() < BANNER_EXPIRY_DAYS * 24 * 60 * 60 * 1000) return "expiring";
+  return null;
+}
+
 /** 관리자 [지금 새로 가져오기]를 지금 받아도 되나(1분에 한 번까지) */
 export function manualAllowed(lastManual: string | null, now = new Date()): boolean {
   return !lastManual || now.getTime() - Date.parse(lastManual) >= MANUAL_SYNC_GAP_MS;

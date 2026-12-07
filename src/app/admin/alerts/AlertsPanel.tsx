@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Bell, BellOff, Send, Share, Smartphone, SquarePlus, Trash2 } from "@/components/icons";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { Bell, BellOff, Pencil, Send, Share, Smartphone, SquarePlus, Trash2 } from "@/components/icons";
 import type { AlertsMode } from "@/lib/push/config";
-import { deviceLabelFromUA } from "@/lib/push/content";
+import { DEVICE_NAME_HINT, DEVICE_NAME_MAX, deviceLabelFromUA } from "@/lib/push/content";
 import type { DeviceView } from "@/lib/push/store";
 import { formatDateTimeYMDHM, formatDateYMD } from "@/lib/time";
-import { registerDevice, removeDevice, removeThisDevice, saveMorningDigest, sendTestPushAction } from "./actions";
+import { registerDevice, removeDevice, removeThisDevice, renameDevice, saveMorningDigest, sendTestPushAction } from "./actions";
 import { useSaving } from "@/components/admin/useSaving";
 
 const SW_URL = "/admin-sw.js";
@@ -75,6 +76,40 @@ async function detect(): Promise<Env> {
   };
 }
 
+/** 알림 켜는 방법(Phase 4h) — 한 줄에 한 가지만 */
+const IPHONE_STEPS: ReactNode[] = [
+  "Safari로 이 화면을 엽니다.",
+  <>
+    아래쪽 공유 단추(<Share size={15} className="inline align-[-2px]" aria-label="공유 아이콘" />)를 누릅니다. 안 보이면 오른쪽 아래 &apos;⋯&apos;을 먼저 누릅니다.
+  </>,
+  <>
+    &apos;홈 화면에 추가&apos;(<SquarePlus size={15} className="inline align-[-2px]" aria-label="더하기 아이콘" />)를 누르고 &apos;추가&apos;를 누릅니다.
+  </>,
+  "홈 화면에 생긴 '워너비 관리자' 아이콘으로 엽니다.",
+  "'이 휴대폰에서 알림 받기'를 누릅니다.",
+  "'허용'을 누릅니다.",
+];
+const ANDROID_STEPS: ReactNode[] = ["Chrome으로 이 화면을 엽니다.", "'이 휴대폰에서 알림 받기'를 누릅니다.", "'허용'을 누릅니다."];
+const TROUBLE_STEPS = [
+  "아이폰: 설정 › 알림 › '워너비 관리자'에서 알림 허용을 켭니다.",
+  "안드로이드: 설정 › 알림 › Chrome에서 알림 허용을 켭니다.",
+  "방해 금지 모드(아이폰은 집중 모드)가 켜져 있으면 끕니다.",
+  "그래도 안 오면 '시험 알림 보내기'를 눌러 결과를 확인합니다.",
+];
+
+function Steps({ items }: { items: ReactNode[] }) {
+  return (
+    <ol className="mt-2 space-y-1.5 text-sm text-slate-800">
+      {items.map((item, i) => (
+        <li key={i} className="flex gap-2">
+          <span className="font-bold text-brand-700">{i + 1}.</span>
+          <span>{item}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 const btn =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
 const primary = `${btn} bg-brand-600 text-white hover:bg-brand-700`;
@@ -98,7 +133,16 @@ export function AlertsPanel({
   // 기기 버튼과 아침 요약 스위치는 따로 기다린다(한쪽이 늦어도 다른 쪽은 쓸 수 있게)
   const [pending, run] = useSaving();
   const [digestPending, runDigest] = useSaving();
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  const router = useRouter();
   const off = mode === "off";
+
+  // 기기 수가 바뀌면 모든 관리자 화면 맨 위의 빨간 띠(레이아웃)를 새로 받는다
+  const applyDevices = (next: DeviceView[]) => {
+    const crossed = (devices.length === 0) !== (next.length === 0);
+    setDevices(next);
+    if (crossed) router.refresh();
+  };
 
   const refresh = useCallback(async () => setEnv(await detect()), []);
   useEffect(() => {
@@ -146,7 +190,7 @@ export function AlertsPanel({
           await sub.unsubscribe().catch(() => undefined);
           setMessage({ tone: "error", text: r.error });
         } else {
-          setDevices(r.devices);
+          applyDevices(r.devices);
           setMessage({ tone: "ok", text: "알림을 켰습니다. '시험 알림 보내기'로 확인해 보세요." });
         }
       } catch {
@@ -165,7 +209,7 @@ export function AlertsPanel({
           const endpoint = sub.endpoint;
           await sub.unsubscribe().catch(() => undefined);
           const r = await removeThisDevice(endpoint);
-          if (r.ok) setDevices(r.devices);
+          if (r.ok) applyDevices(r.devices);
         }
         setMessage({ tone: "ok", text: "이 기기의 알림을 껐습니다." });
       } catch {
@@ -180,7 +224,7 @@ export function AlertsPanel({
     void run(async () => {
       const r = await sendTestPushAction();
       if (r.ok) {
-        setDevices(r.devices);
+        applyDevices(r.devices);
         setMessage({ tone: "ok", text: r.message });
       } else setMessage({ tone: "error", text: r.error });
     });
@@ -191,9 +235,23 @@ export function AlertsPanel({
     setMessage(null);
     void run(async () => {
       const r = await removeDevice(d.id);
-      if (r.ok) setDevices(r.devices);
+      if (r.ok) applyDevices(r.devices);
       else setMessage({ tone: "error", text: r.error });
       await refresh();
+    });
+  };
+
+  const saveName = () => {
+    if (!editing) return;
+    const { id, name } = editing;
+    setMessage(null);
+    void run(async () => {
+      const r = await renameDevice(id, name);
+      if (r.ok) {
+        setDevices(r.devices);
+        setEditing(null);
+        setMessage({ tone: "ok", text: "이름을 바꿨습니다." });
+      } else setMessage({ tone: "error", text: r.error });
     });
   };
 
@@ -225,29 +283,8 @@ export function AlertsPanel({
 
         {env.kind === "ios-browser" && (
           <div className="mt-3 rounded-xl bg-brand-50 p-4" data-ios-guide>
-            <p className="text-sm font-bold text-slate-900">아이폰은 홈 화면에 추가해야 알림을 받을 수 있습니다.</p>
-            <ol className="mt-3 space-y-2 text-sm text-slate-800">
-              <li className="flex gap-2">
-                <span className="font-bold text-brand-700">1.</span>
-                <span>
-                  Safari의 공유 버튼(<Share size={15} className="inline align-[-2px]" aria-label="공유 아이콘" />)을 누릅니다. 안 보이면 오른쪽 아래 &apos;⋯&apos;을 먼저 누릅니다.
-                </span>
-              </li>
-              <li className="flex gap-2">
-                <span className="font-bold text-brand-700">2.</span>
-                <span>
-                  &apos;홈 화면에 추가&apos;(<SquarePlus size={15} className="inline align-[-2px]" aria-label="더하기 아이콘" />)를 누르고, 오른쪽 위 &apos;추가&apos;를 누릅니다.
-                </span>
-              </li>
-              <li className="flex gap-2">
-                <span className="font-bold text-brand-700">3.</span>
-                <span>홈 화면의 &apos;워너비 관리자&apos;를 열고 로그인합니다.</span>
-              </li>
-              <li className="flex gap-2">
-                <span className="font-bold text-brand-700">4.</span>
-                <span>&apos;이 휴대폰에서 알림 받기&apos;를 누릅니다.</span>
-              </li>
-            </ol>
+            <p className="text-sm font-bold text-slate-900">아이폰은 홈 화면 아이콘으로 열어야 알림을 받을 수 있습니다.</p>
+            <Steps items={IPHONE_STEPS} />
           </div>
         )}
 
@@ -256,10 +293,14 @@ export function AlertsPanel({
         )}
 
         {env.kind === "ready" && env.permission === "denied" && (
-          <p className="mt-2 text-sm text-slate-700" data-denied-guide>
-            알림이 막혀 있습니다. 아이폰은 설정 → 알림 → &apos;워너비 관리자&apos;에서 알림 허용을 켜 주세요. 안드로이드는 Chrome 주소창 왼쪽
-            아이콘 → 권한 → 알림을 허용으로 바꿔 주세요.
-          </p>
+          <div className="mt-2 text-sm text-slate-700" data-denied-guide>
+            <p className="font-bold text-slate-900">이 휴대폰에서 알림이 꺼져 있습니다.</p>
+            <ul className="mt-1 list-disc space-y-1 pl-5">
+              {TROUBLE_STEPS.slice(0, 2).map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          </div>
         )}
 
         <div className="mt-4 flex flex-wrap gap-2">
@@ -295,27 +336,101 @@ export function AlertsPanel({
                 const mine = env.kind === "ready" && env.key === d.key;
                 return (
                   <li key={d.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-sm" data-device>
-                    <span className="font-bold text-slate-900">
-                      {d.label}
-                      {mine && <span className="ml-2 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700">이 기기</span>}
-                    </span>
-                    <span className="text-slate-600">등록 {formatDateYMD(d.created_at)}</span>
-                    <span className="text-slate-600">마지막으로 보냄 {d.last_success_at ? formatDateTimeYMDHM(d.last_success_at) : "아직 없음"}</span>
-                    {d.fail_count > 0 && <span className="font-semibold text-live">보내지 못함 {d.fail_count}번</span>}
-                    <button
-                      type="button"
-                      className="ml-auto inline-flex min-h-11 items-center gap-1 rounded-lg px-3 text-sm font-bold text-slate-700 hover:bg-slate-100"
-                      onClick={() => remove(d)}
-                      disabled={pending}
-                    >
-                      <Trash2 size={15} aria-hidden />
-                      지우기
-                    </button>
+                    {editing?.id === d.id ? (
+                      <form
+                        className="flex w-full flex-wrap items-center gap-2"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          saveName();
+                        }}
+                      >
+                        <label className="sr-only" htmlFor={`device-name-${d.id}`}>
+                          기기 이름
+                        </label>
+                        <input
+                          id={`device-name-${d.id}`}
+                          data-device-name-input
+                          value={editing.name}
+                          maxLength={DEVICE_NAME_MAX}
+                          onChange={(e) => setEditing({ id: d.id, name: e.target.value })}
+                          className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-300 px-3 text-base text-slate-900"
+                          autoFocus
+                        />
+                        <button type="submit" className={primary} disabled={pending}>
+                          저장
+                        </button>
+                        <button type="button" className={neutral} onClick={() => setEditing(null)} disabled={pending}>
+                          취소
+                        </button>
+                        <p className="w-full text-xs text-slate-600">{DEVICE_NAME_HINT}</p>
+                      </form>
+                    ) : (
+                      <>
+                        <span className="font-bold text-slate-900" data-device-name>
+                          {d.label}
+                          {mine && <span className="ml-2 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700">이 기기</span>}
+                        </span>
+                        <span className="text-slate-600">등록 {formatDateYMD(d.created_at)}</span>
+                        <span className="text-slate-600">마지막으로 보냄 {d.last_success_at ? formatDateTimeYMDHM(d.last_success_at) : "아직 없음"}</span>
+                        {d.fail_count > 0 && <span className="font-semibold text-live">보내지 못함 {d.fail_count}번</span>}
+                        <span className="ml-auto flex gap-1">
+                          <button
+                            type="button"
+                            className="inline-flex min-h-11 items-center gap-1 rounded-lg px-3 text-sm font-bold text-slate-700 hover:bg-slate-100"
+                            onClick={() => {
+                              setMessage(null);
+                              setEditing({ id: d.id, name: d.label });
+                            }}
+                            disabled={pending}
+                          >
+                            <Pencil size={15} aria-hidden />
+                            이름 바꾸기
+                          </button>
+                          <button
+                            type="button"
+                            className="inline-flex min-h-11 items-center gap-1 rounded-lg px-3 text-sm font-bold text-slate-700 hover:bg-slate-100"
+                            onClick={() => remove(d)}
+                            disabled={pending}
+                          >
+                            <Trash2 size={15} aria-hidden />
+                            지우기
+                          </button>
+                        </span>
+                      </>
+                    )}
                   </li>
                 );
               })}
             </ul>
           )}
+        </section>
+      )}
+
+      {!off && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="alert-howto" data-alert-guide>
+          <h2 id="alert-howto" className="text-base font-extrabold text-slate-900">
+            알림 켜는 방법
+          </h2>
+          <div className="mt-3 grid gap-5 md:grid-cols-2">
+            {env.kind !== "ios-browser" && (
+              <div data-guide="iphone">
+                <h3 className="text-sm font-bold text-slate-900">아이폰</h3>
+                <Steps items={IPHONE_STEPS} />
+              </div>
+            )}
+            <div data-guide="android">
+              <h3 className="text-sm font-bold text-slate-900">안드로이드</h3>
+              <Steps items={ANDROID_STEPS} />
+            </div>
+          </div>
+          <div className="mt-5 border-t border-slate-100 pt-4" data-guide="trouble">
+            <h3 className="text-sm font-bold text-slate-900">알림이 오지 않을 때</h3>
+            <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-slate-800">
+              {TROUBLE_STEPS.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          </div>
         </section>
       )}
 

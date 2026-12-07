@@ -21,7 +21,7 @@
  */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { adminClient, assertWriteTarget, freshPages, nsKey, TEST_PHONE } from "./lib/isolation.mjs";
+import { adminClient, assertWriteTarget, freshPages, newTestQuoteCount, nsKey, TEST_PHONE, testQuoteIds } from "./lib/isolation.mjs";
 import { login, open as openAdmin } from "./lib/repeat.mjs";
 import { readBoard, sampleFlow } from "./lib/board-flow.mjs";
 
@@ -33,6 +33,8 @@ if (!PW) {
   process.exit(2);
 }
 const sb = adminClient();
+// 시험 전부터 있던 시험 번호 줄(사람이 넣은 시험 접수)은 세지도 지우지도 않는다(Phase 4h)
+const KEEP = await testQuoteIds(sb);
 const NAME = `시험목록${Date.now().toString().slice(-5)}`;
 const NOTE = "‘예시’ 표시 줄은 화면 이해를 돕기 위한 예시입니다. 실제 접수는 맨 위에 보입니다.";
 const TIME_TEXT = /방금|분 전|시간 전|어제|오늘|\d{1,2}:\d{2}|\d+일 전/;
@@ -410,7 +412,7 @@ try {
   if (data?.length) await sb.from("quote_requests").delete().in("id", data.map((r) => r.id));
   if (original === undefined) await sb.from("site_content").delete().eq("key", nsKey("live_board"));
   else await sb.from("site_content").upsert({ key: nsKey("live_board"), value: original }, { onConflict: "key" });
-  const { count } = await sb.from("quote_requests").select("id", { count: "exact", head: true }).eq("phone", TEST_PHONE);
+  const count = await newTestQuoteCount(sb, KEEP);
   rows.push(`| 시험 행 정리 | ${count === 0 ? "통과" : "실패"} | 지운 행 ${data?.length ?? 0} · 남은 시험 행 ${count} · 'e2e:live_board' 되돌림 |`);
   if (count !== 0) failed = true;
   await browser.close();

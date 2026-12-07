@@ -17,11 +17,13 @@
  */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { adminClient, assertWriteTarget, TEST_PHONE } from "./lib/isolation.mjs";
+import { adminClient, assertWriteTarget, newTestQuoteCount, TEST_PHONE, testQuoteIds } from "./lib/isolation.mjs";
 
 const BASE = (process.env.BASE_URL || "http://localhost:3200").replace(/\/$/, "");
 await assertWriteTarget(BASE);
 const sb = adminClient();
+// 시험 전부터 있던 시험 번호 줄(사람이 넣은 시험 접수)은 세지도 지우지도 않는다(Phase 4h)
+const KEEP = await testQuoteIds(sb);
 const NAME = `시험늦은픽셀${Date.now().toString().slice(-5)}`;
 const DELAY_MS = 10_000;
 const TEST_ID = "100000000000001";
@@ -198,7 +200,7 @@ try {
 } finally {
   const { data } = await sb.from("quote_requests").select("id").eq("phone", TEST_PHONE).eq("customer_name", NAME);
   if (data?.length) await sb.from("quote_requests").delete().in("id", data.map((r) => r.id));
-  const { count } = await sb.from("quote_requests").select("id", { count: "exact", head: true }).eq("phone", TEST_PHONE);
+  const count = await newTestQuoteCount(sb, KEEP);
   rows.push(`| 정리: 시험 접수 | ${count === 0 ? "통과" : "실패"} | 지운 접수 ${data?.length ?? 0} · 남은 시험 접수 ${count} |`);
   if (count !== 0) failed = true;
   await browser.close();

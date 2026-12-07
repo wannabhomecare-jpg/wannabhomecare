@@ -14,7 +14,11 @@ export const REFUSE = "값을 쓰는 시험은 실제 주소에서 돌리지 않
 const ONLY_ISOLATED = "값을 쓰는 시험은 격리된 로컬 e2e 서버에서만 돌립니다";
 export const LIVE_HOSTS = ["wannabhomecare.com", "www.wannabhomecare.com"];
 const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
+/** 시험 번호(Phase 4h): 이 번호의 접수는 공개 목록 · 통계 · 알림 · 메일 · 시트에서 빠진다(src/lib/board.ts 의 TEST_QUOTE_PHONE) */
 export const TEST_PHONE = "010-0000-0000";
+/** 격리 서버에서 '실제 접수처럼' 다루는 시험 번호(Phase 4h): 격리 목록 · 통계 · 알림(메모리)에 실제처럼 잡힌다(src/lib/board.ts 의 E2E_BOARD_PHONE) */
+export const E2E_PHONE = "010-0000-0001";
+export const TEST_PHONES = [TEST_PHONE, E2E_PHONE];
 
 /** 실제 주소가 읽는 키 — 시험 전후로 한 글자도 바뀌면 안 된다 */
 export const REAL_EXACT = [
@@ -160,15 +164,29 @@ export function diffReal(before, now) {
   return changed;
 }
 
-/** 시험 접수(휴대폰 010-0000-0000) 개수와, 그 가운데 공개 목록(뷰)에 보이는 개수 */
-export async function testQuotes(sb) {
-  const { data, error } = await sb.from("quote_requests").select("id").eq("phone", TEST_PHONE);
+/**
+ * 시험 번호 줄의 id(Phase 4h). 시험을 시작할 때 적어 두고, 그 뒤에 생긴 줄만 '남은 시험 행'으로 센다 · 지운다.
+ * 시험 전부터 있던 줄(팀장님 · 대표님이 실제 주소에서 넣은 시험 접수 — 예: 2026-12-07 두 줄)은 세지도 지우지도 않는다.
+ */
+export async function testQuoteIds(sb) {
+  const { data, error } = await sb.from("quote_requests").select("id").in("phone", TEST_PHONES);
   if (error) throw new Error(`접수 읽기 실패: ${error.message}`);
-  const ids = data.map((r) => r.id);
-  if (!ids.length) return { rows: 0, onBoard: 0 };
-  const { data: board, error: e2 } = await sb.from("quote_request_board").select("id").in("id", ids);
+  return new Set(data.map((r) => r.id));
+}
+
+/** 시험 번호 줄 가운데 keep(시험 전부터 있던 줄)이 아닌 것의 수 */
+export async function newTestQuoteCount(sb, keep) {
+  return [...(await testQuoteIds(sb))].filter((id) => !keep.has(id)).length;
+}
+
+/** 이번 시험이 만든 시험 번호 줄 개수(keep 제외)와, 시험 번호 줄 전체 가운데 공개 목록(뷰)에 보이는 개수 */
+export async function testQuotes(sb, keep = new Set()) {
+  const all = [...(await testQuoteIds(sb))];
+  const mine = all.filter((id) => !keep.has(id));
+  if (!all.length) return { rows: 0, onBoard: 0, kept: 0 };
+  const { data: board, error: e2 } = await sb.from("quote_request_board").select("id").in("id", all);
   if (e2) throw new Error(`공개 목록 읽기 실패: ${e2.message}`);
-  return { rows: ids.length, onBoard: board.length };
+  return { rows: mine.length, onBoard: board.length, kept: all.length - mine.length };
 }
 
 /**

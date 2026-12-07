@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import sharp from "sharp";
-import { adminClient, assertWriteTarget, nsKey, TEST_PHONE } from "./lib/isolation.mjs";
+import { adminClient, assertWriteTarget, newTestQuoteCount, nsKey, TEST_PHONE, testQuoteIds } from "./lib/isolation.mjs";
 import { hydrated, login } from "./lib/repeat.mjs";
 
 const BASE = (process.env.BASE_URL || "http://localhost:3200").replace(/\/$/, "");
@@ -26,6 +26,8 @@ if (!PW) {
   process.exit(2);
 }
 const sb = adminClient();
+// 시험 전부터 있던 시험 번호 줄(사람이 넣은 시험 접수)은 세지도 지우지도 않는다(Phase 4h)
+const KEEP = await testQuoteIds(sb);
 const DEFAULT_ID = "2368787560624367";
 const NAME = `시험픽셀${Date.now().toString().slice(-5)}`;
 const META = /(^|\.)(facebook\.com|facebook\.net|fbcdn\.net|instagram\.com)$/i;
@@ -257,7 +259,7 @@ try {
   if (data?.length) await sb.from("quote_requests").delete().in("id", data.map((r) => r.id));
   if (original === undefined) await sb.from("site_content").delete().eq("key", nsKey("meta_pixel"));
   else await sb.from("site_content").upsert({ key: nsKey("meta_pixel"), value: original }, { onConflict: "key" });
-  const { count } = await sb.from("quote_requests").select("id", { count: "exact", head: true }).eq("phone", TEST_PHONE);
+  const count = await newTestQuoteCount(sb, KEEP);
   rows.push(`| 정리: 시험 접수 · 'e2e:meta_pixel' | ${count === 0 ? "통과" : "실패"} | 지운 접수 ${data?.length ?? 0} · 남은 시험 접수 ${count} |`);
   if (count !== 0) failed = true;
   await browser.close();

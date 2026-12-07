@@ -322,13 +322,19 @@ try {
     assert((await ap.locator("[data-instagram-error]").innerText()).includes("접근 권한이 끝났습니다(메타 코드 190/463)"), "오류 안내");
     await allImages(ap);
     await shot(ap, "admin-instagram-reconnect-390.webp");
-    await ap.goto(`${BASE}/admin`, { waitUntil: "load" });
-    assert((await ap.locator("[data-instagram-banner]").getAttribute("data-instagram-banner")) === "reconnect", "대시보드 안내 카드");
+    // Phase 4h: 모든 관리자 화면 맨 위의 빨간 띠(대시보드 · 견적 목록) — [인스타그램 설정으로]
+    for (const p of ["/admin", "/admin/requests"]) {
+      await ap.goto(`${BASE}${p}`, { waitUntil: "load" });
+      const b = ap.locator("[data-instagram-banner]");
+      assert((await b.getAttribute("data-instagram-banner")) === "disconnected", `${p} 빨간 띠`);
+      assert((await b.innerText()).includes("인스타그램 연결이 끊겼습니다. 연결 링크를 만들어 대표님께 보내 주세요."), `${p} 띠 글`);
+      assert((await b.getByRole("link", { name: "인스타그램 설정으로" }).getAttribute("href")) === "/admin/instagram", `${p} 단추`);
+    }
     const page = await admin.newPage();
     const m = await mainState(page);
     await page.close();
     assert(m === "grid:9", `메인 ${m}`);
-    return "401 · 401 · reconnect · 게시물 9 · 대시보드 카드 · 메인 9칸";
+    return "401 · 401 · reconnect · 게시물 9 · 관리자 빨간 띠(대시보드 · 견적 목록) · 메인 9칸";
   });
 
   await check("다시 연결(가) → 'connected' 로 돌아온다", async () => {
@@ -339,7 +345,10 @@ try {
     await fetched(30000, since);
     const c = await db.conn();
     assert(c.status === "connected" && c.last_error === null, `상태 ${c.status} ${c.last_error}`);
-    return "connected · 가져오기 끝";
+    // Phase 4h: 다시 연결되면 관리자 빨간 띠가 사라진다(만료를 모르면 띠 없음)
+    await ap.goto(`${BASE}/admin/requests`, { waitUntil: "load" });
+    assert((await ap.locator("[data-instagram-banner]").count()) === 0, "다시 연결 뒤 빨간 띠가 남음");
+    return "connected · 가져오기 끝 · 관리자 빨간 띠 사라짐";
   });
 
   // ---------- 취소 · 다른 계정 · state ----------

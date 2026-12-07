@@ -23,6 +23,8 @@ import {
   Crosshair,
 } from "@/components/icons";
 import { InstagramGlyph } from "@/components/icons/BrandLogos";
+import { AdminBanners } from "@/components/admin/AdminBanners";
+import { NO_BANNERS, type AdminBannerState } from "@/lib/admin-banner-state";
 
 type NavItem = { href: string; label: string; group?: string; icon: ReactNode };
 
@@ -104,7 +106,7 @@ function isActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function AdminShell({ children }: { children: ReactNode }) {
+export function AdminShell({ children, banners = NO_BANNERS }: { children: ReactNode; banners?: AdminBannerState }) {
   const pathname = usePathname() ?? "";
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -189,7 +191,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
             </form>
           </div>
         </aside>
-        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-9">{children}</main>
+        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-9">
+          <AdminBanners state={banners} pathname={pathname} />
+          {children}
+        </main>
       </div>
     </div>
   );

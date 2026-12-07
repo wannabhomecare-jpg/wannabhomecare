@@ -4,7 +4,7 @@ import { z } from "zod";
 import { assertAdmin } from "@/lib/auth";
 import { setSiteContent } from "@/lib/site-content";
 import { alertsMode, readPushConfig } from "@/lib/push/config";
-import { normalizeDeviceLabel } from "@/lib/push/content";
+import { cleanDeviceName, normalizeDeviceLabel, testPushResultText } from "@/lib/push/content";
 import { parseSubscription } from "@/lib/push/endpoint";
 import { getAlertSettings, sendTestPush } from "@/lib/push/notify";
 import { deviceStore, toDeviceView, type DeviceView } from "@/lib/push/store";
@@ -47,6 +47,18 @@ export async function removeDevice(id: string): Promise<Result<{ devices: Device
   return { ok: true, devices: await devices() };
 }
 
+/** 목록의 [이름 바꾸기](Phase 4h) — '대표님 아이폰'처럼 누구의 기기인지만. 전화번호 · 메일 주소는 받지 않는다 */
+export async function renameDevice(id: string, name: unknown): Promise<Result<{ devices: DeviceView[] }>> {
+  await assertAdmin();
+  if (!usable()) return { ok: false, error: OFF_MESSAGE };
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, error: "잘못된 기기입니다" };
+  const v = cleanDeviceName(name);
+  if (!v.ok) return v;
+  const store = await deviceStore();
+  if (!(await store.rename(id, v.name))) return { ok: false, error: "이 기기를 찾지 못했습니다. 화면을 새로 열어 주세요." };
+  return { ok: true, devices: await devices() };
+}
+
 /** [이 기기 알림 끄기] — 브라우저가 구독을 끊은 뒤 그 주소를 지운다 */
 export async function removeThisDevice(endpoint: unknown): Promise<Result<{ devices: DeviceView[] }>> {
   await assertAdmin();
@@ -76,10 +88,7 @@ export async function sendTestPushAction(): Promise<Result<{ message: string; de
       error: r.why === "no-devices" ? "알림 받는 기기가 없습니다. 먼저 '이 휴대폰에서 알림 받기'를 눌러 주세요." : "보내지 못했습니다. 잠시 후 다시 시도해 주세요.",
     };
   }
-  const parts = [`${r.sent}대 중 ${r.accepted}대에 보냈습니다.`];
-  if (r.gone) parts.push(`쓰지 않는 기기 ${r.gone}대는 목록에서 지웠습니다.`);
-  if (r.failed) parts.push(`${r.failed}대는 보내지 못했습니다.`);
-  return { ok: true, message: parts.join(" "), devices: await devices() };
+  return { ok: true, message: testPushResultText(r), devices: await devices() };
 }
 
 /** 아침 요약 켜기 · 끄기 */

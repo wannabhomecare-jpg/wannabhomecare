@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "playwright";
-import { adminClient, assertWriteTarget, nsKey, TEST_PHONE } from "./lib/isolation.mjs";
+import { adminClient, assertWriteTarget, newTestQuoteCount, nsKey, TEST_PHONE, testQuoteIds } from "./lib/isolation.mjs";
 
 const BASE = (process.env.BASE_URL || "http://localhost:3200").replace(/\/$/, "");
 await assertWriteTarget(BASE);
@@ -20,6 +20,8 @@ const PW = process.env.ADMIN_PASSWORD;
 const SHOTS = process.env.E2E_SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const sb = adminClient();
+// 시험 전부터 있던 시험 번호 줄(사람이 넣은 시험 접수)은 세지도 지우지도 않는다(Phase 4h)
+const KEEP = await testQuoteIds(sb);
 
 const UA = {
   android:
@@ -455,7 +457,7 @@ try {
 } finally {
   await browser.close();
   const { error } = await sb.from("quote_requests").delete().eq("id", TEST_ID);
-  const left = (await sb.from("quote_requests").select("id").eq("phone", TEST_PHONE)).data?.length ?? -1;
+  const left = await newTestQuoteCount(sb, KEEP);
   rows.push(`| 시험 견적 지우기 | ${!error && left === 0 ? "통과" : "실패"} | 남은 시험 행 ${left} |`);
   if (error || left !== 0) failed = true;
 }

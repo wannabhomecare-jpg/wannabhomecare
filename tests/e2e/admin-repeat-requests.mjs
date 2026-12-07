@@ -8,7 +8,7 @@
  * 끝나면(실패해도) 시험 견적을 지운다.
  */
 import { chromium } from "playwright";
-import { adminClient, assertWriteTarget, TEST_PHONE } from "./lib/isolation.mjs";
+import { adminClient, assertWriteTarget, newTestQuoteCount, TEST_PHONE, testQuoteIds } from "./lib/isolation.mjs";
 import { doubleClickOnce, enabled, login, open, present, recorder, text } from "./lib/repeat.mjs";
 
 const BASE = (process.env.BASE_URL || "http://localhost:3200").replace(/\/$/, "");
@@ -19,6 +19,8 @@ if (!PW) {
   process.exit(2);
 }
 const sb = adminClient();
+// 시험 전부터 있던 시험 번호 줄(사람이 넣은 시험 접수)은 세지도 지우지도 않는다(Phase 4h)
+const KEEP = await testQuoteIds(sb);
 const rec = recorder("admin-repeat-requests");
 
 const ids = [];
@@ -117,7 +119,7 @@ try {
 } finally {
   await browser.close();
   await sb.from("quote_requests").delete().in("id", ids);
-  const left = (await sb.from("quote_requests").select("id").eq("phone", TEST_PHONE)).data?.length ?? -1;
+  const left = await newTestQuoteCount(sb, KEEP);
   await rec.check("시험 견적 지우기", async () => {
     if (left !== 0) throw new Error(`남은 시험 행 ${left}`);
     return "남은 시험 행 0";

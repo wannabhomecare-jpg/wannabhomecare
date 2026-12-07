@@ -25,7 +25,7 @@
  */
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { adminClient, caseState, copyRealToNs, diffReal, dropNsKeys, dropTestCases, dropTestDayStats, dropTestInstagram, freshPages, instagramState, isIsolatedServer, isRealKey, mediaOrphans, NS, REAL_EXACT, servedBuildId, snapshotReal, TEST_STATS_DAY, testDayStatCount, testQuotes } from "./lib/isolation.mjs";
+import { adminClient, caseState, copyRealToNs, diffReal, dropNsKeys, dropTestCases, dropTestDayStats, dropTestInstagram, freshPages, instagramState, isIsolatedServer, isRealKey, mediaOrphans, NS, REAL_EXACT, servedBuildId, snapshotReal, TEST_STATS_DAY, testDayStatCount, testQuoteIds, testQuotes } from "./lib/isolation.mjs";
 import { FAKE_PORT } from "./lib/fake-meta.mjs";
 
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -52,6 +52,8 @@ let casesBefore = null;
 let mediaBefore = null;
 /** 시험 전 인스타그램 실제 줄 · 사진(끝난 뒤 같아야 한다) */
 let igBefore = null;
+/** 시험 전부터 있던 시험 번호 줄(실제 주소에서 사람이 넣은 시험 접수) — 세지도 지우지도 않는다(Phase 4h) */
+let keepQuotes = new Set();
 
 async function stopServer() {
   if (!server || server.exitCode !== null) return;
@@ -158,6 +160,8 @@ add(
   const n = await dropTestDayStats(sb);
   add(`시작 전 시험 날짜(${TEST_STATS_DAY}) 숫자`, true, `${Object.entries(was).map(([t, v]) => `${t} ${v}줄`).join(" · ")}${n ? ` → 지움 ${n}줄` : ""}`);
 }
+keepQuotes = await testQuoteIds(sb);
+add("시작 전 시험 번호 줄(사람이 넣은 시험 접수 — 그대로 둠)", true, `${keepQuotes.size}줄`);
 const realKeys = [...before.keys()].filter(isRealKey);
 // 저장되지 않은 키(기본값을 쓰는 키)는 시험 뒤에도 없어야 같다
 const absent = REAL_EXACT.filter((k) => !before.has(k));
@@ -220,8 +224,8 @@ try {
   );
   if (changed.length) failed = true;
   if (watched.length) console.error(`실제 주소가 읽는 키가 바뀌었습니다: ${watched.join(", ")}`);
-  const q = await testQuotes(sb);
-  add("시험 접수: 남은 행 0 · 공개 목록 0", q.rows === 0 && q.onBoard === 0, `남은 행 ${q.rows} · 공개 목록 ${q.onBoard}`);
+  const q = await testQuotes(sb, keepQuotes);
+  add("시험 접수: 남은 행 0 · 공개 목록 0", q.rows === 0 && q.onBoard === 0, `이번 시험이 남긴 행 ${q.rows} · 공개 목록 ${q.onBoard} · 시험 전부터 있던 줄 ${q.kept}(그대로)`);
   if (q.rows || q.onBoard) failed = true;
   console.log(`\n격리 시험(${BASE})\n| 무엇을 | 결과 | 값 |\n| --- | --- | --- |\n${rows.join("\n")}`);
   process.exit(failed ? 1 : 0);

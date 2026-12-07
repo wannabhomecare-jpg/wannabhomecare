@@ -346,7 +346,8 @@ test("기기는 10대까지(이미 있는 기기는 다시 등록할 수 있다)
   const again = await store.add({ endpoint: "https://fcm.googleapis.com/fcm/send/3", keys }, "아이폰");
   assert.equal(again.ok, true);
   assert.equal(box.rows.length, MAX_DEVICES);
-  assert.equal(box.rows[3].label, "아이폰");
+  // Phase 4h: 같은 기기를 다시 켜면 키만 고치고 이름은 그대로 둔다(붙여 둔 이름이 지워지지 않게)
+  assert.equal(box.rows[3].label, "PC");
   assert.equal(canAdd(box.rows, "https://fcm.googleapis.com/fcm/send/other"), false);
 });
 

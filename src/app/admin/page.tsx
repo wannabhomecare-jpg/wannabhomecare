@@ -13,10 +13,6 @@ import { syncPending } from "@/lib/sync";
 import { assertAdmin } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { BellOff } from "@/components/icons";
-import { pushOverview } from "@/lib/push/notify";
-import { instagramNeedsAttention } from "@/lib/instagram/service";
-import { InstagramGlyph } from "@/components/icons/BrandLogos";
 import { boardServiceLabel } from "@/lib/quote";
 import { formatScrollTime } from "@/lib/time";
 import { STATUS_LABEL, STATUS_ORDER, type RequestStatus } from "@/types/database";
@@ -40,7 +36,7 @@ const FIRST_CONTACT_ROWS = 5;
 const MEDIAN_MIN = 5;
 
 /**
- * 관리자 대시보드. 순서: (알림 꺼짐 띠) → 요약 → 먼저 연락할 견적 → 시트 · 메일 → 방문 통계
+ * 관리자 대시보드. 순서: (빨간 띠는 모든 관리자 화면 맨 위 — AdminBanners) → 요약 → 먼저 연락할 견적 → 시트 · 메일 → 방문 통계
  * → 어디서 오셨나 · 견적 문의 어디까지 가나 · 정확히 세는 주소 → 최근 견적.
  * 방문 통계는 ?range=today|yesterday|7d|30d
  */
@@ -55,9 +51,8 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
     ...STATUS_ORDER.map((s) => supabase.from("quote_requests").select("id", { count: "exact", head: true }).eq("status", s)),
   ]);
   const since30 = daysAgoIso(30);
-  const [services, push, { templates }, ua, recentRes, waitingRes, contactedRes, instagram] = await Promise.all([
+  const [services, { templates }, ua, recentRes, waitingRes, contactedRes] = await Promise.all([
     getServices(),
-    pushOverview(),
     getReplyTemplates(),
     headers().then((h) => h.get("user-agent") ?? ""),
     supabase
@@ -79,8 +74,6 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
       .gte("created_at", since30)
       .not("first_contact_at", "is", null)
       .limit(1000),
-    // 인스타그램: 다시 연결이 필요하거나 연결이 곧 끝날 때만 안내 카드
-    instagramNeedsAttention(),
   ]);
   const recent = recentRes.data;
   const waiting = waitingRes.data ?? [];
@@ -107,41 +100,6 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
         <p className="mt-1 text-sm text-slate-600">견적 요청과 방문 숫자를 한눈에 봅니다.</p>
       </header>
 
-      {push.devices === 0 && (
-        <section
-          data-push-banner
-          className="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-live bg-white p-4 shadow-sm"
-          aria-label="휴대폰 알림"
-        >
-          <BellOff size={20} className="shrink-0 text-live" aria-hidden />
-          <p className="flex-1 text-sm font-bold text-slate-900">지금은 견적이 들어와도 휴대폰 알림이 가지 않습니다.</p>
-          <Link
-            href="/admin/alerts"
-            className="inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 text-sm font-bold text-white hover:bg-brand-700"
-          >
-            알림 켜기
-          </Link>
-        </section>
-      )}
-
-      {instagram && (
-        <section
-          data-instagram-banner={instagram}
-          className="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-live bg-white p-4 shadow-sm"
-          aria-label="인스타그램"
-        >
-          <InstagramGlyph aria-hidden className="size-5 shrink-0 text-live" />
-          <p className="flex-1 text-sm font-bold text-slate-900">
-            {instagram === "reconnect" ? "인스타그램 연결을 다시 해 주세요." : "인스타그램 연결이 곧 끝납니다. 다시 연결해 주세요."}
-          </p>
-          <Link
-            href="/admin/instagram"
-            className="inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 text-sm font-bold text-white hover:bg-brand-700"
-          >
-            다시 연결하기
-          </Link>
-        </section>
-      )}
 
       <section className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-5" data-dash="summary" aria-label="견적 요약">
         {cards.map((c) => (

@@ -1,4 +1,4 @@
-import { PUSH_STATUS_LABEL, type PushStatus } from "@/lib/push/config";
+import { PUSH_BADGE_TEXT, type PushStatus } from "@/lib/push/config";
 
 const STYLE: Record<PushStatus, string> = {
   sent: "border-transparent bg-success-bg text-success",
@@ -14,7 +14,7 @@ export function PushBadge({ status }: { status: PushStatus }) {
       data-push-badge={status}
       className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-bold whitespace-nowrap ${STYLE[status]}`}
     >
-      휴대폰 {PUSH_STATUS_LABEL[status]}
+      {PUSH_BADGE_TEXT[status]}
     </span>
   );
 }

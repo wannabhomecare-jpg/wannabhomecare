@@ -47,15 +47,15 @@ export function alertsMode(cfg: PushConfig): AlertsMode {
 }
 
 /**
- * 견적 목록 · 상세의 '휴대폰' 표시: 보냄 · 설정 전 · 기기 없음.
+ * 견적 목록 · 상세의 '휴대폰' 표시: 보냄 · 설정 전 · 알림 받은 휴대폰 없음(Phase 4h 에 '기기 없음'에서 바꿈).
  * 설정과 기기가 있는데 보낸 기록이 없으면(이 기능 전에 들어온 문의, 모든 기기가 받지 않음) '안 보냄'.
  */
 export type PushStatus = "sent" | "unconfigured" | "no-devices" | "not-sent";
-export const PUSH_STATUS_LABEL: Record<PushStatus, string> = {
-  sent: "보냄",
-  unconfigured: "설정 전",
-  "no-devices": "기기 없음",
-  "not-sent": "안 보냄",
+export const PUSH_BADGE_TEXT: Record<PushStatus, string> = {
+  sent: "휴대폰 보냄",
+  unconfigured: "휴대폰 설정 전",
+  "no-devices": "알림 받은 휴대폰 없음",
+  "not-sent": "휴대폰 안 보냄",
 };
 
 export function pushStatus(r: { push_sent_at: string | null }, configured: boolean, devices: number): PushStatus {

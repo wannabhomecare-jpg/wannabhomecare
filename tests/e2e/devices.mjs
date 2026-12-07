@@ -16,7 +16,7 @@ import { chromium, devices, webkit } from "playwright";
 import AxeBuilder from "@axe-core/playwright";
 import { createClient } from "@supabase/supabase-js";
 import sharp from "sharp";
-import { isIsolatedServer, refuseReason } from "./lib/isolation.mjs";
+import { isIsolatedServer, newTestQuoteCount, refuseReason, testQuoteIds } from "./lib/isolation.mjs";
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
 const SHOTS = process.argv[2];
@@ -28,6 +28,9 @@ const STAGE = await fetch(`${BASE}/version.json?t=${Date.now()}`)
   .catch(() => "unknown");
 // 견적 제출(값을 씀)은 격리된 로컬 e2e 서버(SITE_CONTENT_NS=e2e)에서만. 실제 주소 · 프리뷰 · 그 밖의 서버에서는 제출 직전까지만
 const SUBMIT = STAGE !== "production" && !refuseReason(BASE) && (await isIsolatedServer(BASE));
+const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+// 시험 전부터 있던 시험 번호 줄(사람이 넣은 시험 접수)은 세지도 지우지도 않는다(Phase 4h)
+const KEEP = await testQuoteIds(admin);
 const PAGES = [
   "/",
   "/clean",
@@ -216,33 +219,26 @@ for (const d of DEVICES) {
 }
 
 // 시험 행·사진 지우기(시트는 이 배포에 설정이 없으면 쓰지 않는다)
-const admin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY,
-  { auth: { persistSession: false } },
-);
 const { data } = await admin
   .from("quote_requests")
   .select("id, image_paths, sheet_synced_at, notified_at")
   .eq("phone", TEST_PHONE)
   .like("customer_name", "시험기기%");
-const paths = (data ?? []).flatMap((r) => r.image_paths);
+const mine = (data ?? []).filter((r) => !KEEP.has(r.id));
+const paths = mine.flatMap((r) => r.image_paths);
 if (paths.length) await admin.storage.from("request-images").remove(paths);
-if (data?.length)
+if (mine.length)
   await admin
     .from("quote_requests")
     .delete()
     .in(
       "id",
-      data.map((r) => r.id),
+      mine.map((r) => r.id),
     );
-const { count } = await admin
-  .from("quote_requests")
-  .select("id", { count: "exact", head: true })
-  .eq("phone", TEST_PHONE);
-const synced = (data ?? []).filter((r) => r.sheet_synced_at || r.notified_at).length;
+const count = await newTestQuoteCount(admin, KEEP);
+const synced = mine.filter((r) => r.sheet_synced_at || r.notified_at).length;
 rows.push(
-  `| 시험 행 정리 | ${count === 0 ? "통과" : "실패"} | 지운 행 ${data?.length ?? 0} · 사진 ${paths.length} · 남은 시험 행 ${count} · 시트/메일로 간 것 ${synced} |`,
+  `| 시험 행 정리 | ${count === 0 ? "통과" : "실패"} | 지운 행 ${mine.length} · 사진 ${paths.length} · 남은 시험 행 ${count} · 시트/메일로 간 것 ${synced} |`,
 );
 if (count !== 0) failed = true;
 

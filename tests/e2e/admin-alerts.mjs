@@ -1,5 +1,5 @@
 /**
- * Phase 4c 1단계 — 관리자 '알림 설정' 화면.
+ * Phase 4c 1단계 — 관리자 '알림 설정' 화면. Phase 4h: 모든 관리자 화면의 빨간 띠, 쉬운 안내, 기기 이름 바꾸기, 시험 알림 결과 글.
  *
  * 격리된 로컬 e2e 서버(SITE_CONTENT_NS=e2e)에서만 돈다(npm run test:e2e). 그 서버는
  *  - 알림을 보내지 않고(src/lib/push/config.ts), 알림 받는 기기를 서버 메모리에만 둔다(실제 DB 에 남지 않음)
@@ -123,6 +123,9 @@ async function gotoAlerts(page) {
 
 const state = (page) => page.locator("[data-alert-state]").getAttribute("data-alert-state");
 
+/** 빨간 띠를 확인할 관리자 화면(Phase 4h: 모든 관리자 화면 맨 위) */
+const ADMIN_PAGES = ["/admin", "/admin/requests", "/admin/live-board", "/admin/alerts", "/admin/instagram", "/admin/pixel", "/admin/hero"];
+
 async function shot(page, name) {
   if (!SHOTS) return;
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -182,7 +185,9 @@ try {
         });
         await page.getByRole("heading", { name: "알림 받는 기기 1대" }).waitFor();
         await page.getByText("이 기기", { exact: true }).waitFor();
-        const label = await page.locator("[data-device] span.font-bold").first().textContent();
+        // Phase 4h: 1대가 되면 맨 위 빨간 띠가 바로 사라진다(레이아웃을 새로 받음)
+        await page.waitForFunction(() => !document.querySelector("[data-push-banner]"), null, { timeout: 15000 });
+        const label = await page.locator("[data-device-name]").first().textContent();
         assert.match(label, width < 600 ? /^안드로이드 휴대폰/ : /^PC/);
         const scope = await page.evaluate(async () => (await navigator.serviceWorker.getRegistration("/admin"))?.scope ?? null);
         assert.equal(scope, `${BASE}/admin`);
@@ -195,6 +200,34 @@ try {
         await page.getByRole("button", { name: "시험 알림 보내기" }).click();
         await page.getByText("시험 서버라 실제로 보내지 않았습니다(기기 1대).").waitFor();
         return "격리 서버: 보내지 않음";
+      });
+
+      await check(`기기 이름 바꾸기 (${width})`, async () => {
+        const name = width < 600 ? "팀장님 갤럭시" : "대표님 PC";
+        await page.getByRole("button", { name: "이름 바꾸기" }).click();
+        const input = page.locator("[data-device-name-input]");
+        await input.fill("010-1234-5678");
+        await page.getByRole("button", { name: "저장" }).click();
+        await page.getByText("전화번호나 메일 주소는 적지 마세요.").waitFor();
+        await input.fill(name);
+        await page.getByRole("button", { name: "저장" }).click();
+        await page.getByText("이름을 바꿨습니다.").waitFor();
+        await page.locator("[data-device-name]").filter({ hasText: name }).waitFor();
+        await shot(page, `alerts-renamed-${width}`);
+        await page.reload();
+        await gotoAlerts(page);
+        await page.locator("[data-device-name]").filter({ hasText: name }).waitFor();
+        return `전화번호 모양은 거절 · '${name}' 저장 · 다시 열어도 그대로`;
+      });
+
+      await check(`알림 켜는 방법 안내 (${width})`, async () => {
+        const g = page.locator("[data-alert-guide]");
+        assert.equal(await g.locator('[data-guide="iphone"] li').count(), 6);
+        assert.equal(await g.locator('[data-guide="android"] li').count(), 3);
+        const text = (await g.textContent()) ?? "";
+        for (const w of ["Safari로 이 화면을 엽니다.", "홈 화면에 추가", "'워너비 관리자' 아이콘으로 엽니다.", "Chrome으로 이 화면을 엽니다.", "'허용'을 누릅니다.", "설정 › 알림", "방해 금지 모드"])
+          assert.ok(text.includes(w), w);
+        return "아이폰 6단계 · 안드로이드 3단계 · 알림이 오지 않을 때 4줄";
       });
 
       if (width === 1440) {
@@ -220,9 +253,12 @@ try {
           return "끄기 → 다시 열어도 꺼짐 → 켜기 · 실제 키 없음";
         });
 
-        await check("대시보드: 기기가 있으면 '알림 꺼짐' 띠가 없다", async () => {
-          await page.goto(`${BASE}/admin`, { waitUntil: "load" });
-          assert.equal(await page.locator("[data-push-banner]").count(), 0);
+        await check("기기가 1대 있으면 모든 관리자 화면에 알림 띠가 없다", async () => {
+          for (const p of ADMIN_PAGES) {
+            await page.goto(`${BASE}${p}`, { waitUntil: "load" });
+            assert.equal(await page.locator("[data-push-banner]").count(), 0, p);
+          }
+          return `${ADMIN_PAGES.length}개 화면 띠 0`;
         });
 
         await check("견적 목록 · 상세: '휴대폰' 표시", async () => {
@@ -248,13 +284,20 @@ try {
       });
 
       if (width === 1440) {
-        await check("대시보드: 기기가 0대면 맨 위에 '알림 켜기' 띠", async () => {
-          await page.goto(`${BASE}/admin`, { waitUntil: "load" });
-          const banner = page.locator("[data-push-banner]");
-          await banner.getByText("지금은 견적이 들어와도 휴대폰 알림이 가지 않습니다.").waitFor();
-          assert.equal(await banner.getByRole("link", { name: "알림 켜기" }).getAttribute("href"), "/admin/alerts");
-          const first = await page.evaluate(() => document.querySelector("main section")?.hasAttribute("data-push-banner"));
-          assert.equal(first, true, "제목 다음 첫 구역이어야 한다");
+        await check("기기가 0대면 모든 관리자 화면 맨 위에 빨간 띠 · [알림 설정으로]", async () => {
+          for (const p of ADMIN_PAGES) {
+            await page.goto(`${BASE}${p}`, { waitUntil: "load" });
+            const banner = page.locator("[data-push-banner]");
+            await banner.getByText("지금은 견적이 들어와도 알림이 가지 않습니다. 휴대폰 알림을 켜 주세요.").waitFor();
+            const link = banner.getByRole("link", { name: "알림 설정으로" });
+            if (p === "/admin/alerts") assert.equal(await link.count(), 0, "알림 설정 화면에서는 단추 없음");
+            else assert.equal(await link.getAttribute("href"), "/admin/alerts", p);
+            const first = await page.evaluate(() => document.querySelector("main section")?.hasAttribute("data-push-banner"));
+            assert.equal(first, true, `${p}: 맨 위 첫 구역이어야 한다`);
+          }
+          await page.goto(`${BASE}/admin/requests`, { waitUntil: "load" });
+          await shot(page, "banner-push-requests-1440");
+          return `${ADMIN_PAGES.length}개 화면 · 맨 위`;
         });
       }
       await ctx.close();
@@ -278,15 +321,23 @@ try {
         await gotoAlerts(page);
         assert.equal(await state(page), "이 브라우저에서는 알림을 켤 수 없습니다");
         const guide = page.locator("[data-ios-guide]");
-        await guide.getByText("아이폰은 홈 화면에 추가해야 알림을 받을 수 있습니다.").waitFor();
-        assert.equal(await guide.locator("li").count(), 4);
+        await guide.getByText("아이폰은 홈 화면 아이콘으로 열어야 알림을 받을 수 있습니다.").waitFor();
+        assert.equal(await guide.locator("li").count(), 6);
         const text = await guide.textContent();
-        for (const w of ["공유", "홈 화면에 추가", "워너비 관리자", "이 휴대폰에서 알림 받기"]) assert.ok(text.includes(w), w);
+        for (const w of ["Safari", "공유", "홈 화면에 추가", "워너비 관리자", "이 휴대폰에서 알림 받기", "허용"]) assert.ok(text.includes(w), w);
+        // 이 안내가 버튼보다 먼저 보인다
+        const order = await page.evaluate(() => {
+          const g = document.querySelector("[data-ios-guide]");
+          const b = [...document.querySelectorAll("main button")].find((x) => x.textContent.includes("이 휴대폰에서 알림 받기"));
+          return g && b ? g.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING : 0;
+        });
+        assert.ok(order, "아이폰 안내가 버튼보다 앞");
+        assert.equal(await page.locator('[data-alert-guide] [data-guide="iphone"]').count(), 0, "아래 안내 카드에 아이폰 단계를 또 적지 않는다");
         assert.equal(await page.getByRole("button", { name: "이 휴대폰에서 알림 받기" }).isDisabled(), true);
         await shot(page, `alerts-iphone-guide-${width}`);
         await axe(page, `아이폰 안내 ${width}`);
         await ctx.close();
-        return "4단계 안내 · 버튼 꺼짐";
+        return "6단계 안내(버튼보다 먼저) · 버튼 꺼짐";
       });
 
       await check(`알림을 못 켜는 브라우저 ${width}`, async () => {

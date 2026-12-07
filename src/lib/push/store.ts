@@ -61,10 +61,12 @@ export interface DeviceStore {
   add(sub: PushSubscriptionInput, label: string): Promise<AddResult>;
   remove(id: string): Promise<void>;
   removeByEndpoint(endpoint: string): Promise<void>;
+  /** 이름 바꾸기(Phase 4h). 없는 기기면 false */
+  rename(id: string, label: string): Promise<boolean>;
   apply(plan: ResultPlan, now: Date): Promise<void>;
 }
 
-/** 이미 있는 기기(같은 endpoint)는 키 · 이름만 고친다. 새 기기는 10대까지 */
+/** 이미 있는 기기(같은 endpoint)는 키만 고친다(붙여 둔 이름은 그대로). 새 기기는 10대까지 */
 export function canAdd(existing: { endpoint: string }[], endpoint: string): boolean {
   return existing.some((d) => d.endpoint === endpoint) || existing.length < MAX_DEVICES;
 }
@@ -82,7 +84,7 @@ export function memoryStore(box: MemoryBox = (g.__wbPushMemory ??= { rows: [] })
       if (!canAdd(box.rows, sub.endpoint)) return { ok: false, error: DEVICE_FULL_MESSAGE };
       const found = box.rows.find((d) => d.endpoint === sub.endpoint);
       if (found) {
-        Object.assign(found, { p256dh: sub.keys.p256dh, auth: sub.keys.auth, label: normalizeDeviceLabel(label) });
+        Object.assign(found, { p256dh: sub.keys.p256dh, auth: sub.keys.auth });
         return { ok: true, id: found.id };
       }
       const row: AdminPushSubscription = {
@@ -103,6 +105,12 @@ export function memoryStore(box: MemoryBox = (g.__wbPushMemory ??= { rows: [] })
     },
     async removeByEndpoint(endpoint) {
       box.rows = box.rows.filter((d) => d.endpoint !== endpoint);
+    },
+    async rename(id, label) {
+      const found = box.rows.find((d) => d.id === id);
+      if (!found) return false;
+      found.label = label;
+      return true;
     },
     async apply(plan, now) {
       box.rows = box.rows.filter((d) => !plan.remove.includes(d.id));
@@ -127,9 +135,15 @@ async function dbStore(): Promise<DeviceStore> {
       return data ?? [];
     },
     async add(sub, label) {
-      const { data: rows, error } = await table().select("endpoint").limit(50);
+      const { data: rows, error } = await table().select("id, endpoint").limit(50);
       if (error) return { ok: false, error: "저장하지 못했습니다. 잠시 후 다시 시도해 주세요." };
       if (!canAdd(rows ?? [], sub.endpoint)) return { ok: false, error: DEVICE_FULL_MESSAGE };
+      const found = (rows ?? []).find((d) => d.endpoint === sub.endpoint);
+      if (found) {
+        // 같은 휴대폰이 다시 켠 것: 키만 고치고 붙여 둔 이름은 그대로 둔다
+        const { error: e1 } = await table().update({ p256dh: sub.keys.p256dh, auth: sub.keys.auth }).eq("id", found.id);
+        return e1 ? { ok: false, error: "저장하지 못했습니다. 잠시 후 다시 시도해 주세요." } : { ok: true, id: found.id };
+      }
       const { data, error: e2 } = await table()
         .upsert(
           { endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth, label: normalizeDeviceLabel(label) },
@@ -148,6 +162,10 @@ async function dbStore(): Promise<DeviceStore> {
     },
     async removeByEndpoint(endpoint) {
       await table().delete().eq("endpoint", endpoint);
+    },
+    async rename(id, label) {
+      const { data, error } = await table().update({ label }).eq("id", id).select("id");
+      return !error && (data?.length ?? 0) > 0;
     },
     async apply(plan, now) {
       const jobs: PromiseLike<unknown>[] = [];
