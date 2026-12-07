@@ -83,6 +83,8 @@ test("4g 기록: 마지막 연결 시도 — 시각은 '12/7 10:12' 꼴, 링크 
 test("4g 기록: 연결 길 세 곳이 단계마다 기록하고 값은 넘기지 않는다 · 표는 서버 키로만", () => {
   const cb = readFileSync("src/app/api/instagram/callback/route.ts", "utf8");
   for (const s of ["bad_state", "cancelled", "unconfigured", "exchange_failed", "connected"]) assert.ok(cb.includes(`recordAttempt("${s}"`), `callback ${s}`);
+  // 위조 · 틀린 꼴의 state 는 남기지 않는다(우리가 서명한 state 가 만료 · 재사용일 때만)
+  assert.match(cb, /if \(check\.reason === "expired" \|\| check\.reason === "used"\) await recordAttempt\("bad_state"\)/);
   assert.ok(/recordAttempt\(saved\.why === "meta" \? "account_failed" : saved\.why/.test(cb), "callback 계정 확인 결과");
   const link = readFileSync("src/app/instagram/connect/[token]/route.ts", "utf8");
   for (const s of ["link_open", "link_closed", "start", "unconfigured"]) assert.ok(link.includes(`recordAttempt("${s}"`), `link ${s}`);

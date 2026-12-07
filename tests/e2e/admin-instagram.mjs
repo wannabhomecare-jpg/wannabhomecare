@@ -377,11 +377,16 @@ try {
     return "다른 계정 · 연결 줄 그대로";
   });
 
-  await check("state: 다시 쓰면 · 위조하면 거부 · 인자가 없으면 '설정용 주소' 한 줄(noindex)", async () => {
+  await check("state: 다시 쓰면 · 위조하면 거부 · 인자가 없으면 '설정용 주소' 한 줄(noindex) · 기록은 다시 쓴 것만(Phase 4g)", async () => {
+    const badStates = async () => (await sb.from("instagram_connect_events").select("id", { count: "exact", head: true }).eq("is_test", true).eq("stage", "bad_state")).count ?? -1;
+    const b0 = await badStates();
     const replay = await fetch(fake.st.redirects.at(-1));
     assert(replay.status === 400 && (await replay.text()).includes("연결 정보가 맞지 않습니다"), `다시 쓰기 ${replay.status}`);
+    const b1 = await badStates();
+    assert(b1 === b0 + 1, `다시 쓴 state 기록 ${b0} → ${b1}`);
     const forged = await fetch(`${BASE}/api/instagram/callback?state=${"A".repeat(22)}.${Math.floor(Date.now() / 1000) + 600}.${"B".repeat(43)}&code=x`);
     assert(forged.status === 400, `위조 ${forged.status}`);
+    assert((await badStates()) === b1, "위조 state 가 기록됨");
     const bare = await fetch(`${BASE}/api/instagram/callback`);
     const html = await bare.text();
     assert(bare.status === 200 && html.includes("인스타그램 연결 설정용 주소입니다.") && (bare.headers.get("x-robots-tag") ?? "").includes("noindex"), "설정용 주소");
@@ -389,7 +394,7 @@ try {
     assert((await codeOnly.text()).includes("인스타그램 연결 설정용 주소입니다."), "code 만 있을 때");
     const c = await db.conn();
     assert(c.status === "connected", "연결 줄");
-    return "다시 쓰기 400 · 위조 400 · 인자 없음 200(noindex) · code 만 200";
+    return "다시 쓰기 400(기록 1) · 위조 400(기록 0) · 인자 없음 200(noindex) · code 만 200";
   });
 
   await check("쿠키 없이 돌아와도 연결된다(아이폰 홈 화면 앱처럼 다른 창) · 로그인 없이 [연결하기]는 401", async () => {

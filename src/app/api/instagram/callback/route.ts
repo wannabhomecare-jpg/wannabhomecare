@@ -48,7 +48,8 @@ export async function GET(request: Request) {
   const again = viaLink ? AGAIN_LINK : AGAIN;
   const button = viaLink ? undefined : back;
   if (!check.ok) {
-    await recordAttempt("bad_state");
+    // 우리가 서명한 state 가 시간이 지났거나 두 번 온 때만 남긴다. 위조 · 틀린 꼴은 남기지 않는다(아무나 줄을 늘리지 못하게 · 실제 주소 읽기 시험은 위조 state 를 쓴다)
+    if (check.reason === "expired" || check.reason === "used") await recordAttempt("bad_state");
     return noticePage({ kind: "invalid", status: 400, title: "연결 정보가 맞지 않습니다", lines: ["이미 쓴 연결이거나 시간이 지났습니다.", AGAIN], button: back });
   }
   if (error) {
