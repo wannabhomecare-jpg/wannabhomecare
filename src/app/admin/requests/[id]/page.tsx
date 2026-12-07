@@ -64,7 +64,7 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
     <>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <Link href="/admin/requests" className="text-sm font-semibold text-brand-700 hover:underline">
+          <Link href="/admin/requests" className="text-sm font-semibold text-brand-700 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center">
             ← 견적 목록
           </Link>
           <h1 className="mt-1 text-2xl font-extrabold text-slate-900 sm:text-3xl">{row.customer_name}님의 견적</h1>

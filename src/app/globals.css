@@ -102,6 +102,14 @@ body {
   }
 }
 
+/* Phase 4h 6단계: 관리자 휴대폰 화면(768px 아래)에서 입력 칸 · 고르는 칸 · 체크 상자 줄은 누르기 쉽게 44px 이상. 넓은 화면은 그대로 */
+@media (width < 48rem) {
+  [data-admin-ui] :is(input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="range"], [type="color"]), select, textarea),
+  [data-admin-ui] label:has(input[type="checkbox"], input[type="radio"]) {
+    min-height: 2.75rem;
+  }
+}
+
 /* 촬영용 보기(2026-12-07 · 잠깐 기능 · src/lib/board-shoot.ts): 관리자에서 켠 그 브라우저에서만 접수 목록의 '예시' 표시를 숨긴다. 방문자 화면에는 이 속성이 없다 */
 html[data-board-shoot] [data-board-demo-tag],
 html[data-board-shoot] [data-board-demo-chip],

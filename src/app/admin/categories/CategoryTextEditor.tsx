@@ -67,7 +67,7 @@ export function CategoryTextEditor({ slug, name, fields, overrides }: Props) {
           href={`/${slug}`}
           target="_blank"
           rel="noreferrer"
-          className="text-brand-700 text-sm font-bold underline"
+          className="text-brand-700 text-sm font-bold underline max-md:inline-flex max-md:min-h-11 max-md:items-center"
         >
           {name} 화면 보기
         </a>

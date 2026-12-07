@@ -351,7 +351,7 @@ export function CaseEditor({
             <p className={lbl} id={`${uid}-region`}>
               지역
             </p>
-            <div className="mt-1" role="group" aria-labelledby={`${uid}-region`} data-case-region>
+            <div className="mt-1 max-md:[&_button]:min-h-11" role="group" aria-labelledby={`${uid}-region`} data-case-region>
               <RegionStepPicker
                 sido={sido}
                 sigungu={sigungu}

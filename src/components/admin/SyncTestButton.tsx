@@ -24,7 +24,7 @@ export function SyncTestButton() {
             setResult(r.result);
           })
         }
-        className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-bold text-white hover:bg-brand-700 disabled:opacity-60"
+        className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-bold text-white hover:bg-brand-700 disabled:opacity-60 max-md:min-h-11"
       >
         {pending ? "보내는 중…" : "시험 보내기"}
       </button>

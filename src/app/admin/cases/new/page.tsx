@@ -12,7 +12,7 @@ export default async function NewCasePage() {
   return (
     <>
       <header>
-        <Link href="/admin/cases" className="text-sm font-semibold text-brand-700 hover:underline">
+        <Link href="/admin/cases" className="text-sm font-semibold text-brand-700 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center">
           ← 작업 사례
         </Link>
         <h1 className="mt-1 text-2xl font-extrabold text-slate-900 sm:text-3xl">새 작업 사례</h1>

@@ -194,7 +194,7 @@ export function ManualEntries({ initial, siteCount, fillDemo, nowIso }: { initia
           <p className={lbl} id={`${uid}-region`}>
             지역(시/도 · 시/군/구)
           </p>
-          <div className="mt-1" role="group" aria-labelledby={`${uid}-region`} data-manual-region>
+          <div className="mt-1 max-md:[&_button]:min-h-11" role="group" aria-labelledby={`${uid}-region`} data-manual-region>
             <RegionStepPicker
               sido={form.sido}
               sigungu={form.sigungu}

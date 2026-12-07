@@ -40,7 +40,7 @@ export function BoardVisibilityToggle({
           if (!r.ok) setVisible(prev);
         });
       }}
-      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors max-md:min-h-11 ${
         visible
           ? "bg-success-bg text-success hover:brightness-95"
           : "bg-slate-100 text-slate-600 hover:bg-slate-200"

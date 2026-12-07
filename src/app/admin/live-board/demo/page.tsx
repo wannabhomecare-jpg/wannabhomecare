@@ -34,7 +34,7 @@ export default async function AdminLiveBoardDemoPage() {
       </section>
 
       <p className="mt-6 text-sm">
-        <Link href="/admin/live-board" className="font-bold text-brand-700 underline">
+        <Link href="/admin/live-board" className="font-bold text-brand-700 underline max-md:inline-flex max-md:min-h-11 max-md:items-center">
           실시간 현황판으로 돌아가기
         </Link>
       </p>

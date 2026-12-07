@@ -122,7 +122,7 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
           <h2 id="first-contact-title" className="text-base font-extrabold text-slate-900">
             먼저 연락할 견적 <span className="text-sm font-bold text-slate-600">{pendingCount}건</span>
           </h2>
-          <Link href="/admin/requests?status=pending&order=oldest" className="text-sm font-semibold text-brand-700 hover:underline">
+          <Link href="/admin/requests?status=pending&order=oldest" className="text-sm font-semibold text-brand-700 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center">
             연락 전 견적 모두 보기
           </Link>
         </div>
@@ -184,7 +184,7 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
       <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" data-dash="recent">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
           <h2 className="text-base font-extrabold text-slate-900">최근 견적</h2>
-          <Link href="/admin/requests" className="text-sm font-semibold text-brand-700 hover:underline">
+          <Link href="/admin/requests" className="text-sm font-semibold text-brand-700 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center">
             전체 보기
           </Link>
         </div>

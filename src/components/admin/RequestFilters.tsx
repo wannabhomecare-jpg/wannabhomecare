@@ -24,7 +24,7 @@ export function RequestFilters({ active, order, testOnly = false, testCount = 0 
   };
 
   const chipClass = (selected: boolean) =>
-    `inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+    `inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors max-md:min-h-11 ${
       selected
         ? "border-brand-600 bg-brand-600 text-white"
         : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"

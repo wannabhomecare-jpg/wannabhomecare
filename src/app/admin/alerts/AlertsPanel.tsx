@@ -443,7 +443,7 @@ export function AlertsPanel({
             aria-labelledby="digest-label"
             disabled={digestPending || off}
             onClick={toggleDigest}
-            className={`relative h-8 w-14 shrink-0 rounded-full transition disabled:opacity-50 ${digest ? "bg-brand-600" : "bg-slate-300"}`}
+            className={`relative h-8 w-14 shrink-0 rounded-full transition disabled:opacity-50 max-md:before:absolute max-md:before:-inset-x-1 max-md:before:-inset-y-1.5 ${digest ? "bg-brand-600" : "bg-slate-300"}`}
           >
             <span className={`absolute top-1 size-6 rounded-full bg-white shadow transition-all ${digest ? "left-7" : "left-1"}`} />
           </button>

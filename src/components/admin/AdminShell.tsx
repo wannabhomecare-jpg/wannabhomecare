@@ -129,7 +129,7 @@ export function AdminShell({ children, banners = NO_BANNERS }: { children: React
               <Link
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
-                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${active ? "bg-brand-600 text-white" : "text-brand-100 hover:bg-white/10 hover:text-white"}`}
+                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition max-md:py-3 ${active ? "bg-brand-600 text-white" : "text-brand-100 hover:bg-white/10 hover:text-white"}`}
               >
                 {item.icon}
                 {item.label}
@@ -142,9 +142,9 @@ export function AdminShell({ children, banners = NO_BANNERS }: { children: React
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-screen bg-slate-50 text-slate-900" data-admin-ui>
       <header className="bg-brand-900 sticky top-0 z-40 flex items-center justify-between px-4 py-3 md:hidden">
-        <Link href="/admin" className="flex items-center gap-2 font-extrabold text-white">
+        <Link href="/admin" className="flex min-h-11 items-center gap-2 font-extrabold text-white">
           <Image
             src="/logo/logo-horizontal-white.svg"
             alt="워너비홈케어"
@@ -159,7 +159,7 @@ export function AdminShell({ children, banners = NO_BANNERS }: { children: React
           onClick={() => setMobileOpen((v) => !v)}
           aria-label="관리자 메뉴"
           aria-expanded={mobileOpen}
-          className="grid size-10 place-items-center rounded-xl border border-white/20 text-white"
+          className="grid size-11 place-items-center rounded-xl border border-white/20 text-white"
         >
           {mobileOpen ? <X size={18} /> : <Menu size={18} />}
         </button>

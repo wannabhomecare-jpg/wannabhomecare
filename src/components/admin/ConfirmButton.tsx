@@ -24,7 +24,7 @@ export function ConfirmButton({
   const [pending, run] = useSaving();
   const router = useRouter();
 
-  const base = "inline-flex items-center justify-center rounded-md px-3 py-2 text-sm font-bold transition-colors disabled:opacity-60";
+  const base = "inline-flex items-center justify-center rounded-md px-3 py-2 text-sm font-bold transition-colors max-md:min-h-11 disabled:opacity-60";
   const cls =
     variant === "danger"
       ? `${base} bg-live text-white hover:brightness-95`

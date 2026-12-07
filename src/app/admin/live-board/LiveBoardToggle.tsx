@@ -43,7 +43,7 @@ export function LiveBoardToggle({ initial, kind = "enabled" }: { initial: boolea
             if (!r.ok) setError("저장하지 못했습니다.");
           });
         }}
-        className={`relative h-8 w-14 shrink-0 rounded-full transition ${on ? "bg-brand-600" : "bg-slate-300"}`}
+        className={`relative h-8 w-14 shrink-0 rounded-full transition max-md:before:absolute max-md:before:-inset-x-1 max-md:before:-inset-y-1.5 ${on ? "bg-brand-600" : "bg-slate-300"}`}
       >
         <span className={`absolute top-1 size-6 rounded-full bg-white shadow transition-all ${on ? "left-7" : "left-1"}`} />
         <span className="sr-only">{t.name}</span>

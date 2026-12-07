@@ -21,7 +21,7 @@ import {
 type Svc = { key: ServiceKey; name: string };
 const input = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
 const lbl = "block text-xs font-bold text-slate-700";
-const btn = "inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-bold transition disabled:opacity-50";
+const btn = "inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-bold transition disabled:opacity-50 max-md:min-h-11";
 
 export const DISPLAY_LABEL: Record<BeforeAfterDisplay, string> = { slider: "겹쳐 보기(손잡이)", side: "나란히 보기" };
 export const KIND_LABEL: Record<BeforeAfterKind, string> = { real: "실제 사진(전·후 모두)", staged: "후 사진만 연출", ai: "AI 연출(전·후 모두)" };

@@ -176,7 +176,7 @@ export default async function AdminRequestsPage({
               <div className="flex items-start justify-between gap-2">
                 <Link
                   href={`/admin/requests/${r.id}`}
-                  className="min-w-0 flex-1 text-base font-bold text-slate-900 hover:text-brand-700"
+                  className="min-w-0 flex-1 text-base font-bold text-slate-900 hover:text-brand-700 max-md:inline-flex max-md:min-h-11 max-md:items-center"
                 >
                   {r.customer_name}
                 </Link>

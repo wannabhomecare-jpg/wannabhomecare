@@ -34,7 +34,7 @@ export default async function AdminCategoriesPage({ searchParams }: Props) {
             key={s.key}
             href={`/admin/categories?c=${s.key}`}
             aria-current={s.key === slug ? "page" : undefined}
-            className={`rounded-full border px-4 py-2 text-sm font-bold ${s.key === slug ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"}`}
+            className={`rounded-full border px-4 py-2 text-sm font-bold max-md:inline-flex max-md:min-h-11 max-md:items-center ${s.key === slug ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"}`}
           >
             {s.name}
           </Link>

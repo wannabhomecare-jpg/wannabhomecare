@@ -63,7 +63,7 @@ export default async function AdminLiveBoardPage() {
           <li>목록에는 가린 이름과 시/구, 서비스, 상태, 접수 시각만 보입니다.</li>
         </ul>
         <p className="mt-4 text-sm">
-          <Link href="/admin/live-board/demo" className="font-bold text-brand-700 underline" data-board-demo-link>
+          <Link href="/admin/live-board/demo" className="font-bold text-brand-700 underline max-md:inline-flex max-md:min-h-11 max-md:items-center" data-board-demo-link>
             시연 화면 보기
           </Link>
           <span className="text-slate-600"> — 실제 견적이 이어서 들어올 때의 모습(관리자만 봅니다)</span>
@@ -114,7 +114,7 @@ export default async function AdminLiveBoardPage() {
             {rows.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
                 <span className="w-24 text-slate-600">{formatDateYMD(r.created_at)}</span>
-                <Link href={`/admin/requests/${r.id}`} className="w-16 font-bold text-slate-900 hover:underline">
+                <Link href={`/admin/requests/${r.id}`} className="w-16 font-bold text-slate-900 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center">
                   {r.masked_name}
                 </Link>
                 {r.test && <TestBadge />}

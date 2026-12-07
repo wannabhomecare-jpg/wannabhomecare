@@ -16,7 +16,7 @@ import { MaskTool } from "./MaskTool";
 type Svc = { key: ServiceKey; name: string };
 const input = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
 const lbl = "block text-xs font-bold text-slate-700";
-const btn = "inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-bold transition disabled:opacity-50";
+const btn = "inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-bold transition disabled:opacity-50 max-md:min-h-11";
 
 function ServiceChecks({ services, value, onChange, idPrefix }: { services: Svc[]; value: ServiceKey[]; onChange: (v: ServiceKey[]) => void; idPrefix: string }) {
   return (

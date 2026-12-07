@@ -104,7 +104,7 @@ export async function VisitStatsCard({
               href={`/admin?range=${r}`}
               scroll={false}
               aria-current={r === range ? "page" : undefined}
-              className={`rounded-full px-3 py-1.5 text-xs font-bold ${r === range ? "bg-brand-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}
+              className={`rounded-full px-3 py-1.5 text-xs font-bold max-md:inline-flex max-md:min-h-11 max-md:items-center ${r === range ? "bg-brand-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}
             >
               {STAT_RANGES[r]}
             </Link>

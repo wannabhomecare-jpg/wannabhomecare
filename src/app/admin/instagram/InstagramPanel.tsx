@@ -70,7 +70,7 @@ function Attempts({ attempts }: { attempts: AttemptsView }) {
       </p>
       {recent.length > 1 && (
         <details className="mt-2">
-          <summary className="cursor-pointer text-xs font-semibold text-slate-600">최근 기록 {recent.length}줄</summary>
+          <summary className="cursor-pointer text-xs font-semibold text-slate-600 max-md:py-3.5">최근 기록 {recent.length}줄</summary>
           <ul className="mt-2 space-y-1 text-xs text-slate-700" data-instagram-attempt-list>
             {recent.map((r, i) => (
               <li key={`${r.at}-${i}`}>
