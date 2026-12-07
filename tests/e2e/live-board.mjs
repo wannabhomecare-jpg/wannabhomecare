@@ -3,7 +3,7 @@
  * - 메인 390 · 1440: 목록 8줄 · 예시 줄마다 '예시' · 예시 줄에 시각 글자 · NEW 없음 · 안내 한 줄
  * - 머리줄: 24시간 안 실제 접수(공개 목록)가 없으면 LIVE · '지금도…' 없음, 있으면 LIVE
  * - 실제 줄이 예시 줄보다 위 · 실제 줄 수는 공개 목록(최대 8)과 같다
- * - (Phase 4g) 흐름: 동작 줄이기를 끈 창에서 10초 동안 예시 줄 순서가 바뀌고, 모든 예시 줄에 '예시' · NEW · 시각 · 상태 바뀜 0 · 같은 줄 두 번 0 ·
+ * - (Phase 4g) 흐름: 동작 줄이기를 끈 창에서 10초 동안 예시 줄 순서가 약 1초마다 바뀌고(6번 이상), 모든 예시 줄에 '예시' · NEW · 시각 · 상태 바뀜 0 · 같은 줄 두 번 0 ·
  *   실제 줄은 맨 위 · 레이아웃 밀림 0. 1초마다 적은 기록과 캡처(OUT 이 있으면 board-<폭>.webp)
  * 실행: BASE_URL=https://wannabhomecare.com node --env-file=.env.local tests/e2e/live-board.mjs
  */
@@ -110,7 +110,7 @@ try {
       }
       await ctx.close();
       if (f.first.rows.some((r) => r.demo)) {
-        assert.ok(f.changes >= 2, `10초 동안 순서가 ${f.changes}번 바뀜`);
+        assert.ok(f.changes >= 6, `10초 동안 순서가 ${f.changes}번 바뀜(약 1초마다 한 줄)`);
         assert.equal(f.last.flow, "on");
       }
       assert.equal(f.dupes, 0, "같은 줄이 두 번 보임");

@@ -10,6 +10,7 @@ import { IS_PREVIEW, SITE_STAGE } from "@/lib/env";
 import { getRecentBoardItems } from "@/lib/board";
 import { e2eProduction } from "@/lib/content-ns";
 import { BOARD_ROWS, planBoard } from "@/lib/live-board";
+import { SHOOT_SCRIPT } from "@/lib/board-shoot";
 import { getHeroSlides, getLiveBoardSettings, getServices } from "@/lib/site-content";
 
 /**
@@ -48,7 +49,11 @@ export async function HeroV2() {
         <aside aria-label="견적 접수 현황" className="flex flex-col overflow-hidden bg-white lg:min-h-0">
           <div className="min-h-0 flex-1 overflow-hidden">
             {plan.mode === "list" ? (
-              <LiveStatusTableClient initial={plan.rows} preview={plan.preview} live={plan.live} rows={BOARD_ROWS} demoCycle={plan.demoCycle} />
+              <>
+                {/* 촬영용 보기(잠깐 기능 · src/lib/board-shoot.ts): 관리자에서 켠 브라우저면 목록을 그리기 전에 '예시' 표시를 숨긴다. 방문자 화면은 그대로다 */}
+                <script dangerouslySetInnerHTML={{ __html: SHOOT_SCRIPT }} />
+                <LiveStatusTableClient initial={plan.rows} preview={plan.preview} live={plan.live} rows={BOARD_ROWS} demoCycle={plan.demoCycle} />
+              </>
             ) : (
               <QuoteStartCard services={services.filter((s) => s.inQuoteFirst)} />
             )}

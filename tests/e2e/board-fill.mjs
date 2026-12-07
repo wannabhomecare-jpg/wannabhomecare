@@ -11,8 +11,11 @@
  *  2. 시험 접수 하나 → 맨 위에 실제 줄(NEW) · 머리줄 LIVE · 그 아래 예시 7줄
  *  3. 관리자 '예시 줄 함께 보이기' 끄기 → 견적 시작 카드(실제 5건 미만) → 켜기 → 목록 8줄
  * Phase 4g(흐름)
- *  4. 10초 동안 예시 줄 순서가 바뀐다(3초 안팎마다 한 줄) · 모든 예시 줄에 '예시' · NEW · 시각 · 상태 바뀜 0 · 같은 줄 두 번 0 · 레이아웃 밀림 0
+ *  4. 10초 동안 예시 줄 순서가 바뀐다(약 1초마다 한 줄 — 처음 3초 → 2초 → 1초) · 모든 예시 줄에 '예시' · NEW · 시각 · 상태 바뀜 0 · 같은 줄 두 번 0 · 레이아웃 밀림 0
  *  5. 동작 줄이기 · 마우스를 올림 → 흐르지 않는다
+ * 촬영용 보기(2026-12-07 · 잠깐 기능 — src/lib/board-shoot.ts)
+ *  6. 관리자에서 켠 브라우저에서만 '예시' 표시(줄 · 머리 칩 · 아래 안내)가 안 보인다 — 화면이 살아나기 전부터. 서버가 내보낸 화면에는 그대로 있고
+ *     서버 값('e2e:live_board')은 바뀌지 않는다. 다른 브라우저는 그대로 · 끄면 돌아옴 · 지난 값과 24시간보다 먼 값은 읽지 않는다
  *  2번은 메인을 열어 둔 채 시험 접수를 넣고, 새로 고침 없이 15초(+ 읽는 시간) 안에 맨 위 실제 줄(NEW)과 LIVE 가 나타나는지 잰다
  * 실행: node --env-file=.env.local tests/e2e/run-isolated.mjs --only=board-fill
  */
@@ -33,8 +36,11 @@ const sb = adminClient();
 const NAME = `시험목록${Date.now().toString().slice(-5)}`;
 const NOTE = "‘예시’ 표시 줄은 화면 이해를 돕기 위한 예시입니다. 실제 접수는 맨 위에 보입니다.";
 const TIME_TEXT = /방금|분 전|시간 전|어제|오늘|\d{1,2}:\d{2}|\d+일 전/;
-// 마우스를 올린 뒤 올라가던 한 줄이 끝나기를 기다리는 시간(FLOW_SLIDE_MS 0.7초 + 여유)
+// 마우스를 올린 뒤 올라가던 한 줄이 끝나기를 기다리는 시간(FLOW_SLIDE_MS 0.45초 + 여유)
 const FLOW_SETTLE_MS = 1000;
+// 촬영용 보기의 localStorage 키(src/lib/board-shoot.ts 의 SHOOT_KEY)
+const SHOOT_KEY = "wb-board-shoot";
+const HOUR_MS = 3600_000;
 
 const rows = [];
 let failed = false;
@@ -91,6 +97,22 @@ async function homeBoard(width, tag) {
   await ctx.close();
   return b;
 }
+/** 촬영용 보기 확인: <html> 속성 · 화면이 살아났는지 · 보이는 '예시' 표시 수 · 서버가 그린 '예시' 수 · 목록에 보이는 글자 */
+const marks = (page) =>
+  page.evaluate(() => {
+    const aside = document.querySelector('aside[aria-label="견적 접수 현황"]');
+    const shown = (sel) => [...aside.querySelectorAll(sel)].filter((el) => el.getClientRects().length > 0).length;
+    const list = aside.querySelector("[data-board-list]");
+    return {
+      attr: document.documentElement.hasAttribute("data-board-shoot"),
+      alive: !!list && Object.keys(list).some((k) => k.startsWith("__react")),
+      tags: shown("[data-board-demo-tag]"),
+      chip: shown("[data-board-demo-chip]"),
+      note: shown("[data-board-note]"),
+      drawn: aside.querySelectorAll("[data-board-demo-tag]").length,
+      text: aside.innerText.replace(/\s+/g, " ").trim(),
+    };
+  });
 function assertDemoRows(b) {
   for (const r of b.rows.filter((x) => x.demo)) {
     assert.ok(r.tag >= 1, `예시 줄에 '예시' 표시 없음: ${r.text}`);
@@ -131,7 +153,7 @@ try {
       await page.mouse.move(0, 0);
       const f = await sampleFlow(page, 10_000);
       await ctx.close();
-      assert.ok(f.changes >= 2, `${w}: 10초 동안 순서가 ${f.changes}번 바뀜`);
+      assert.ok(f.changes >= 6, `${w}: 10초 동안 순서가 ${f.changes}번 바뀜(약 1초마다 한 줄)`);
       assert.equal(f.dupes, 0, `${w}: 같은 줄이 두 번 보임`);
       assert.deepEqual(f.missingTag, [], `${w}: '예시' 빠짐`);
       assert.equal(f.demoNew, 0, `${w}: 예시 줄 NEW`);
@@ -272,6 +294,111 @@ try {
     });
     await ctx.close();
     return `끔 → 견적 시작 카드(목록 ${off.rows.length}줄) · 켬 → ${on.rows.length}줄 · 관리자 '${counts.trim()}'`;
+  });
+
+  await check("6. 촬영용 보기: 관리자에서 켠 브라우저만 '예시' 표시 0(화면이 살아나기 전부터) · 흐름 · 줄 규칙 그대로 · 서버 값 그대로 · 다른 브라우저는 그대로 · 끄면 돌아옴 · 지난 값 · 먼 값은 읽지 않음", async () => {
+    const out = [];
+    const { ctx, page } = await newPage(1280, "no-preference");
+    const saved = JSON.stringify(await readNs("live_board"));
+    await login(page, BASE, PW);
+    await openAdmin(page, `${BASE}/admin/live-board`);
+    const sw = page.locator("[data-board-shoot-switch]");
+    const stored = () => page.evaluate((k) => localStorage.getItem(k), SHOOT_KEY);
+    assert.equal(await sw.getAttribute("aria-checked"), "false", "처음에는 꺼져 있어야 한다");
+    assert.equal(await stored(), null);
+    assert.ok((await page.locator("main").innerText()).includes("방문자가 보는 화면은 바뀌지 않습니다"), "설명 문장");
+    await sw.click();
+    await until(async () => (await sw.getAttribute("aria-checked")) === "true", 5000, 200);
+    const left = Number(await stored()) - Date.now();
+    assert.ok(left > 23.9 * HOUR_MS && left <= 24 * HOUR_MS, `끝나는 시각이 24시간 뒤가 아님(${left}ms)`);
+    const label = (await page.locator("[data-board-shoot-text]").innerText()).trim();
+    assert.match(label, /^촬영용 보기 — 켜짐\(\d{1,2}\/\d{1,2} \d{2}:\d{2}까지\)$/);
+    assert.equal(JSON.stringify(await readNs("live_board")), saved, "서버 값이 바뀜");
+
+    // 같은 브라우저의 메인: 스크립트 파일을 3초 늦춰, 화면이 살아나기 전에도 숨겨져 있는지 본다
+    const open = [];
+    for (const w of [1440, 390]) {
+      const p = await ctx.newPage();
+      await p.setViewportSize({ width: w, height: w < 600 ? 844 : 900 });
+      p.on("pageerror", (e) => errors.push(`shoot ${w} ${String(e).slice(0, 160)}`));
+      p.on("console", (m) => m.type() === "error" && errors.push(`shoot ${w} console ${m.text().slice(0, 160)}`));
+      await p.route("**/_next/static/**/*.js", async (r) => {
+        await sleep(3000);
+        await r.continue().catch(() => {});
+      });
+      await p.goto(`${BASE}/?b=shoot${w}${Date.now()}`, { waitUntil: "commit" });
+      await p.locator('aside[aria-label="견적 접수 현황"] [data-row-id]').first().waitFor({ state: "attached", timeout: 15000 });
+      const early = await marks(p);
+      assert.equal(early.alive, false, `${w}: 화면이 살아나기 전에 재지 못함`);
+      assert.equal(early.attr, true, `${w}: 목록 앞 스크립트가 속성을 붙이지 않음`);
+      assert.deepEqual([early.tags, early.chip, early.note], [0, 0, 0], `${w}: 살아나기 전에 '예시' 표시가 보임`);
+      assert.ok(early.drawn >= 7, `${w}: 서버가 그린 '예시' 표시 ${early.drawn}개(서버 화면은 그대로여야 한다)`);
+      assert.ok(!early.text.includes("예시"), `${w}: ${early.text.slice(0, 80)}`);
+      await p.waitForFunction(() => Object.keys(document.querySelector("[data-board-list]") ?? {}).some((k) => k.startsWith("__react")), null, { timeout: 20000 });
+      await p.locator('aside[aria-label="견적 접수 현황"]').scrollIntoViewIfNeeded();
+      await p.mouse.move(0, 0);
+      const f = await sampleFlow(p, 6000);
+      const demos = f.first.rows.filter((r) => r.demo).length;
+      assert.ok(demos >= 7, `${w}: 예시 줄 ${demos}`);
+      assert.equal(f.missingTag.length, f.samples * demos, `${w}: 어느 표본에서 '예시' 표시가 보임`);
+      assert.ok(f.changes >= 3, `${w}: 6초 동안 순서가 ${f.changes}번 바뀜`);
+      assert.equal(f.dupes, 0, `${w}: 같은 줄이 두 번 보임`);
+      assert.equal(f.demoNew, 0, `${w}: 예시 줄 NEW`);
+      assert.deepEqual(f.demoTime, [], `${w}: 예시 줄 시각`);
+      assert.equal(f.statusFlips, 0, `${w}: 상태 바뀜`);
+      assert.equal(f.realBelowDemo, 0, `${w}: 예시 줄 아래에 실제 줄`);
+      assert.ok(f.cls <= 0.001, `${w}: 레이아웃 밀림 ${f.cls}`);
+      const late = await marks(p);
+      assert.deepEqual([late.attr, late.tags, late.chip, late.note], [true, 0, 0, 0], `${w}: 살아난 뒤`);
+      assert.ok(!late.text.includes("예시"), `${w}: ${late.text.slice(0, 80)}`);
+      assert.ok(late.text.startsWith("LIVE") || late.text.startsWith("최근 견적 접수 현황"), late.text.slice(0, 40));
+      out.push(`${w} 켠 브라우저: 살아나기 전 · 뒤 '예시' 0(서버가 그린 표시 ${early.drawn}개는 그대로) · 6초 동안 ${f.changes}번 · CLS ${f.cls}`);
+      open.push({ w, p });
+    }
+
+    // 다른 브라우저(켜지 않은 방문자): 그대로
+    const plain = await homeBoard(1440, "plain");
+    assertDemoRows(plain);
+    assert.equal(plain.note, NOTE);
+    assert.ok(plain.headText.endsWith("예시"), plain.headText);
+    assert.equal(plain.label, "최근 견적 접수 목록(예시 포함)");
+    out.push("다른 브라우저: 줄마다 '예시' · 칩 · 안내 한 줄 그대로");
+
+    // 끄기: 열어 둔 메인도 새로 고침 없이 돌아온다
+    await sw.click();
+    await until(async () => (await sw.getAttribute("aria-checked")) === "false", 5000, 200);
+    assert.equal(await stored(), null);
+    for (const { w, p } of open) {
+      const back = await until(async () => {
+        const m = await marks(p);
+        return !m.attr && m.tags >= 7 && m.chip === 1 && m.note === 1 ? { ok: true, ...m } : { ok: false, attr: m.attr, tags: m.tags };
+      }, 5000, 200);
+      assert.ok(back.text.includes(NOTE), `${w}: 안내 한 줄`);
+      await p.close();
+    }
+    out.push("끔: 열어 둔 메인에 '예시' 표시가 돌아옴");
+
+    // 지난 값 · 24시간보다 먼 값: 읽지 않는다(스위치도 꺼짐)
+    for (const [name, value] of [
+      ["지난 값", Date.now() - 1000],
+      ["25시간 뒤 값", Date.now() + 25 * HOUR_MS],
+    ]) {
+      await page.evaluate(([k, v]) => localStorage.setItem(k, String(v)), [SHOOT_KEY, value]);
+      const p = await ctx.newPage();
+      await p.goto(`${BASE}/?b=old${Date.now()}`, { waitUntil: "load" });
+      await p.locator('aside[aria-label="견적 접수 현황"]').waitFor({ timeout: 15000 });
+      const m = await marks(p);
+      assert.equal(m.attr, false, `${name}: 속성이 붙음`);
+      assert.ok(m.tags >= 7 && m.chip === 1 && m.note === 1, `${name}: '예시' 표시 ${m.tags} · 칩 ${m.chip} · 안내 ${m.note}`);
+      await p.close();
+      await openAdmin(page, `${BASE}/admin/live-board`);
+      assert.equal(await sw.getAttribute("aria-checked"), "false", `${name}: 스위치가 켜짐으로 보임`);
+    }
+    await page.evaluate((k) => localStorage.removeItem(k), SHOOT_KEY);
+    assert.equal(JSON.stringify(await readNs("live_board")), saved, "서버 값이 바뀜");
+    await ctx.close();
+    out.push("지난 값 · 25시간 뒤 값: '예시' 그대로 · 서버 값 그대로");
+    return out.join(" / ");
   });
 
   await check("콘솔 오류 0", async () => {

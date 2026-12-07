@@ -10,6 +10,7 @@ import { formatDateYMD } from "@/lib/time";
 import { SITE_STAGE } from "@/lib/env";
 import { BOARD_ROWS, MIN_REAL_ROWS, planBoard } from "@/lib/live-board";
 import { LiveBoardToggle } from "./LiveBoardToggle";
+import { BoardShootToggle } from "./BoardShootToggle";
 import type { RequestStatus } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -66,6 +67,14 @@ export default async function AdminLiveBoardPage() {
         <p className="mt-1 text-xs text-slate-600">
           예시 줄은 시각 대신 &apos;예시&apos;로 보이고, NEW · 상태 바뀜 없이 실제 접수 아래에 놓입니다. 바꾸면 1분 안에 메인에 반영됩니다. (노출로 표시한 실제 요청 {visibleCount}건)
         </p>
+      </section>
+
+      {/* 촬영용 보기(2026-12-07 · 잠깐 기능): 이 브라우저에서만 메인 목록의 '예시' 표시를 숨긴다. 서버 값은 바꾸지 않는다 — src/lib/board-shoot.ts */}
+      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="board-shoot-title">
+        <h2 id="board-shoot-title" className="sr-only">
+          촬영용 보기
+        </h2>
+        <BoardShootToggle />
       </section>
 
       <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { execSync } from "node:child_process";
+import { runInNewContext } from "node:vm";
 import {
   advanceDemoStatus,
   BOARD_HEAD,
@@ -20,6 +21,7 @@ import {
   planBoard,
   REFRESH_MS,
 } from "../src/lib/live-board";
+import { SHOOT_ATTR, SHOOT_KEY, SHOOT_MS, SHOOT_SCRIPT, shootUntil } from "../src/lib/board-shoot";
 import { DEMO_POOL } from "../src/data/live-board-demo";
 import { normalizeLiveBoard } from "../src/lib/site-content";
 import type { QuoteBoardItem } from "../src/types/database";
@@ -229,10 +231,11 @@ test("4g 흐름: 실제 줄은 맨 위에 고정(흐름 창에 실제 줄 없음
   assert.ok(pv.mode === "list" && pv.demoCycle.length === 0);
 });
 
-test("4g 흐름: 간격 3초 안팎 · 실제 접수 15초마다 · 멈추는 조건(마우스 · 동작 줄이기 · 화면 밖 · 탭 숨김 · 예시 칸 없음)", () => {
-  // 2026-12-07 팀장님 요청으로 3초 → 2초
-  assert.ok(FLOW_INTERVAL_MS >= 1500 && FLOW_INTERVAL_MS <= 2500, `${FLOW_INTERVAL_MS}`);
-  assert.ok(FLOW_SLIDE_MS < FLOW_INTERVAL_MS);
+test("4g 흐름: 간격 약 1초 · 실제 접수 15초마다 · 멈추는 조건(마우스 · 동작 줄이기 · 화면 밖 · 탭 숨김 · 예시 칸 없음)", () => {
+  // 2026-12-07 팀장님 요청으로 3초 → 2초 → 약 1초
+  assert.ok(FLOW_INTERVAL_MS >= 800 && FLOW_INTERVAL_MS <= 1200, `${FLOW_INTERVAL_MS}`);
+  // 한 줄이 다 올라간 뒤 멈춰 있는 시간이 있어야 읽힌다
+  assert.ok(FLOW_SLIDE_MS <= FLOW_INTERVAL_MS / 2, `${FLOW_SLIDE_MS}`);
   assert.equal(REFRESH_MS, 15_000);
   const go = { hovered: false, reducedMotion: false, onScreen: true, tabHidden: false, demoSlots: 7 };
   assert.equal(flowStopped(go), false);
@@ -263,4 +266,70 @@ test("시연 화면(2026-12-07): '예시' 글자 없는 움직임은 관리자 �
   // 시연 모드를 쓰는 곳은 이 화면 하나뿐
   const users = execSync("grep -rl 'showcase' src --include=*.tsx --include=*.ts").toString().trim().split("\n").sort();
   assert.deepEqual(users, ["src/app/admin/live-board/demo/page.tsx", "src/components/landing/v2/LiveStatusTableClient.tsx"]);
+});
+
+test("촬영용 보기(2026-12-07 · 잠깐 기능): 켠 브라우저에서만 '예시' 표시를 숨긴다 — 서버가 그리는 화면 · 방문자 화면은 그대로", () => {
+  const t0 = now.getTime();
+  // 끝나는 시각: 지금보다 뒤이고 24시간 안일 때만
+  assert.equal(SHOOT_MS, 24 * 60 * 60 * 1000);
+  assert.equal(shootUntil(String(t0 + 1000), t0), t0 + 1000);
+  assert.equal(shootUntil(String(t0 + SHOOT_MS), t0), t0 + SHOOT_MS);
+  assert.equal(shootUntil(String(t0 + SHOOT_MS + 1), t0), null, "24시간보다 먼 값");
+  assert.equal(shootUntil(String(t0), t0), null, "끝나는 시각이 지금");
+  assert.equal(shootUntil(String(t0 - 1), t0), null, "지난 값");
+  for (const bad of [null, undefined, "", "1", "on", "true", "NaN", "Infinity"]) assert.equal(shootUntil(bad, t0), null, `${bad}`);
+
+  // 목록 앞 스크립트도 같은 규칙: 유효한 값일 때만 <html> 에 속성을 붙인다. 저장소를 못 읽어도 멈추지 않는다
+  const run = (stored: string | null, broken = false) => {
+    const attrs: string[] = [];
+    runInNewContext(SHOOT_SCRIPT, {
+      localStorage: {
+        getItem: (k: string) => {
+          if (broken) throw new Error("저장소 없음");
+          return k === SHOOT_KEY ? stored : null;
+        },
+      },
+      document: { documentElement: { setAttribute: (k: string) => attrs.push(k) } },
+      Date: { now: () => t0 },
+    });
+    return attrs;
+  };
+  assert.deepEqual(run(String(t0 + 60_000)), [SHOOT_ATTR]);
+  assert.deepEqual(run(String(t0 + SHOOT_MS)), [SHOOT_ATTR]);
+  for (const v of [null, "", "on", String(t0), String(t0 - 1), String(t0 + SHOOT_MS + 1)]) assert.deepEqual(run(v), [], `${v}`);
+  assert.deepEqual(run(String(t0 + 60_000), true), []);
+
+  // 숨기는 것은 '예시' 표시 세 가지뿐(줄의 '예시' · 머리 칩 · 아래 안내), <html> 에 속성이 있을 때만
+  const css = readFileSync("src/app/globals.css", "utf8");
+  assert.match(
+    css,
+    /html\[data-board-shoot\] \[data-board-demo-tag\],\s*html\[data-board-shoot\] \[data-board-demo-chip\],\s*html\[data-board-shoot\] \[data-board-note\] \{\s*display: none;\s*\}/,
+  );
+  assert.equal(css.match(/data-board-shoot/g)?.length, 3, "촬영용 보기가 숨기는 것이 늘어남");
+  assert.equal(SHOOT_ATTR, "data-board-shoot");
+
+  // 목록 부품은 여전히 '예시' 표시를 그린다(서버가 내보내는 화면은 그대로). 시각 · NEW 규칙도 그대로
+  const ui = readFileSync("src/components/landing/v2/LiveStatusTableClient.tsx", "utf8");
+  assert.match(ui, /data-board-demo-tag>\s*예시\s*<\/span>/);
+  assert.match(ui, /data-board-demo-chip\s*>\s*예시\s*<\/span>/);
+  assert.match(ui, /data-board-note>\s*\{BOARD_NOTE\}/);
+  assert.match(ui, /!item\.demo && isFresh\(item\.created_at, now\)/);
+  assert.ok(!/readShoot|writeShoot|shootUntil/.test(ui), "목록 부품이 촬영용 보기 값으로 그리는 것을 바꿈");
+
+  // 켜는 곳은 관리자 실시간 현황판 하나뿐. 서버 저장(저장 함수 · DB)은 쓰지 않는다
+  const grep = (word: string) => execSync(`grep -rl '${word}' src --include=*.tsx --include=*.ts`).toString().trim().split("\n").sort();
+  assert.deepEqual(grep("writeShoot"), ["src/app/admin/live-board/BoardShootToggle.tsx", "src/lib/board-shoot.ts"]);
+  // 이 값을 읽는 곳: 관리자 스위치 · 메인 목록 앞 스크립트 · 목록 부품(속성 맞추기)
+  assert.deepEqual(grep("lib/board-shoot\""), [
+    "src/app/admin/live-board/BoardShootToggle.tsx",
+    "src/components/landing/v2/HeroV2.tsx",
+    "src/components/landing/v2/LiveStatusTableClient.tsx",
+  ]);
+  const lib = readFileSync("src/lib/board-shoot.ts", "utf8");
+  assert.ok(!/fetch\(|setSiteContent|supabase|document\.cookie/.test(lib), "촬영용 보기가 서버 · 쿠키에 씀");
+  const toggle = readFileSync("src/app/admin/live-board/BoardShootToggle.tsx", "utf8");
+  assert.ok(!/actions|setSiteContent|fetch\(/.test(toggle), "촬영용 보기 스위치가 서버에 저장함");
+  assert.match(toggle, /방문자가 보는 화면은 바뀌지 않습니다/);
+  // 관리자 화면은 로그인 뒤에만(실시간 현황판 화면이 확인한다)
+  assert.match(readFileSync("src/app/admin/live-board/page.tsx", "utf8"), /await assertAdmin\(\);[\s\S]*<BoardShootToggle \/>/);
 });

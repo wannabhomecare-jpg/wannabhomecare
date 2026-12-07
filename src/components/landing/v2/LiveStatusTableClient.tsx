@@ -22,6 +22,7 @@ import {
   STATUS_INTERVAL_MS,
   type BoardRow,
 } from "@/lib/live-board";
+import { watchShoot } from "@/lib/board-shoot";
 import type { QuoteBoardItem } from "@/types/database";
 
 type Props = {
@@ -142,7 +143,7 @@ function Row({ item, preview, now, justAdded, statusChanged, incoming, first }: 
  * - production(Phase 4e · 4g):
  *   - 실제 줄은 맨 위에 고정이고 흐르지 않는다. 실제 시각 · 실제 상태 그대로(10분 안이면 NEW). 15초마다 다시 읽는다(탭이 숨겨져 있으면 쉰다).
  *   - 예시 줄은 그 아래 남는 칸에만, 시각 대신 '예시'. NEW · '방금' · 상태 바뀜 없음.
- *     예시 줄 묶음은 2초마다 한 줄씩 위로 부드럽게 올라가고, 맨 아래에 그날 순서의 다음 예시 줄이 들어온다(한 화면에 같은 줄 두 번 없음).
+ *     예시 줄 묶음은 약 1초마다 한 줄씩 위로 부드럽게 올라가고, 맨 아래에 그날 순서의 다음 예시 줄이 들어온다(한 화면에 같은 줄 두 번 없음).
  *     마우스를 올림 · 동작 줄이기 · 화면 밖 · 탭 숨김이면 흐르지 않는다. 줄 높이는 그대로라 화면이 밀리지 않는다(transform 만 움직인다).
  */
 export function LiveStatusTableClient({ initial, preview, live: initialLive, rows = 8, demoCycle = [], showcase = false }: Props) {
@@ -209,7 +210,7 @@ export function LiveStatusTableClient({ initial, preview, live: initialLive, row
     return () => clearInterval(t);
   }, [lively, stopped]);
 
-  // production: 예시 줄 흐름 — 2초마다 한 줄 올라가고(0.6초), 다 올라가면 창을 한 줄 내린다
+  // production: 예시 줄 흐름 — 약 1초마다 한 줄 올라가고(0.45초), 다 올라가면 창을 한 줄 내린다
   useEffect(() => {
     if (!flowing) return;
     let slide: ReturnType<typeof setTimeout> | null = null;
@@ -265,6 +266,10 @@ export function LiveStatusTableClient({ initial, preview, live: initialLive, row
       clearInterval(t);
     };
   }, [lively, rows, tabHidden]);
+
+  // 촬영용 보기(잠깐 기능 · src/lib/board-shoot.ts): 관리자에서 켠 브라우저면 <html> 속성으로 '예시' 표시를 숨긴다.
+  // 이 부품이 그리는 것은 그대로다 — 방문자에게는 예시 줄이 늘 '예시' 표시와 함께 보인다
+  useEffect(() => watchShoot(), []);
 
   const now = new Date();
   const shownDemo = flowMode ? demoSlots > 0 : visible.some((r) => r.demo);
