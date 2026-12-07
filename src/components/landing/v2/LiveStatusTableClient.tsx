@@ -1,16 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ScrollTime } from "@/components/ui/ScrollTime";
 import {
   advanceDemoStatus,
   BOARD_HEAD,
   BOARD_NOTE,
+  demoWindow,
+  FLOW_INTERVAL_MS,
+  FLOW_SLIDE_MS,
+  flowStopped,
   hasRecent,
   isFresh,
-  mergeRealRows,
   NEW_BADGE_MS,
+  newestReal,
+  realRows,
   REFRESH_MS,
   ROW_INTERVAL_MS,
   STATUS_INTERVAL_MS,
@@ -24,6 +29,8 @@ type Props = {
   preview: boolean;
   live: boolean;
   rows?: number;
+  /** production · 예시 줄 켬: 그날의 예시 줄 전체 순서(흐름, Phase 4g). 없으면 예시 줄이 흐르지 않는다 */
+  demoCycle?: BoardRow[];
 };
 
 function usePrefersReducedMotion() {
@@ -38,22 +45,119 @@ function usePrefersReducedMotion() {
   return reduced;
 }
 
+/** 탭이 숨겨졌는가(다른 탭 · 앱으로 감) */
+function useTabHidden() {
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    const update = () => setHidden(document.hidden);
+    update();
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
+  return hidden;
+}
+
+/** 이 목록이 화면 안에 보이는가(스크롤해서 지나가면 false) */
+function useOnScreen(ref: React.RefObject<HTMLElement | null>) {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setOn(e.isIntersecting), { threshold: 0 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ref]);
+  return on;
+}
+
+/** 한 줄의 높이: 휴대폰 64px(테두리 포함) 고정, PC 는 44px 이상으로 칸을 나눠 채운다 */
+const ROW = "flex h-16 shrink-0 items-center border-t border-slate-100 lg:h-auto lg:min-h-[44px] lg:flex-1 lg:basis-0";
+
+function Row({ item, preview, now, justAdded, statusChanged, incoming, first }: { item: BoardRow; preview: boolean; now: Date; justAdded: boolean; statusChanged: boolean; incoming?: boolean; first?: boolean }) {
+  const demoRow = !preview && item.demo;
+  const showNew = preview ? justAdded : !item.demo && isFresh(item.created_at, now);
+  const newPill = (extra: string) => (
+    <span
+      className={`${preview ? "live-new-pill " : ""}inline-flex items-center rounded-full bg-live px-1.5 py-px text-[10px] font-black tracking-wider text-white ${extra}`}
+      data-board-new
+    >
+      NEW
+    </span>
+  );
+  const when: ReactNode = demoRow ? (
+    <span className="inline-flex items-center rounded bg-slate-100 px-1.5 py-px text-[11px] font-bold text-slate-600" data-board-demo-tag>
+      예시
+    </span>
+  ) : (
+    <ScrollTime date={item.created_at} variant={item.time_variant} />
+  );
+  return (
+    <div
+      role="listitem"
+      data-row-id={item.id}
+      data-demo={item.demo ? "true" : "false"}
+      data-just-added={justAdded ? "true" : "false"}
+      data-status-changed={statusChanged ? "true" : "false"}
+      data-incoming={incoming ? "true" : undefined}
+      aria-hidden={incoming || undefined}
+      className={`${ROW} ${first ? "border-t-0" : ""}`}
+    >
+      <div className="grid w-full grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 px-4 py-2 lg:grid-cols-[6rem_4.5rem_2.75rem_1fr_auto] lg:gap-x-2 lg:py-1.5">
+        <span className="inline-flex w-fit items-center gap-1.5">
+          <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold whitespace-nowrap text-brand-700 sm:text-[13px] lg:px-2 lg:text-xs">
+            {item.service_label}
+          </span>
+          {showNew && newPill("lg:hidden")}
+        </span>
+        <div className="row-span-2 flex justify-end lg:hidden">
+          <StatusBadge status={item.status} />
+        </div>
+        <span className="hidden items-center gap-1 text-xs font-medium whitespace-nowrap text-slate-600 lg:inline-flex">
+          {when}
+          {showNew && newPill("")}
+        </span>
+        <span className="truncate text-[15px] font-bold text-slate-900 lg:text-sm">
+          {item.masked_name}
+          <span className="ml-2 text-[13px] font-normal text-slate-600 lg:hidden">{when}</span>
+        </span>
+        <span className="hidden truncate text-xs text-slate-600 lg:block">{item.region}</span>
+        <div className="hidden lg:flex lg:justify-end">
+          <StatusBadge status={item.status} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /**
  * 실시간 접수 목록.
  * - preview: 기반 그대로 2.5초마다 맨 위에 한 줄(NEW 2초), 1.5초마다 한 줄의 상태가 넘어감, 마우스를 올리면 멈춤.
- * - production(Phase 4e): 움직임이 없다. 실제 줄은 실제 시각 · 상태 그대로 맨 위(10분 안이면 NEW), 60초마다 새 접수를 읽어 맨 위에 더한다.
- *   예시 줄은 그 아래 남는 칸에만, 시각 대신 '예시'. NEW · 상태 바뀜 · 새 줄 연출 없음. 같은 줄은 두 번 보이지 않는다.
+ * - production(Phase 4e · 4g):
+ *   - 실제 줄은 맨 위에 고정이고 흐르지 않는다. 실제 시각 · 실제 상태 그대로(10분 안이면 NEW). 15초마다 다시 읽는다(탭이 숨겨져 있으면 쉰다).
+ *   - 예시 줄은 그 아래 남는 칸에만, 시각 대신 '예시'. NEW · '방금' · 상태 바뀜 없음.
+ *     예시 줄 묶음은 3초마다 한 줄씩 위로 부드럽게 올라가고, 맨 아래에 그날 순서의 다음 예시 줄이 들어온다(한 화면에 같은 줄 두 번 없음).
+ *     마우스를 올림 · 동작 줄이기 · 화면 밖 · 탭 숨김이면 흐르지 않는다. 줄 높이는 그대로라 화면이 밀리지 않는다(transform 만 움직인다).
  */
-export function LiveStatusTableClient({ initial, preview, live: initialLive, rows = 8 }: Props) {
+export function LiveStatusTableClient({ initial, preview, live: initialLive, rows = 8, demoCycle = [] }: Props) {
   const pool = useRef(initial);
   const cursor = useRef(rows % Math.max(initial.length, 1));
+  const rootRef = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState<BoardRow[]>(() => initial.slice(0, rows));
+  const [reals, setReals] = useState<BoardRow[]>(() => initial.filter((r) => !r.demo).slice(0, rows));
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
   const [changedRowId, setChangedRowId] = useState<string | null>(null);
-  const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
   const [live, setLive] = useState(initialLive);
+  const [offset, setOffset] = useState(0);
+  const [moving, setMoving] = useState(false);
   const reduced = usePrefersReducedMotion();
-  const stopped = paused || reduced;
+  const tabHidden = useTabHidden();
+  const onScreen = useOnScreen(rootRef);
+  const stopped = hovered || reduced;
+
+  const flowMode = !preview && demoCycle.length > 0;
+  const demoSlots = flowMode ? Math.max(0, rows - reals.length) : 0;
+  const flowing = flowMode && !flowStopped({ hovered, reducedMotion: reduced, onScreen, tabHidden, demoSlots });
 
   // preview: 맨 위에 예시 한 줄
   useEffect(() => {
@@ -96,35 +200,79 @@ export function LiveStatusTableClient({ initial, preview, live: initialLive, row
     return () => clearInterval(t);
   }, [preview, stopped]);
 
-  // production: 60초마다 새 요청을 다시 읽어 실제 줄 맨 위에 올린다(예시 줄은 아래에서 하나씩 빠진다)
+  // production: 예시 줄 흐름 — 3초마다 한 줄 올라가고(0.7초), 다 올라가면 창을 한 줄 내린다
+  useEffect(() => {
+    if (!flowing) return;
+    let slide: ReturnType<typeof setTimeout> | null = null;
+    const finish = () => {
+      slide = null;
+      setOffset((o) => o + 1);
+      setMoving(false);
+    };
+    const t = setInterval(() => {
+      setMoving(true);
+      slide = setTimeout(finish, FLOW_SLIDE_MS);
+    }, FLOW_INTERVAL_MS);
+    return () => {
+      clearInterval(t);
+      // 올라가는 중에 멈추면(마우스 · 화면 밖 등) 그 한 줄은 끝낸 자리로 둔다
+      if (slide) {
+        clearTimeout(slide);
+        finish();
+      }
+    };
+  }, [flowing]);
+
+  // production: 15초마다 실제 접수를 다시 읽는다 — 서버가 준 최신 실제 줄이 맨 위(실제 시각 · 상태 그대로). 탭이 숨겨져 있으면 쉬고, 돌아오면 바로 읽는다
+  const pausedRead = useRef(false);
   useEffect(() => {
     if (preview) return;
-    const t = setInterval(async () => {
+    if (tabHidden) {
+      pausedRead.current = true;
+      return;
+    }
+    let alive = true;
+    const read = async () => {
       try {
         const res = await fetch("/api/board", { cache: "no-store" });
-        if (!res.ok) return;
+        if (!res.ok || !alive) return;
         const items = (await res.json()) as QuoteBoardItem[];
-        setVisible((prev) => mergeRealRows(prev, items, rows));
+        if (!alive || !Array.isArray(items)) return;
+        const fresh = realRows(newestReal(items)).slice(0, rows);
+        setReals(fresh);
+        setVisible((prev) => [...fresh, ...prev.filter((r) => r.demo)].slice(0, rows));
         setLive(hasRecent(items, new Date()));
       } catch {
         // 다음 주기에 다시 읽는다
       }
-    }, REFRESH_MS);
-    return () => clearInterval(t);
-  }, [preview, rows]);
+    };
+    if (pausedRead.current) {
+      pausedRead.current = false;
+      void read();
+    }
+    const t = setInterval(read, REFRESH_MS);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [preview, rows, tabHidden]);
 
   const now = new Date();
-  const hasDemo = visible.some((r) => r.demo);
-  const listLabel = preview ? "견적 접수 목록(예시)" : hasDemo ? "최근 견적 접수 목록(예시 포함)" : "최근 견적 접수 목록";
+  const shownDemo = flowMode ? demoSlots > 0 : visible.some((r) => r.demo);
+  const listLabel = preview ? "견적 접수 목록(예시)" : shownDemo ? "최근 견적 접수 목록(예시 포함)" : "최근 견적 접수 목록";
+  // 흐름 창: 보이는 예시 칸 + 아래에서 들어오는 한 줄
+  const flowRows = flowMode && demoSlots > 0 ? demoWindow(demoCycle, offset, demoSlots + 1) : [];
+  const flowStyle = { "--k": String(demoSlots), flex: `${demoSlots} 1 0%` } as CSSProperties;
+  const innerStyle: CSSProperties = {
+    height: `${((demoSlots + 1) / Math.max(demoSlots, 1)) * 100}%`,
+    transform: moving ? `translateY(-${100 / (demoSlots + 1)}%)` : "none",
+    transition: moving ? `transform ${FLOW_SLIDE_MS}ms ease-in-out` : "none",
+  };
 
   return (
-    <div
-      className="flex h-full flex-col overflow-hidden bg-white"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-    >
+    <div ref={rootRef} className="flex h-full flex-col overflow-hidden bg-white" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
       <div
-        className="flex shrink-0 items-center gap-2.5 border-b border-slate-200 bg-brand-50 px-4 py-3 sm:px-5"
+        className="relative z-10 flex shrink-0 items-center gap-2.5 border-b border-slate-200 bg-brand-50 px-4 py-3 sm:px-5"
         data-board-head={live ? "live" : "recent"}
       >
         {live ? (
@@ -136,7 +284,7 @@ export function LiveStatusTableClient({ initial, preview, live: initialLive, row
         ) : (
           <span className="text-sm font-bold text-brand-900 sm:text-[15px]">{BOARD_HEAD.recent}</span>
         )}
-        {(preview || hasDemo) && (
+        {(preview || shownDemo) && (
           <span
             className="ml-auto rounded-full border border-brand-600 bg-white px-2.5 py-0.5 text-xs font-bold text-brand-700"
             data-board-demo-chip
@@ -146,64 +294,52 @@ export function LiveStatusTableClient({ initial, preview, live: initialLive, row
         )}
       </div>
 
-      <ul aria-label={listLabel} className="flex flex-1 flex-col divide-y divide-slate-100">
-        {visible.map((item) => {
-          const demoRow = !preview && item.demo;
-          const showNew = preview ? item.id === justAddedId : !item.demo && isFresh(item.created_at, now);
-          const newPill = (extra: string) => (
-            <span
-              className={`${preview ? "live-new-pill " : ""}inline-flex items-center rounded-full bg-live px-1.5 py-px text-[10px] font-black tracking-wider text-white ${extra}`}
-              data-board-new
-            >
-              NEW
-            </span>
-          );
-          const when = demoRow ? (
-            <span className="inline-flex items-center rounded bg-slate-100 px-1.5 py-px text-[11px] font-bold text-slate-600" data-board-demo-tag>
-              예시
-            </span>
-          ) : (
-            <ScrollTime date={item.created_at} variant={item.time_variant} />
-          );
-          return (
-            <li
-              key={item.id}
-              data-row-id={item.id}
-              data-demo={item.demo ? "true" : "false"}
-              data-just-added={item.id === justAddedId ? "true" : "false"}
-              data-status-changed={item.id === changedRowId ? "true" : "false"}
-              className={`flex min-h-[58px] shrink-0 items-center lg:min-h-[44px] ${preview ? "" : "flex-1"}`}
-            >
-              <div className="grid w-full grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 px-4 py-2 lg:grid-cols-[6rem_4.5rem_2.75rem_1fr_auto] lg:gap-x-2 lg:py-1.5">
-                <span className="inline-flex w-fit items-center gap-1.5">
-                  <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold whitespace-nowrap text-brand-700 sm:text-[13px] lg:px-2 lg:text-xs">
-                    {item.service_label}
-                  </span>
-                  {showNew && newPill("lg:hidden")}
-                </span>
-                <div className="row-span-2 flex justify-end lg:hidden">
-                  <StatusBadge status={item.status} />
-                </div>
-                <span className="hidden items-center gap-1 text-xs font-medium whitespace-nowrap text-slate-600 lg:inline-flex">
-                  {when}
-                  {showNew && newPill("")}
-                </span>
-                <span className="truncate text-[15px] font-bold text-slate-900 lg:text-sm">
-                  {item.masked_name}
-                  <span className="ml-2 text-[13px] font-normal text-slate-600 lg:hidden">{when}</span>
-                </span>
-                <span className="hidden truncate text-xs text-slate-600 lg:block">{item.region}</span>
-                <div className="hidden lg:flex lg:justify-end">
-                  <StatusBadge status={item.status} />
+      <div role="list" aria-label={listLabel} className="flex flex-1 flex-col" data-board-list>
+        {flowMode ? (
+          <>
+            {reals.map((item, i) => (
+              <Row key={item.id} item={item} preview={false} now={now} justAdded={false} statusChanged={false} first={i === 0} />
+            ))}
+            {demoSlots > 0 && (
+              <div
+                className="relative min-h-[calc(var(--k)*64px)] overflow-hidden lg:min-h-[calc(var(--k)*44px)]"
+                style={flowStyle}
+                data-board-flow={flowing ? "on" : "off"}
+                data-flow-offset={offset}
+              >
+                <div className="absolute inset-x-0 top-0 flex flex-col will-change-transform" style={innerStyle}>
+                  {flowRows.map((item, i) => (
+                    <Row
+                      key={item.id}
+                      item={item}
+                      preview={false}
+                      now={now}
+                      justAdded={false}
+                      statusChanged={false}
+                      incoming={i === demoSlots}
+                    />
+                  ))}
                 </div>
               </div>
-            </li>
-          );
-        })}
-      </ul>
+            )}
+          </>
+        ) : (
+          visible.map((item, i) => (
+            <Row
+              key={item.id}
+              item={item}
+              preview={preview}
+              now={now}
+              justAdded={item.id === justAddedId}
+              statusChanged={item.id === changedRowId}
+              first={i === 0}
+            />
+          ))
+        )}
+      </div>
 
-      {!preview && hasDemo && (
-        <p className="shrink-0 border-t border-slate-100 px-4 py-2 text-[11px] leading-snug text-slate-600 sm:px-5 sm:text-xs" data-board-note>
+      {!preview && shownDemo && (
+        <p className="relative z-10 shrink-0 border-t border-slate-100 bg-white px-4 py-2 text-[11px] leading-snug text-slate-600 sm:px-5 sm:text-xs" data-board-note>
           {BOARD_NOTE}
         </p>
       )}

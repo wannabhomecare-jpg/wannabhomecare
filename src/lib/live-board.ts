@@ -5,7 +5,9 @@
  * production(Phase 4e, 2026-12-06 에 바꿈):
  *   - 실제 접수를 최신순으로 먼저 두고, 보이는 8칸 가운데 남는 칸을 예시 줄로 채운다('예시 줄 함께 보이기'가 켜져 있을 때).
  *     실제 줄이 8줄 이상이면 예시 줄은 0이다.
- *   - 예시 줄은 시각이 없다(시각 자리에 '예시'). NEW · 상태 바뀜 · 새 줄 연출도 없다. 같은 날에는 같은 줄, 상태는 줄마다 고정.
+ *   - 예시 줄은 시각이 없다(시각 자리에 '예시'). NEW · '방금' · 상태 바뀜도 없다. 같은 날에는 같은 순서, 상태는 줄마다 고정.
+ *   - (Phase 4g) 예시 줄 묶음은 3초 안팎마다 한 줄씩 위로 흐르고, 맨 아래에는 그날 순서의 다음 예시 줄이 들어온다(한 화면에 같은 줄 두 번 없음).
+ *     실제 줄은 맨 위에 고정이고 흐르지 않는다. 실제 접수는 15초마다 다시 읽는다.
  *   - 실제 줄은 실제 접수 시각 · 상태 그대로. 시각을 '방금'으로 다시 찍거나 상태를 넘기거나 같은 줄을 두 번 보이지 않는다.
  *   - '예시 줄 함께 보이기'가 꺼져 있으면 예전 규칙: 실제 요청이 5건 미만이면 목록 대신 '견적 시작 카드'.
  *   - LIVE 머리줄은 24시간 안에 실제 접수가 있을 때만.
@@ -31,7 +33,11 @@ export const LIVE_WINDOW_MS = DAY;
 export const ROW_INTERVAL_MS = 2_500;
 export const STATUS_INTERVAL_MS = 1_500;
 export const NEW_BADGE_MS = 2_000;
-export const REFRESH_MS = 60_000;
+/** production 실제 접수를 다시 읽는 간격(Phase 4g: 60초 → 15초) */
+export const REFRESH_MS = 15_000;
+/** production 예시 줄 묶음이 한 줄씩 위로 흐르는 간격(Phase 4g, 3초 안팎)과 한 줄 올라가는 데 걸리는 시간 */
+export const FLOW_INTERVAL_MS = 3_000;
+export const FLOW_SLIDE_MS = 700;
 
 const OFFSETS = [
   { weight: 10, min: 10_000, max: 50_000 },
@@ -93,22 +99,46 @@ export const FILLER_STATUS: readonly RequestStatus[] = ["pending", "quote", "pen
 
 export function buildFillerRows(now: Date, count: number): BoardRow[] {
   const n = Math.max(0, Math.min(count, BOARD_ROWS));
-  if (n === 0) return [];
+  return buildDemoCycle(now).slice(0, n);
+}
+
+/**
+ * 그날(한국 날짜)의 예시 줄 전체 순서(Phase 4g — 흐름에 쓴다). 앞의 8줄은 buildFillerRows 와 같다.
+ * 상태는 그날 순서에서의 자리로 줄마다 정한다(FILLER_STATUS 를 되풀이). 줄이 위로 흘러가도 그 줄의 상태는 바뀌지 않는다.
+ */
+export function buildDemoCycle(now: Date): BoardRow[] {
   const seed = kstDateKey(now);
-  const day = [...DEMO_POOL]
+  return [...DEMO_POOL]
     .map((row) => ({ row, k: cyrb53(`${seed}|${row.id}|fill`) }))
     .sort((a, b) => a.k - b.k || a.row.id.localeCompare(b.row.id))
-    .slice(0, BOARD_ROWS);
-  return day.slice(0, n).map(({ row }, i) => ({
-    id: `demo-${row.id}`,
-    masked_name: row.masked_name,
-    region: row.region,
-    service_label: row.service_label,
-    status: FILLER_STATUS[i],
-    created_at: "",
-    demo: true,
-    time_variant: "relative",
-  }));
+    .map(({ row }, i) => ({
+      id: `demo-${row.id}`,
+      masked_name: row.masked_name,
+      region: row.region,
+      service_label: row.service_label,
+      status: FILLER_STATUS[i % FILLER_STATUS.length],
+      created_at: "",
+      demo: true,
+      time_variant: "relative" as const,
+    }));
+}
+
+/**
+ * 흐름 창(Phase 4g): 그날 순서에서 offset 번째부터 count 줄(끝에 닿으면 처음으로 돌아간다).
+ * count 가 전체 줄 수보다 많아도 전체까지만 — 같은 줄이 한 창에 두 번 들어가지 않는다.
+ * 화면은 보이는 예시 칸 수 + 1줄(아래에서 들어오는 줄)을 그린다.
+ */
+export function demoWindow(cycle: readonly BoardRow[], offset: number, count: number): BoardRow[] {
+  const n = cycle.length;
+  const c = Math.min(Math.max(0, Math.floor(count)), n);
+  if (c === 0) return [];
+  const start = ((Math.floor(offset) % n) + n) % n;
+  return Array.from({ length: c }, (_, i) => cycle[(start + i) % n]);
+}
+
+/** 흐름을 멈추는가(Phase 4g): 마우스를 올림 · 동작 줄이기 · 화면 밖 · 탭 숨김 · 보이는 예시 칸 없음 */
+export function flowStopped(s: { hovered: boolean; reducedMotion: boolean; onScreen: boolean; tabHidden: boolean; demoSlots: number }): boolean {
+  return s.hovered || s.reducedMotion || !s.onScreen || s.tabHidden || s.demoSlots <= 0;
 }
 
 /** 실제 줄: 같은 id 는 한 번만, 최신순 */
@@ -129,6 +159,8 @@ export type BoardPlan =
       demo: boolean;
       /** preview 단계(예전 움직임 그대로) */
       preview: boolean;
+      /** production · 예시 줄 켬: 그날의 예시 줄 전체 순서(흐름에 쓴다, Phase 4g). 그 밖에는 빈 배열 */
+      demoCycle: BoardRow[];
     }
   | { mode: "start" };
 
@@ -149,14 +181,15 @@ export function planBoard(opts: {
     const live = hasRecent(reals, now);
     if (fillDemo) {
       const shown = reals.slice(0, BOARD_ROWS);
-      const rows = [...shown, ...buildFillerRows(now, BOARD_ROWS - shown.length)];
-      return { mode: "list", rows, live, demo: rows.some((r) => r.demo), preview: false };
+      const demoCycle = buildDemoCycle(now);
+      const rows = [...shown, ...demoCycle.slice(0, BOARD_ROWS - shown.length)];
+      return { mode: "list", rows, live, demo: rows.some((r) => r.demo), preview: false, demoCycle };
     }
     if (reals.length < MIN_REAL_ROWS) return { mode: "start" };
-    return { mode: "list", rows: reals.slice(0, BOARD_ROWS), live, demo: false, preview: false };
+    return { mode: "list", rows: reals.slice(0, BOARD_ROWS), live, demo: false, preview: false, demoCycle: [] };
   }
   const reals = realRows(real);
-  return { mode: "list", rows: [...reals, ...buildDemoRows(now)], live: true, demo: true, preview: true };
+  return { mode: "list", rows: [...reals, ...buildDemoRows(now)], live: true, demo: true, preview: true, demoCycle: [] };
 }
 
 /** production 목록에 새 실제 줄을 더한다: 실제 줄은 최신순으로 맨 위, 예시 줄은 그 아래에서 남는 칸만큼. 같은 줄은 한 번만 */

@@ -3,10 +3,19 @@
  * - 메인 390 · 1440: 목록 8줄 · 예시 줄마다 '예시' · 예시 줄에 시각 글자 · NEW 없음 · 안내 한 줄
  * - 머리줄: 24시간 안 실제 접수(공개 목록)가 없으면 LIVE · '지금도…' 없음, 있으면 LIVE
  * - 실제 줄이 예시 줄보다 위 · 실제 줄 수는 공개 목록(최대 8)과 같다
+ * - (Phase 4g) 흐름: 동작 줄이기를 끈 창에서 10초 동안 예시 줄 순서가 바뀌고, 모든 예시 줄에 '예시' · NEW · 시각 · 상태 바뀜 0 · 같은 줄 두 번 0 ·
+ *   실제 줄은 맨 위 · 레이아웃 밀림 0. 1초마다 적은 기록과 캡처(OUT 이 있으면 board-<폭>.webp)
  * 실행: BASE_URL=https://wannabhomecare.com node --env-file=.env.local tests/e2e/live-board.mjs
  */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import sharp from "sharp";
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+import { readBoard, sampleFlow } from "./lib/board-flow.mjs";
+
+const OUT = process.env.OUT || "";
+if (OUT) mkdirSync(OUT, { recursive: true });
 
 const BASE = (process.env.BASE_URL || "https://wannabhomecare.com").replace(/\/$/, "");
 const supa = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -47,23 +56,20 @@ try {
       await page.goto(`${BASE}/?lb=${Date.now()}`, { waitUntil: "load" });
       const aside = page.locator('aside[aria-label="견적 접수 현황"]');
       await aside.waitFor();
-      const items = aside.locator("li[data-row-id]");
-      const n = await items.count();
+      const b = await readBoard(page);
+      const n = b.rows.length;
       assert.equal(n, 8, `목록 ${n}줄`);
       let demo = 0;
       let seenDemo = false;
-      for (let i = 0; i < n; i++) {
-        const li = items.nth(i);
-        const isDemo = (await li.getAttribute("data-demo")) === "true";
-        const text = (await li.innerText()).replace(/\s+/g, " ").trim();
-        if (isDemo) {
+      for (const r of b.rows) {
+        if (r.demo) {
           demo++;
           seenDemo = true;
-          assert.ok((await li.locator("[data-board-demo-tag]:visible").count()) >= 1, `예시 표시 없음: ${text}`);
-          assert.equal(await li.locator("[data-board-new]").count(), 0, `예시 줄 NEW: ${text}`);
-          assert.ok(!TIME_TEXT.test(text), `예시 줄 시각 글자: ${text}`);
+          assert.ok(r.tag >= 1, `예시 표시 없음: ${r.text}`);
+          assert.equal(r.news, 0, `예시 줄 NEW: ${r.text}`);
+          assert.ok(!TIME_TEXT.test(r.text), `예시 줄 시각 글자: ${r.text}`);
         } else {
-          assert.ok(!seenDemo, `예시 줄 아래에 실제 줄: ${text}`);
+          assert.ok(!seenDemo, `예시 줄 아래에 실제 줄: ${r.text}`);
         }
       }
       assert.equal(n - demo, wantReal, `실제 줄 ${n - demo} · 공개 목록 ${wantReal}`);
@@ -77,10 +83,44 @@ try {
       if (demo > 0) {
         assert.equal((await aside.locator("[data-board-note]").innerText()).trim(), NOTE);
         assert.ok(headText.endsWith("예시"), `머리줄 '예시' 칩: ${headText}`);
-        assert.equal(await aside.locator("ul[aria-label]").getAttribute("aria-label"), "최근 견적 접수 목록(예시 포함)");
+        assert.equal(b.label, "최근 견적 접수 목록(예시 포함)");
       }
       await ctx.close();
       return `실제 ${n - demo}건 · 예시 ${demo}줄 · '${headText}'`;
+    });
+  }
+  for (const width of [390, 1440]) {
+    await check(`흐름 ${width}(4g): 10초 동안 예시 줄 순서가 바뀜 · '예시' 빠짐 0 · NEW · 시각 · 상태 바뀜 0 · 같은 줄 두 번 0 · 실제 줄 맨 위 · 밀림 0`, async () => {
+      const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, reducedMotion: "no-preference" });
+      await ctx.route("**/api/visit", (r) => r.fulfill({ status: 204, body: "" }));
+      const page = await ctx.newPage();
+      page.on("pageerror", (e) => errors.push(`${width} ${String(e).slice(0, 160)}`));
+      page.on("console", (m) => m.type() === "error" && errors.push(`${width} console ${m.text().slice(0, 160)}`));
+      await page.goto(`${BASE}/?lbf=${Date.now()}`, { waitUntil: "load" });
+      const aside = page.locator('aside[aria-label="견적 접수 현황"]');
+      await aside.scrollIntoViewIfNeeded();
+      await page.mouse.move(0, 0);
+      const t0 = Date.now();
+      // 10초 기록: 0.25초마다 목록을 읽어 예시 줄 순서가 바뀐 때를 적는다
+      const f = await sampleFlow(page, 10_000, 250);
+      if (OUT) {
+        const box = await aside.boundingBox();
+        const png = await page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: box.height } });
+        await sharp(png).webp({ quality: 74 }).toFile(path.join(OUT, `board-${width}.webp`));
+      }
+      await ctx.close();
+      if (f.first.rows.some((r) => r.demo)) {
+        assert.ok(f.changes >= 2, `10초 동안 순서가 ${f.changes}번 바뀜`);
+        assert.equal(f.last.flow, "on");
+      }
+      assert.equal(f.dupes, 0, "같은 줄이 두 번 보임");
+      assert.deepEqual(f.missingTag, [], "'예시' 빠짐");
+      assert.equal(f.demoNew, 0, "예시 줄 NEW");
+      assert.deepEqual(f.demoTime, [], "예시 줄 시각");
+      assert.equal(f.statusFlips, 0, "상태 바뀜");
+      assert.equal(f.realBelowDemo, 0, "예시 줄 아래에 실제 줄");
+      assert.ok(f.cls <= 0.001, `레이아웃 밀림 ${f.cls}`);
+      return `${Math.round((Date.now() - t0) / 1000)}초 · 순서 바뀜 ${f.changes}번(${f.changeTimes.join(" · ")}초) · 표본 ${f.samples} · 같은 줄 0 · '예시' 빠짐 0 · NEW · 시각 · 상태 바뀜 0 · CLS ${f.cls}${OUT ? ` · 캡처 board-${width}.webp` : ""}`;
     });
   }
   await check("콘솔 오류 0", async () => {

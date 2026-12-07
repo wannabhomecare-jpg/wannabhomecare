@@ -10,12 +10,17 @@
  *  1. 메인 390 · 1440: 8줄 · 예시 줄마다 '예시' · 예시 줄의 NEW 0 · 시각 글자 없음 · 안내 한 줄 · 머리줄 '최근 견적 접수 현황'(LIVE 없음)
  *  2. 시험 접수 하나 → 맨 위에 실제 줄(NEW) · 머리줄 LIVE · 그 아래 예시 7줄
  *  3. 관리자 '예시 줄 함께 보이기' 끄기 → 견적 시작 카드(실제 5건 미만) → 켜기 → 목록 8줄
+ * Phase 4g(흐름)
+ *  4. 10초 동안 예시 줄 순서가 바뀐다(3초 안팎마다 한 줄) · 모든 예시 줄에 '예시' · NEW · 시각 · 상태 바뀜 0 · 같은 줄 두 번 0 · 레이아웃 밀림 0
+ *  5. 동작 줄이기 · 마우스를 올림 → 흐르지 않는다
+ *  2번은 메인을 열어 둔 채 시험 접수를 넣고, 새로 고침 없이 15초(+ 읽는 시간) 안에 맨 위 실제 줄(NEW)과 LIVE 가 나타나는지 잰다
  * 실행: node --env-file=.env.local tests/e2e/run-isolated.mjs --only=board-fill
  */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { adminClient, assertWriteTarget, freshPages, nsKey, TEST_PHONE } from "./lib/isolation.mjs";
 import { login, open as openAdmin } from "./lib/repeat.mjs";
+import { readBoard, sampleFlow } from "./lib/board-flow.mjs";
 
 const BASE = (process.env.BASE_URL || "http://localhost:3200").replace(/\/$/, "");
 await assertWriteTarget(BASE);
@@ -28,6 +33,8 @@ const sb = adminClient();
 const NAME = `시험목록${Date.now().toString().slice(-5)}`;
 const NOTE = "‘예시’ 표시 줄은 화면 이해를 돕기 위한 예시입니다. 실제 접수는 맨 위에 보입니다.";
 const TIME_TEXT = /방금|분 전|시간 전|어제|오늘|\d{1,2}:\d{2}|\d+일 전/;
+// 마우스를 올린 뒤 올라가던 한 줄이 끝나기를 기다리는 시간(FLOW_SLIDE_MS 0.7초 + 여유)
+const FLOW_SETTLE_MS = 1000;
 
 const rows = [];
 let failed = false;
@@ -59,11 +66,11 @@ const startTests = (await sb.from("quote_requests").select("id", { count: "exact
 const browser = await chromium.launch();
 const errors = [];
 
-async function newPage(width) {
+async function newPage(width, motion = "reduce") {
   const ctx = await browser.newContext({
     viewport: { width, height: width < 600 ? 844 : 900 },
     ...(width < 600 ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}),
-    reducedMotion: "reduce",
+    reducedMotion: motion,
   });
   await ctx.route("**/api/visit", (r) => r.fulfill({ status: 204, body: "" }));
   const page = await ctx.newPage();
@@ -72,31 +79,10 @@ async function newPage(width) {
   return { ctx, page };
 }
 
-/** 메인 첫 화면 오른쪽 목록의 상태 */
+/** 메인 첫 화면 오른쪽 목록의 상태(보이는 줄 — 아래에서 들어오는 줄은 뺀다, Phase 4g) */
 async function board(page) {
-  const aside = page.locator('aside[aria-label="견적 접수 현황"]');
-  await aside.waitFor({ timeout: 15000 });
-  const items = aside.locator("li[data-row-id]");
-  const n = await items.count();
-  const list = [];
-  for (let i = 0; i < n; i++) {
-    const li = items.nth(i);
-    list.push({
-      demo: (await li.getAttribute("data-demo")) === "true",
-      tag: await li.locator("[data-board-demo-tag]:visible").count(),
-      news: await li.locator("[data-board-new]").count(),
-      text: (await li.innerText()).replace(/\s+/g, " ").trim(),
-    });
-  }
-  const headEl = aside.locator("[data-board-head]");
-  return {
-    rows: list,
-    head: (await headEl.count()) ? await headEl.getAttribute("data-board-head") : null,
-    headText: (await headEl.count()) ? (await headEl.innerText()).replace(/\s+/g, " ").trim() : "",
-    note: (await aside.locator("[data-board-note]").count()) ? (await aside.locator("[data-board-note]").innerText()).trim() : null,
-    label: (await aside.locator("ul[aria-label]").count()) ? await aside.locator("ul[aria-label]").getAttribute("aria-label") : null,
-    start: await aside.getByText("FREE QUOTE").count(),
-  };
+  await page.locator('aside[aria-label="견적 접수 현황"]').waitFor({ timeout: 15000 });
+  return readBoard(page);
 }
 async function homeBoard(width, tag) {
   const { ctx, page } = await newPage(width);
@@ -136,7 +122,58 @@ try {
     return out.join(" / ");
   });
 
-  await check("2. 시험 접수 하나 → 맨 위 실제 줄(NEW) · LIVE 머리줄 · 아래 예시 7줄", async () => {
+  await check("4. 흐름(1440 · 390): 10초 동안 예시 줄 순서가 바뀜 · '예시' 빠짐 0 · NEW · 시각 · 상태 바뀜 0 · 같은 줄 두 번 0 · 레이아웃 밀림 0", async () => {
+    const out = [];
+    for (const w of [1440, 390]) {
+      const { ctx, page } = await newPage(w, "no-preference");
+      await page.goto(`${BASE}/?b=flow${Date.now()}`, { waitUntil: "load" });
+      await page.locator('aside[aria-label="견적 접수 현황"]').scrollIntoViewIfNeeded();
+      await page.mouse.move(0, 0);
+      const f = await sampleFlow(page, 10_000);
+      await ctx.close();
+      assert.ok(f.changes >= 2, `${w}: 10초 동안 순서가 ${f.changes}번 바뀜`);
+      assert.equal(f.dupes, 0, `${w}: 같은 줄이 두 번 보임`);
+      assert.deepEqual(f.missingTag, [], `${w}: '예시' 빠짐`);
+      assert.equal(f.demoNew, 0, `${w}: 예시 줄 NEW`);
+      assert.deepEqual(f.demoTime, [], `${w}: 예시 줄 시각`);
+      assert.equal(f.statusFlips, 0, `${w}: 상태 바뀜`);
+      assert.equal(f.last.rows.length, 8, `${w}: ${f.last.rows.length}줄`);
+      assert.equal(f.last.flow, "on");
+      assert.ok(f.cls <= 0.001, `${w}: 레이아웃 밀림 ${f.cls}`);
+      out.push(`${w}: ${f.changes}번(${f.changeTimes.join("·")}초) · 같은 줄 0 · '예시' 빠짐 0 · CLS ${f.cls}`);
+    }
+    return out.join(" / ");
+  });
+
+  await check("5. 멈춤: 동작 줄이기 → 7초 동안 그대로 · 마우스를 올림 → 7초 동안 그대로", async () => {
+    const r = await newPage(1440, "reduce");
+    await r.page.goto(`${BASE}/?b=reduce${Date.now()}`, { waitUntil: "load" });
+    const a = await sampleFlow(r.page, 7000, 500);
+    await r.ctx.close();
+    assert.equal(a.changes, 0, `동작 줄이기인데 ${a.changes}번 바뀜`);
+    assert.equal(a.last.flow, "off");
+    const h = await newPage(1440, "no-preference");
+    await h.page.goto(`${BASE}/?b=hover${Date.now()}`, { waitUntil: "load" });
+    await h.page.locator('aside[aria-label="견적 접수 현황"] [data-board-list]').hover();
+    await h.page.waitForTimeout(FLOW_SETTLE_MS);
+    const b = await sampleFlow(h.page, 7000, 500);
+    await h.page.mouse.move(0, 0);
+    const c = await sampleFlow(h.page, 7000, 500);
+    await h.ctx.close();
+    assert.equal(b.changes, 0, `마우스를 올렸는데 ${b.changes}번 바뀜`);
+    assert.ok(c.changes >= 1, "마우스를 치운 뒤 다시 흐르지 않음");
+    return `동작 줄이기 0번 · 마우스 올림 0번 · 치운 뒤 ${c.changes}번`;
+  });
+
+  await check("2. 메인을 열어 둔 채 시험 접수 하나 → 새로 고침 없이 맨 위 실제 줄(NEW) · LIVE · 아래 예시 7줄 · 걸린 시간", async () => {
+    const watchers = [];
+    for (const w of [1440, 390]) {
+      const v = await newPage(w, "no-preference");
+      await v.page.goto(`${BASE}/?b=watch${w}${Date.now()}`, { waitUntil: "load" });
+      const b0 = await board(v.page);
+      assert.ok(b0.rows.every((r) => r.demo), `${w}: 시작 때 실제 줄이 있음`);
+      watchers.push({ w, ...v });
+    }
     const { ctx, page } = await newPage(1440);
     const q = page.locator("#quote");
     const ask = (t) => q.locator("h3").filter({ hasText: t }).waitFor({ timeout: 15000 });
@@ -159,12 +196,35 @@ try {
     await ask("특이사항");
     await q.getByRole("button", { name: "견적 요청하기" }).click();
     await ask("접수되었습니다");
+    const submittedAt = Date.now();
     await ctx.close();
     const { data } = await sb.from("quote_requests").select("id, visible_on_board").eq("phone", TEST_PHONE).eq("customer_name", NAME);
     assert.equal(data?.length, 1, "시험 접수가 저장되지 않음");
     assert.equal(data[0].visible_on_board, false, "시험 접수는 실제 공개 목록에 안 보여야 한다");
+    // 열어 둔 화면: 새로 고침 없이 15초마다 읽는 것으로 나타나야 한다(최악 15초 + 읽는 시간)
+    const appear = [];
+    for (const v of watchers) {
+      const end = submittedAt + 25_000;
+      let at = null;
+      let b;
+      while (Date.now() < end) {
+        b = await readBoard(v.page);
+        if (b.rows[0] && !b.rows[0].demo && b.rows[0].news >= 1 && b.head === "live") {
+          at = Date.now();
+          break;
+        }
+        await v.page.waitForTimeout(200);
+      }
+      assert.ok(at, `${v.w}: 25초 안에 나타나지 않음 — 맨 위 '${b?.rows[0]?.text}' · 머리줄 ${b?.head}`);
+      const sec = Math.round((at - submittedAt) / 100) / 10;
+      assert.ok(sec <= 16, `${v.w}: ${sec}초 걸림(15초 + 읽는 시간 1초까지)`);
+      assert.equal(b.rows.length, 8);
+      assert.equal(b.rows.slice(1).filter((r) => r.demo).length, 7);
+      appear.push(`${v.w} 열어 둔 화면 ${sec}초`);
+      await v.ctx.close();
+    }
     await freshPages(BASE, ["/"]);
-    const out = [];
+    const out = [...appear];
     for (const w of [1440, 390]) {
       const b = await until(async () => {
         const x = await homeBoard(w, "r");

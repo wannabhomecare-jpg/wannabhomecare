@@ -48,7 +48,7 @@ export async function HeroV2() {
         <aside aria-label="견적 접수 현황" className="flex flex-col overflow-hidden bg-white lg:min-h-0">
           <div className="min-h-0 flex-1 overflow-hidden">
             {plan.mode === "list" ? (
-              <LiveStatusTableClient initial={plan.rows} preview={plan.preview} live={plan.live} rows={BOARD_ROWS} />
+              <LiveStatusTableClient initial={plan.rows} preview={plan.preview} live={plan.live} rows={BOARD_ROWS} demoCycle={plan.demoCycle} />
             ) : (
               <QuoteStartCard services={services.filter((s) => s.inQuoteFirst)} />
             )}

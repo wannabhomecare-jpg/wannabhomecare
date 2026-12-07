@@ -7,12 +7,19 @@ import {
   BOARD_NOTE,
   BOARD_ROWS,
   buildDemoRows,
+  buildDemoCycle,
   buildFillerRows,
+  demoWindow,
+  FLOW_INTERVAL_MS,
+  FLOW_SLIDE_MS,
+  flowStopped,
   hasRecent,
   isFresh,
   mergeRealRows,
   planBoard,
+  REFRESH_MS,
 } from "../src/lib/live-board";
+import { DEMO_POOL } from "../src/data/live-board-demo";
 import { normalizeLiveBoard } from "../src/lib/site-content";
 import type { QuoteBoardItem } from "../src/types/database";
 
@@ -166,4 +173,74 @@ test("preview: 예전 그대로 — 예시 행이 '예시'로 붙고, 상태는 
 
 test("preview: 목록을 끄면 견적 시작 카드", () => {
   assert.equal(planBoard({ stage: "preview", enabled: false, real: [], now }).mode, "start");
+});
+
+// ── Phase 4g: 예시 줄 흐름 ──────────────────────────────────────────
+
+test("4g 흐름: 그날의 예시 줄 전체 순서 — 앞 8줄은 빈 칸 채우기와 같고, 줄마다 상태 고정 · 시각 없음 · 같은 줄 없음", () => {
+  const cycle = buildDemoCycle(now);
+  assert.equal(cycle.length, DEMO_POOL.length);
+  assert.ok(cycle.length >= BOARD_ROWS + 1, "창(8칸 + 들어오는 1줄)보다 예시 줄이 많아야 같은 줄이 겹치지 않는다");
+  assert.deepEqual(cycle.slice(0, BOARD_ROWS), buildFillerRows(now, BOARD_ROWS));
+  assert.equal(new Set(cycle.map((r) => r.id)).size, cycle.length);
+  for (const r of cycle) {
+    assert.equal(r.demo, true);
+    assert.equal(r.created_at, "", "예시 줄에 시각");
+    assert.equal(isFresh(r.created_at, now), false, "예시 줄에 NEW");
+  }
+  assert.deepEqual(buildDemoCycle(new Date(now.getTime() + 3 * 3600_000)), cycle, "같은 날 같은 순서");
+});
+
+test("4g 흐름: 창이 한 줄씩 위로 — 다음 창은 지난 창을 한 줄 올린 것 · 맨 아래에 다른 예시 줄 · 한 창에 같은 줄 0 · 상태 바뀜 0", () => {
+  const cycle = buildDemoCycle(now);
+  const statusOf = new Map(cycle.map((r) => [r.id, r.status] as const));
+  for (const realCount of [0, 1, 3, 7]) {
+    const k = BOARD_ROWS - realCount;
+    let prev = demoWindow(cycle, 0, k + 1);
+    for (let offset = 1; offset <= cycle.length * 2 + 3; offset++) {
+      const win = demoWindow(cycle, offset, k + 1);
+      assert.equal(win.length, k + 1);
+      assert.equal(new Set(win.map((r) => r.id)).size, win.length, `실제 ${realCount}건 · ${offset}번째: 같은 줄 두 번`);
+      assert.deepEqual(win.slice(0, k).map((r) => r.id), prev.slice(1).map((r) => r.id), `실제 ${realCount}건 · ${offset}번째: 한 줄 올라감`);
+      assert.ok(!prev.slice(0, k).some((r) => r.id === win[k].id), "들어오는 줄이 이미 보이던 줄");
+      for (const r of win) assert.equal(r.status, statusOf.get(r.id), "흐르면서 상태가 바뀜");
+      prev = win;
+    }
+  }
+  assert.deepEqual(demoWindow(cycle, -1, 2).map((r) => r.id), [cycle.at(-1)!.id, cycle[0].id]);
+  assert.equal(demoWindow(cycle, 0, 99).length, cycle.length, "전체보다 많이 달라고 해도 같은 줄을 되풀이하지 않는다");
+  assert.deepEqual(demoWindow([], 3, 4), []);
+  assert.deepEqual(demoWindow(cycle, 3, 0), []);
+});
+
+test("4g 흐름: 실제 줄은 맨 위에 고정(흐름 창에 실제 줄 없음) · production 계획에 그날 순서 · 다른 단계 · 예시 끔에는 없음", () => {
+  const real = reals(3);
+  const plan = planBoard({ stage: "production", enabled: true, fillDemo: true, real, now });
+  assert.ok(plan.mode === "list");
+  if (plan.mode !== "list") return;
+  assert.deepEqual(plan.rows.slice(0, 3).map((r) => r.demo), [false, false, false]);
+  assert.deepEqual(plan.demoCycle.map((r) => r.id), buildDemoCycle(now).map((r) => r.id));
+  assert.ok(plan.demoCycle.every((r) => r.demo && !real.some((x) => x.id === r.id)));
+  assert.deepEqual(plan.rows.slice(3), plan.demoCycle.slice(0, 5));
+  const off = planBoard({ stage: "production", enabled: true, fillDemo: false, real: reals(6), now });
+  assert.ok(off.mode === "list" && off.demoCycle.length === 0);
+  const pv = planBoard({ stage: "preview", enabled: true, real: [], now });
+  assert.ok(pv.mode === "list" && pv.demoCycle.length === 0);
+});
+
+test("4g 흐름: 간격 3초 안팎 · 실제 접수 15초마다 · 멈추는 조건(마우스 · 동작 줄이기 · 화면 밖 · 탭 숨김 · 예시 칸 없음)", () => {
+  assert.ok(FLOW_INTERVAL_MS >= 2500 && FLOW_INTERVAL_MS <= 3500, `${FLOW_INTERVAL_MS}`);
+  assert.ok(FLOW_SLIDE_MS < FLOW_INTERVAL_MS);
+  assert.equal(REFRESH_MS, 15_000);
+  const go = { hovered: false, reducedMotion: false, onScreen: true, tabHidden: false, demoSlots: 7 };
+  assert.equal(flowStopped(go), false);
+  assert.equal(flowStopped({ ...go, hovered: true }), true);
+  assert.equal(flowStopped({ ...go, reducedMotion: true }), true);
+  assert.equal(flowStopped({ ...go, onScreen: false }), true);
+  assert.equal(flowStopped({ ...go, tabHidden: true }), true);
+  assert.equal(flowStopped({ ...go, demoSlots: 0 }), true);
+  const ui = readFileSync("src/components/landing/v2/LiveStatusTableClient.tsx", "utf8");
+  // 흐름은 transform 만 움직인다(줄 높이는 그대로 — 화면이 밀리지 않게)
+  assert.match(ui, /translateY\(-\$\{100 \/ \(demoSlots \+ 1\)\}%\)/);
+  assert.match(ui, /flowStopped\(\{ hovered, reducedMotion: reduced, onScreen, tabHidden, demoSlots \}\)/);
 });
