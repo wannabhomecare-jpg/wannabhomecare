@@ -3,6 +3,7 @@
  * 접수 성공은 여기 결과와 묶지 않는다. 실패는 기록만 하고, 관리자 화면 열기·하루 1번 Cron 에서 다시 시도한다.
  */
 import { createSupabaseAdminClient } from "../supabase/admin";
+import { isTestPhone, TEST_QUOTE_PHONE } from "../quote";
 import { readSyncConfig, isTestSender } from "./config";
 import { MAX_ATTEMPTS, syncOne, type SyncOutcome, type SyncRow } from "./core";
 import { errorCode } from "./errors";
@@ -28,6 +29,8 @@ export async function syncRequest(id: string, opts: { force?: boolean } = {}): P
     return null;
   }
   const row = data as unknown as SyncRow;
+  // 시험 번호(010-0000-0000)는 시트 · 메일로 보내지 않는다(Phase 4h). [다시 보내기]로도 보내지 않는다
+  if (isTestPhone(row.phone)) return null;
   if (!opts.force && row.sync_attempts >= MAX_ATTEMPTS) return null;
   const out = await syncOne(row, cfg);
   if (Object.keys(out.patch).length) {
@@ -51,6 +54,7 @@ export async function syncPending(now = new Date()): Promise<{ processed: number
     .gte("created_at", new Date(now.getTime() - PENDING_WINDOW_MS).toISOString())
     .lte("created_at", new Date(now.getTime() - PENDING_GRACE_MS).toISOString())
     .lt("sync_attempts", MAX_ATTEMPTS)
+    .neq("phone", TEST_QUOTE_PHONE)
     .or(ors.join(","))
     .order("created_at", { ascending: true })
     .limit(PENDING_LIMIT);
@@ -169,6 +173,7 @@ export async function getSyncOverview(): Promise<SyncOverview> {
       .from("quote_requests")
       .select("id", { count: "exact", head: true })
       .not("last_sync_error", "is", null)
+      .neq("phone", TEST_QUOTE_PHONE)
       .or("sheet_synced_at.is.null,notified_at.is.null"),
   ]);
   let title: string | null = null;

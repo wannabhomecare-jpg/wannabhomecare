@@ -245,9 +245,16 @@ test("4g 흐름: 간격 약 1초 · 실제 접수 15초마다 · 멈추는 조�
   assert.equal(flowStopped({ ...go, tabHidden: true }), true);
   assert.equal(flowStopped({ ...go, demoSlots: 0 }), true);
   const ui = readFileSync("src/components/landing/v2/LiveStatusTableClient.tsx", "utf8");
-  // 흐름은 transform 만 움직인다(줄 높이는 그대로 — 화면이 밀리지 않게)
-  assert.match(ui, /translateY\(-\$\{100 \/ \(demoSlots \+ 1\)\}%\)/);
+  // 흐름은 transform 만 움직인다(줄 높이는 그대로 — 화면이 밀리지 않게). 예시 줄 흐름 · 실제 줄 흐름(Phase 4h)이 같은 틀(flowStyles)을 쓴다
+  assert.match(ui, /translateY\(-\$\{100 \/ \(k \+ 1\)\}%\)/);
+  assert.match(ui, /const demoFlow = flowStyles\(demoSlots, moving\);/);
+  assert.match(ui, /const realFlowBox = flowStyles\(rows, realMoving\);/);
   assert.match(ui, /flowStopped\(\{ hovered, reducedMotion: reduced, onScreen, tabHidden, demoSlots \}\)/);
+  // 15초 다시 읽기(Phase 4h): 탭이 숨겨졌거나 목록이 화면 밖이면 쉰다 · 돌아오면 마지막 읽기에서 15초가 차는 때(지났으면 바로) 읽는다
+  assert.match(ui, /const readPaused = tabHidden \|\| !onScreen;/);
+  assert.match(ui, /if \(lively \|\| readPaused\) return;/);
+  assert.match(ui, /Math\.max\(0, lastRead\.current \+ REFRESH_MS - Date\.now\(\)\)/);
+  assert.match(ui, /\}, \[lively, rows, readPaused\]\);/);
 });
 
 test("시연 화면(2026-12-07): '예시' 글자 없는 움직임은 관리자 시연 화면에서만 — 공개 화면은 쓰지 않는다", () => {

@@ -89,13 +89,22 @@ function kstParts(t: number): {
 export function formatScrollTime(
   input: Date | string | number,
   now: Date = new Date(),
-  variant: "relative" | "absolute" = "relative",
+  variant: "relative" | "absolute" | "board" = "relative",
 ): string {
   const d =
     typeof input === "string" || typeof input === "number" ? new Date(input) : input;
   const diff = now.getTime() - d.getTime();
   const todayStart = kstStartOfDay(now.getTime());
   const yesterdayStart = todayStart - DAY;
+
+  if (variant === "board") {
+    // 공개 목록의 실제 줄(Phase 4h): 24시간 안이면 '25분 전' · '3시간 전', 그보다 오래되면 '12월 5일'(한국 날짜)
+    if (diff < MIN) return "방금";
+    if (diff < HOUR) return `${Math.floor(diff / MIN)}분 전`;
+    if (diff < DAY) return `${Math.floor(diff / HOUR)}시간 전`;
+    const p = kstParts(d.getTime());
+    return `${p.month}월 ${p.day}일`;
+  }
 
   if (variant === "absolute") {
     const tMs = d.getTime();

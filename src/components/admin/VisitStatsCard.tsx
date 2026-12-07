@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TEST_QUOTE_PHONE } from "@/lib/quote";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { contentNamespace } from "@/lib/content-ns";
 import {
@@ -57,9 +58,11 @@ export async function VisitStatsCard({
   const sb = createSupabaseAdminClient();
   const [rows, quotes, any] = await Promise.all([
     readStats(from < chartFrom ? from : chartFrom, today),
+    // 시험 번호(010-0000-0000)의 접수는 세지 않는다(Phase 4h)
     sb
       .from("quote_requests")
       .select("id", { count: "exact", head: true })
+      .neq("phone", TEST_QUOTE_PHONE)
       .gte("created_at", kstDayStartIso(from))
       .lt("created_at", kstDayStartIso(addDays(to, 1))),
     sb.from("page_stats").select("day").limit(1),

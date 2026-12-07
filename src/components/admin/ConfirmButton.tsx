@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useSaving } from "@/components/admin/useSaving";
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -19,7 +20,8 @@ export function ConfirmButton({
   variant?: "danger" | "neutral";
 }) {
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  // useTransition 은 화면 이동 뒤에도 '처리 중'이 남을 때가 있어(Phase 4h 연달아 저장 시험 4번 중 1번) useSaving 을 쓴다
+  const [pending, run] = useSaving();
   const router = useRouter();
 
   const base = "inline-flex items-center justify-center rounded-md px-3 py-2 text-sm font-bold transition-colors disabled:opacity-60";
@@ -37,7 +39,7 @@ export function ConfirmButton({
         onClick={() => {
           if (!confirm(confirmMessage)) return;
           setError(null);
-          startTransition(async () => {
+          void run(async () => {
             const r = await onAction();
             if (!r.ok) {
               setError(r.error);

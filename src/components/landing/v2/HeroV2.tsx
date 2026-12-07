@@ -52,7 +52,7 @@ export async function HeroV2() {
               <>
                 {/* 촬영용 보기(잠깐 기능 · src/lib/board-shoot.ts): 관리자에서 켠 브라우저면 목록을 그리기 전에 '예시' 표시를 숨긴다. 방문자 화면은 그대로다 */}
                 <script dangerouslySetInnerHTML={{ __html: SHOOT_SCRIPT }} />
-                <LiveStatusTableClient initial={plan.rows} preview={plan.preview} live={plan.live} rows={BOARD_ROWS} demoCycle={plan.demoCycle} />
+                <LiveStatusTableClient initial={plan.rows} preview={plan.preview} live={plan.live} rows={BOARD_ROWS} demoCycle={plan.demoCycle} allReals={plan.reals} />
               </>
             ) : (
               <QuoteStartCard services={services.filter((s) => s.inQuoteFirst)} />

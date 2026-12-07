@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import sharp from "sharp";
-import { adminClient, assertWriteTarget, nsKey, TEST_PHONE } from "./lib/isolation.mjs";
+import { adminClient, assertWriteTarget, E2E_PHONE, nsKey } from "./lib/isolation.mjs";
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
 await assertWriteTarget(BASE);
@@ -231,13 +231,13 @@ if (!PW || !service) {
       step("다시 눌러 켜기");
       await until(async () => (await readKey("live_board"))?.enabled === true);
       // 오픈 단계(production): '예시 줄 함께 보이기'가 켜져 있으면(기본) 늘 8줄. 꺼져 있으면 실제 접수가 MIN_REAL_ROWS 줄보다 적을 때
-      // 견적 시작 카드(src/lib/live-board.ts planBoard). 격리 서버의 목록은 시험 접수만 읽는다(src/lib/board.ts)
+      // 견적 시작 카드(src/lib/live-board.ts planBoard). 격리 서버의 목록은 E2E_PHONE 시험 접수만 읽는다(src/lib/board.ts)
       // 격리 서버는 E2E_PRODUCTION=1 로 떠서 목록을 오픈 단계 규칙으로 그린다(run-isolated.mjs)
       const minReal = Number(
         readFileSync("src/lib/live-board.ts", "utf8").match(/MIN_REAL_ROWS\s*=\s*(\d+)/)?.[1] ?? 5,
       );
       const fillDemo = (await readKey("live_board"))?.fillDemo !== false;
-      const realCount = (await adminClient().from("quote_requests").select("id", { count: "exact", head: true }).eq("phone", TEST_PHONE)).count ?? 0;
+      const realCount = (await adminClient().from("quote_requests").select("id", { count: "exact", head: true }).eq("phone", E2E_PHONE)).count ?? 0;
       if (!fillDemo && realCount < minReal) {
         await page.waitForTimeout(3000);
         const h = await home();

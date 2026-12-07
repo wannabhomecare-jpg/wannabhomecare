@@ -1,7 +1,7 @@
 /**
  * Phase 4e · 메타 픽셀 — 격리 서버 시험(메타에는 아무것도 보내지 않는다: 이 서버에서는 픽셀을 싣지 않고, 메타 주소 요청은 모두 막고 센다).
  *
- *  1. 관리자 › 사이트 설정 › 광고 픽셀: 메뉴 · 처음 값(켬 · 2368787560624367) · 스크립트를 붙여넣는 칸 없음
+ *  1. 관리자 › 사이트 설정 › 광고 픽셀: 메뉴 · 처음 값(켬 · 1038314261861352) · 스크립트를 붙여넣는 칸 없음
  *  2. 틀린 ID(글자 · 스크립트 · 주소 · 14자리 · 17자리) → 안내 · 저장 안 함
  *  3. 끄기 + 15자리 → 저장 · 새로 고침해도 그대로 · 켜기 + 16자리로 되돌림
  *  4. 4번 연속 저장 × 3 — 단추가 다시 눌리고 저장 횟수가 맞다(useSaving)
@@ -28,7 +28,7 @@ if (!PW) {
 const sb = adminClient();
 // 시험 전부터 있던 시험 번호 줄(사람이 넣은 시험 접수)은 세지도 지우지도 않는다(Phase 4h)
 const KEEP = await testQuoteIds(sb);
-const DEFAULT_ID = "2368787560624367";
+const DEFAULT_ID = "1038314261861352";
 const NAME = `시험픽셀${Date.now().toString().slice(-5)}`;
 const META = /(^|\.)(facebook\.com|facebook\.net|fbcdn\.net|instagram\.com)$/i;
 
@@ -92,7 +92,7 @@ try {
     return { before, t0 };
   };
 
-  await check("1. 관리자 › 사이트 설정 › 광고 픽셀: 메뉴 · 처음 값 켬 · 2368787560624367 · 붙여넣는 칸 없음", async () => {
+  await check("1. 관리자 › 사이트 설정 › 광고 픽셀: 메뉴 · 처음 값 켬 · 1038314261861352 · 붙여넣는 칸 없음", async () => {
     await openPixel();
     const nav = ap.locator('a[href="/admin/pixel"]');
     assert.ok((await nav.count()) >= 1, "메뉴");
@@ -104,11 +104,16 @@ try {
     assert.equal(await ap.locator("main input").count(), 2, "입력 칸은 스위치 · ID 둘뿐");
     assert.ok((await ap.locator("main").innerText()).includes("메타 픽셀 켜기"));
     assert.equal(await ap.locator("[data-pixel-save]").innerText(), "저장");
+    // Phase 4h: 데이터 세트 ID 안내
+    assert.equal(
+      (await ap.locator("[data-pixel-dataset-note]").innerText()).trim(),
+      "메타 이벤트 관리자의 데이터 세트 ID 와 같아야 합니다. 다르면 광고에서 '리드'가 보이지 않습니다.",
+    );
     // 캡처(격리 서버의 관리자 화면 — 공개 번호인 픽셀 ID 말고는 값이 없다)
     const dir = process.env.E2E_PIXEL_SHOTS ?? "docs/reports/phase-4e";
     mkdirSync(dir, { recursive: true });
     await sharp(await ap.screenshot({ fullPage: true })).webp({ quality: 80 }).toFile(`${dir}/pixel-admin-390.webp`);
-    return "켬 · 16자리 · 입력 2칸(스위치 · ID) · 저장 단추 · 캡처 pixel-admin-390.webp";
+    return "켬 · 16자리 · 입력 2칸(스위치 · ID) · 저장 단추 · 데이터 세트 안내 · 캡처 pixel-admin-390.webp";
   });
 
   await check("2. 틀린 ID(글자 · 스크립트 · 주소 · 14자리 · 17자리) → 안내 · 저장 안 함", async () => {

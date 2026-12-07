@@ -79,6 +79,9 @@ export function PixelForm({ initial }: { initial: MetaPixelSettings }) {
         <p id={`${id}-hint`} className={`mt-1 text-xs ${error ? "font-semibold text-live" : "text-slate-600"}`} data-pixel-hint>
           {error ?? "숫자 15 – 16자리입니다. 메타 이벤트 관리자의 데이터 세트에서 보이는 번호를 넣습니다."}
         </p>
+        <p className="mt-1 text-xs font-semibold text-slate-800" data-pixel-dataset-note>
+          메타 이벤트 관리자의 데이터 세트 ID 와 같아야 합니다. 다르면 광고에서 &apos;리드&apos;가 보이지 않습니다.
+        </p>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">

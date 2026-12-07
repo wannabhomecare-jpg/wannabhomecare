@@ -126,7 +126,6 @@ export const DEVICE_NAME_HINT = "예: 대표님 아이폰. 전화번호는 적�
 export function cleanDeviceName(v: unknown): { ok: true; name: string } | { ok: false; error: string } {
   if (typeof v !== "string") return { ok: false, error: "이름을 적어 주세요." };
   // 줄바꿈 · 제어 문자는 빈칸 하나로, 앞뒤 빈칸은 지운다
-  // eslint-disable-next-line no-control-regex
   const name = v.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").replace(/\s+/g, " ").trim();
   if (!name) return { ok: false, error: "이름을 적어 주세요." };
   if ([...name].length > DEVICE_NAME_MAX) return { ok: false, error: `이름은 ${DEVICE_NAME_MAX}글자까지 쓸 수 있습니다.` };

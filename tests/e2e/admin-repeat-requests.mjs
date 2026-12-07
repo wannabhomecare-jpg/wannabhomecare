@@ -8,7 +8,7 @@
  * 끝나면(실패해도) 시험 견적을 지운다.
  */
 import { chromium } from "playwright";
-import { adminClient, assertWriteTarget, newTestQuoteCount, TEST_PHONE, testQuoteIds } from "./lib/isolation.mjs";
+import { adminClient, assertWriteTarget, newTestQuoteCount, E2E_PHONE, testQuoteIds } from "./lib/isolation.mjs";
 import { doubleClickOnce, enabled, login, open, present, recorder, text } from "./lib/repeat.mjs";
 
 const BASE = (process.env.BASE_URL || "http://localhost:3200").replace(/\/$/, "");
@@ -36,7 +36,7 @@ for (let i = 0; i < 4; i++) {
       address_detail: "시험 주소",
       preferred_date: "12월 20일",
       customer_name: `시험반복${i + 1}`,
-      phone: TEST_PHONE,
+      phone: E2E_PHONE,
       message: "시험 요청 내용",
       consent_at: new Date().toISOString(),
       visible_on_board: false,

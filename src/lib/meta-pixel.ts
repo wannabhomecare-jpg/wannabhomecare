@@ -15,8 +15,11 @@ export const PIXEL_ID_RE = /^\d{15,16}$/;
 
 export type MetaPixelSettings = { enabled: boolean; id: string };
 
-/** 기본값: 켬 · 대표님이 준 ID(공개 값 — 브라우저에 그대로 나가는 번호) */
-export const DEFAULT_META_PIXEL: MetaPixelSettings = { enabled: true, id: "2368787560624367" };
+/**
+ * 기본값: 켬 · 워너비홈케어 홈페이지 데이터 세트 ID(공개 값 — 브라우저에 그대로 나가는 번호).
+ * Phase 4h(2026-12-07): 메타 이벤트 관리자의 데이터 세트 ID 로 바꿨다. 관리자 값(meta_pixel)이 있으면 그 값을 쓴다.
+ */
+export const DEFAULT_META_PIXEL: MetaPixelSettings = { enabled: true, id: "1038314261861352" };
 
 export function normalizeMetaPixel(v: unknown): MetaPixelSettings {
   if (!v || typeof v !== "object") return { ...DEFAULT_META_PIXEL };

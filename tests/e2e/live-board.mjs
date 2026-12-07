@@ -34,11 +34,15 @@ async function check(name, fn) {
   }
 }
 
-// 공개 목록(공개 키로 읽기만)
+// 공개 목록(공개 키로 읽기만) — 홈페이지 접수 + 직접 넣은 실제 문의(Phase 4h), 최근 60일
 let board = [];
 if (supa && anon) {
-  const r = await fetch(`${supa}/rest/v1/quote_request_board?select=id,created_at&order=created_at.desc&limit=40`, { headers: { apikey: anon } });
-  board = r.ok ? await r.json() : [];
+  const since = new Date(Date.now() - 60 * 24 * 3600 * 1000).toISOString();
+  for (const view of ["quote_request_board", "board_manual_board"]) {
+    const r = await fetch(`${supa}/rest/v1/${view}?select=id,created_at&created_at=gte.${encodeURIComponent(since)}&order=created_at.desc&limit=40`, { headers: { apikey: anon } });
+    if (r.ok) board.push(...(await r.json()));
+  }
+  board = board.sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 40);
 }
 const recent = board.some((b) => Date.now() - new Date(b.created_at).getTime() <= 24 * 3600 * 1000);
 const wantReal = Math.min(board.length, 8);

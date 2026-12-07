@@ -16,6 +16,8 @@ import { assertAdmin } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { RequestStatusSelect } from "@/components/admin/RequestStatusSelect";
 import { BoardVisibilityToggle } from "@/components/admin/BoardVisibilityToggle";
+import { TestBadge } from "@/components/admin/TestBadge";
+import { isTestPhone } from "@/lib/quote";
 import { AdminMemoField } from "@/components/admin/AdminMemoField";
 import { ConfirmButton } from "@/components/admin/ConfirmButton";
 import { deleteRequest } from "@/app/admin/requests/actions";
@@ -66,6 +68,12 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
             ← 견적 목록
           </Link>
           <h1 className="mt-1 text-2xl font-extrabold text-slate-900 sm:text-3xl">{row.customer_name}님의 견적</h1>
+          {isTestPhone(row.phone) && (
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-700" data-test-note>
+              <TestBadge />
+              시험 번호(010-0000-0000)로 들어온 접수입니다. 홈페이지 목록 · 통계 · 알림에서 빠집니다.
+            </p>
+          )}
           <p className="mt-1 text-sm text-slate-600">
             접수 {created.toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })} ({formatScrollTime(created)})
           </p>
@@ -116,7 +124,7 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-xs font-semibold text-slate-600">공개 목록 노출(가린 이름 · 시/구)</p>
           <div className="mt-2">
-            <BoardVisibilityToggle id={row.id} initial={row.visible_on_board} />
+            <BoardVisibilityToggle id={row.id} initial={row.visible_on_board} test={isTestPhone(row.phone)} />
           </div>
         </div>
       </section>

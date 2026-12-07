@@ -37,7 +37,7 @@ function subscribe(onChange: () => void) {
 const getSnapshot = () => minuteNow;
 const getServerSnapshot = () => Date.now();
 
-export function ScrollTime({ date, variant }: { date: string | Date; variant: "relative" | "absolute" }) {
+export function ScrollTime({ date, variant }: { date: string | Date; variant: "relative" | "absolute" | "board" }) {
   const now = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const dt = typeof date === "string" ? date : date.toISOString();
   return (

@@ -349,3 +349,26 @@ export async function dropTestInstagram(sb) {
   if (files.length) await sb.storage.from("site-media").remove(files);
   return { rows, files: files.length };
 }
+
+// ============================================================
+// 실제 접수 직접 넣기(Phase 4h 3단계)
+// 격리 서버는 시험 표시 줄(is_test=true)만 만들고, 실제 배포는 is_test=false 만 읽는다.
+// 실제 줄(대표님 · 팀장님이 넣은 것)은 세기만 하고 건드리지 않는다.
+// ============================================================
+/** 직접 넣기 줄 수: 시험 줄 · 실제 줄 */
+export async function manualState(sb) {
+  const out = {};
+  for (const [k, v] of [["test", true], ["real", false]]) {
+    const { count, error } = await sb.from("board_manual_entries").select("id", { count: "exact", head: true }).eq("is_test", v);
+    if (error) throw new Error(`board_manual_entries 읽기 실패: ${error.message}`);
+    out[k] = count ?? 0;
+  }
+  return out;
+}
+
+/** 시험 줄만 지운다(실제 줄은 건드리지 않는다). 지운 줄 수 */
+export async function dropTestManual(sb) {
+  const { data, error } = await sb.from("board_manual_entries").delete().eq("is_test", true).select("id");
+  if (error) throw new Error(`board_manual_entries 시험 줄 지우기 실패: ${error.message}`);
+  return data?.length ?? 0;
+}

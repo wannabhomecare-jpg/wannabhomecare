@@ -7,12 +7,24 @@ import { useSaving } from "@/components/admin/useSaving";
 export function BoardVisibilityToggle({
   id,
   initial,
+  test = false,
 }: {
   id: string;
   initial: boolean;
+  /** 시험 번호(010-0000-0000)의 접수: 늘 숨김이라 단추 대신 글자만(Phase 4h) */
+  test?: boolean;
 }) {
   const [visible, setVisible] = useState(initial);
   const [saving, run] = useSaving();
+
+  if (test) {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600" data-board-locked>
+        <span aria-hidden className="size-1.5 rounded-full bg-slate-400" />
+        숨김(시험)
+      </span>
+    );
+  }
 
   return (
     <button

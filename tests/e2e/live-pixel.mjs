@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
 const BASE = (process.env.BASE_URL || "https://wannabhomecare.com").replace(/\/$/, "");
-const ID = process.env.LIVE_PIXEL_ID || "2368787560624367";
+const ID = process.env.LIVE_PIXEL_ID || "1038314261861352";
 const PHONE_UA = "Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
 const BOT_UA = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)";
 const kst = () => new Date(Date.now() + 9 * 3600e3).toISOString().replace("T", " ").slice(0, 19);

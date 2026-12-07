@@ -21,7 +21,7 @@
  */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { adminClient, assertWriteTarget, freshPages, newTestQuoteCount, nsKey, TEST_PHONE, testQuoteIds } from "./lib/isolation.mjs";
+import { adminClient, assertWriteTarget, freshPages, newTestQuoteCount, nsKey, E2E_PHONE, testQuoteIds } from "./lib/isolation.mjs";
 import { login, open as openAdmin } from "./lib/repeat.mjs";
 import { readBoard, sampleFlow } from "./lib/board-flow.mjs";
 
@@ -69,7 +69,7 @@ async function until(fn, ms = 90000, step = 1500) {
 const readNs = async (key) => (await sb.from("site_content").select("value").eq("key", nsKey(key)).maybeSingle()).data?.value;
 const original = await readNs("live_board");
 await sb.from("site_content").upsert({ key: nsKey("live_board"), value: { enabled: true, fillDemo: true } }, { onConflict: "key" });
-const startTests = (await sb.from("quote_requests").select("id", { count: "exact", head: true }).eq("phone", TEST_PHONE)).count ?? 0;
+const startTests = (await sb.from("quote_requests").select("id", { count: "exact", head: true }).eq("phone", E2E_PHONE)).count ?? 0;
 
 const browser = await chromium.launch();
 const errors = [];
@@ -214,7 +214,7 @@ try {
     await q.getByRole("button", { name: "다음" }).click();
     await ask("성함과 휴대폰 번호");
     await page.getByPlaceholder("성함").fill(NAME);
-    await page.getByPlaceholder("010-0000-0000").fill(TEST_PHONE);
+    await page.getByPlaceholder("010-0000-0000").fill(E2E_PHONE);
     await page.getByRole("checkbox", { name: /개인정보 수집/ }).check();
     await q.getByRole("button", { name: "다음" }).click();
     await ask("특이사항");
@@ -222,7 +222,7 @@ try {
     await ask("접수되었습니다");
     const submittedAt = Date.now();
     await ctx.close();
-    const { data } = await sb.from("quote_requests").select("id, visible_on_board").eq("phone", TEST_PHONE).eq("customer_name", NAME);
+    const { data } = await sb.from("quote_requests").select("id, visible_on_board").eq("phone", E2E_PHONE).eq("customer_name", NAME);
     assert.equal(data?.length, 1, "시험 접수가 저장되지 않음");
     assert.equal(data[0].visible_on_board, false, "시험 접수는 실제 공개 목록에 안 보여야 한다");
     // 열어 둔 화면: 새로 고침 없이 15초마다 읽는 것으로 나타나야 한다(최악 15초 + 읽는 시간)
@@ -408,7 +408,7 @@ try {
     return "0";
   });
 } finally {
-  const { data } = await sb.from("quote_requests").select("id").eq("phone", TEST_PHONE).eq("customer_name", NAME);
+  const { data } = await sb.from("quote_requests").select("id").eq("phone", E2E_PHONE).eq("customer_name", NAME);
   if (data?.length) await sb.from("quote_requests").delete().in("id", data.map((r) => r.id));
   if (original === undefined) await sb.from("site_content").delete().eq("key", nsKey("live_board"));
   else await sb.from("site_content").upsert({ key: nsKey("live_board"), value: original }, { onConflict: "key" });

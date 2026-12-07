@@ -11,6 +11,10 @@
  *   - 실제 줄은 실제 접수 시각 · 상태 그대로. 시각을 '방금'으로 다시 찍거나 상태를 넘기거나 같은 줄을 두 번 보이지 않는다.
  *   - '예시 줄 함께 보이기'가 꺼져 있으면 예전 규칙: 실제 요청이 5건 미만이면 목록 대신 '견적 시작 카드'.
  *   - LIVE 머리줄은 24시간 안에 실제 접수가 있을 때만.
+ *   - (Phase 4h) 실제 줄 = 홈페이지 접수(시험 번호 · 숨김 제외) + 관리자가 직접 넣은 실제 문의. 최근 60일 · 최신순 · 최대 40줄.
+ *     실제 줄이 8줄 이상이면 예시 줄 · '예시' 칩 · 안내 한 줄이 없다. 실제 줄이 보이는 칸 + 2(PC · 휴대폰 모두 8 → 10)줄 이상이면
+ *     실제 줄만으로 예시 줄과 같은 간격(약 1초)으로 흐른다(끝에 닿으면 처음으로, 한 화면에 같은 줄 두 번 없음, 시각 · 상태는 실제 그대로).
+ *     실제 줄 시각은 24시간 안이면 '25분 전' · '3시간 전', 그보다 오래되면 '12월 5일'.
  */
 import { DEMO_POOL } from "@/data/live-board-demo";
 import { cyrb53, kstDateKey } from "./live-board-rand";
@@ -18,7 +22,8 @@ import type { QuoteBoardItem, RequestStatus } from "@/types/database";
 
 export type BoardRow = QuoteBoardItem & {
   demo: boolean;
-  time_variant: "relative" | "absolute";
+  /** board: 실제 줄(Phase 4h — 24시간 안 '25분 전' · '3시간 전', 그 밖 '12월 5일') */
+  time_variant: "relative" | "absolute" | "board";
 };
 
 const MIN = 60_000;
@@ -28,6 +33,8 @@ const DAY = 24 * HOUR;
 export const MIN_REAL_ROWS = 5;
 /** 첫 화면 오른쪽 목록에 보이는 줄 수(시안 8줄) */
 export const BOARD_ROWS = 8;
+/** 실제 줄만으로 흐르려면 보이는 칸보다 몇 줄 더 있어야 하나(Phase 4h — 한 화면에 같은 줄이 두 번 보이지 않게) */
+export const REAL_FLOW_EXTRA = 2;
 export const NEW_WINDOW_MS = 10 * MIN;
 export const LIVE_WINDOW_MS = DAY;
 export const ROW_INTERVAL_MS = 2_500;
@@ -92,7 +99,12 @@ export function buildDemoRows(now: Date): BoardRow[] {
 }
 
 export function realRows(items: QuoteBoardItem[]): BoardRow[] {
-  return items.map((it) => ({ ...it, demo: false, time_variant: "relative" as const }));
+  return items.map((it) => ({ ...it, demo: false, time_variant: "board" as const }));
+}
+
+/** 실제 줄만으로 흐르는가(Phase 4h): 실제 줄이 보이는 칸 + 2줄 이상(8칸이면 10줄) */
+export function realFlowOn(realCount: number, rows = BOARD_ROWS): boolean {
+  return realCount >= rows + REAL_FLOW_EXTRA;
 }
 
 /**
@@ -166,6 +178,8 @@ export type BoardPlan =
       preview: boolean;
       /** production · 예시 줄 켬: 그날의 예시 줄 전체 순서(흐름에 쓴다, Phase 4g). 그 밖에는 빈 배열 */
       demoCycle: BoardRow[];
+      /** production: 실제 줄 전체(최신순, 최대 40줄 — 실제 줄만으로 흐를 때 쓴다, Phase 4h). preview 는 빈 배열 */
+      reals: BoardRow[];
     }
   | { mode: "start" };
 
@@ -188,19 +202,41 @@ export function planBoard(opts: {
       const shown = reals.slice(0, BOARD_ROWS);
       const demoCycle = buildDemoCycle(now);
       const rows = [...shown, ...demoCycle.slice(0, BOARD_ROWS - shown.length)];
-      return { mode: "list", rows, live, demo: rows.some((r) => r.demo), preview: false, demoCycle };
+      return { mode: "list", rows, live, demo: rows.some((r) => r.demo), preview: false, demoCycle, reals };
     }
     if (reals.length < MIN_REAL_ROWS) return { mode: "start" };
-    return { mode: "list", rows: reals.slice(0, BOARD_ROWS), live, demo: false, preview: false, demoCycle: [] };
+    return { mode: "list", rows: reals.slice(0, BOARD_ROWS), live, demo: false, preview: false, demoCycle: [], reals };
   }
   const reals = realRows(real);
-  return { mode: "list", rows: [...reals, ...buildDemoRows(now)], live: true, demo: true, preview: true, demoCycle: [] };
+  return { mode: "list", rows: [...reals, ...buildDemoRows(now)], live: true, demo: true, preview: true, demoCycle: [], reals: [] };
+}
+
+/**
+ * 관리자 › 실시간 현황판의 실제 접수 줄 수 안내(Phase 4h).
+ * 예: '실제 접수 7건(홈페이지 2 · 직접 넣은 5) · 1건 더 있으면 예시 줄 없이 실제 접수만 보입니다 · 3건 더 있으면 실제 접수만으로 흐릅니다'
+ */
+export function boardCountsLine(o: { site: number; manual: number; fillDemo: boolean; rows?: number }): string {
+  const rows = o.rows ?? BOARD_ROWS;
+  const n = o.site + o.manual;
+  const flowAt = rows + REAL_FLOW_EXTRA;
+  const parts = [`실제 접수 ${n}건(홈페이지 ${o.site} · 직접 넣은 ${o.manual})`];
+  if (realFlowOn(n, rows)) {
+    parts.push(o.fillDemo ? "예시 줄 없이 실제 접수만으로 흐릅니다" : "실제 접수만으로 흐릅니다");
+    return parts.join(" · ");
+  }
+  if (o.fillDemo) {
+    parts.push(n < rows ? `${rows - n}건 더 있으면 예시 줄 없이 실제 접수만 보입니다` : "예시 줄 없이 실제 접수만 보입니다");
+  } else {
+    parts.push(n < MIN_REAL_ROWS ? `${MIN_REAL_ROWS - n}건 더 있으면 견적 시작 카드 대신 목록이 보입니다` : "실제 접수만 보입니다");
+  }
+  parts.push(`${flowAt - n}건 더 있으면 실제 접수만으로 흐릅니다`);
+  return parts.join(" · ");
 }
 
 /** production 목록에 새 실제 줄을 더한다: 실제 줄은 최신순으로 맨 위, 예시 줄은 그 아래에서 남는 칸만큼. 같은 줄은 한 번만 */
 export function mergeRealRows(visible: BoardRow[], added: QuoteBoardItem[], rows = BOARD_ROWS): BoardRow[] {
   const known = new Map(visible.filter((r) => !r.demo).map((r) => [r.id, r] as const));
-  for (const it of added) if (!known.has(it.id)) known.set(it.id, { ...it, demo: false, time_variant: "relative" });
+  for (const it of added) if (!known.has(it.id)) known.set(it.id, { ...it, demo: false, time_variant: "board" });
   const reals = realRows(newestReal([...known.values()])).slice(0, rows);
   const demos = visible.filter((r) => r.demo).slice(0, rows - reals.length);
   return [...reals, ...demos];

@@ -2,7 +2,8 @@
  * Phase 4c 2단계 — 바로 답하기(답장 문구 · 빠른 연락 · 먼저 연락할 견적).
  *
  * 격리된 로컬 e2e 서버(SITE_CONTENT_NS=e2e)에서만 돈다(npm run test:e2e). 답장 문구는 'e2e:reply_templates' 에만 쓴다.
- * 시험 견적 한 줄(휴대폰 010-0000-0000, 공개 목록에 안 보임)을 서버 키로 넣고, 끝나면(실패해도) 지운다.
+ * 시험 견적 한 줄(휴대폰 010-0000-0001 — 격리 서버에서 실제처럼 다루는 번호, 공개 목록에 안 보임)을 서버 키로 넣고, 끝나면(실패해도) 지운다.
+ * (010-0000-0000 은 Phase 4h 부터 시험 번호라 관리자 목록 · 대시보드에서 빠진다.)
  * 순서: 문구 고치기 → 상세에서 그 문구가 문자 주소에 들어감 → [전화 걸기]가 첫 연락 시각을 한 번만 적음
  *       → [바꾸기]로 상담진행 → 대시보드 '먼저 연락할 견적'에서 빠짐
  * 전화 · 문자 앱은 열지 않는다(시험이 tel: · sms: 이동만 막는다. 화면의 클릭 처리는 그대로 돈다).
@@ -12,7 +13,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "playwright";
-import { adminClient, assertWriteTarget, newTestQuoteCount, nsKey, TEST_PHONE, testQuoteIds } from "./lib/isolation.mjs";
+import { adminClient, assertWriteTarget, newTestQuoteCount, nsKey, E2E_PHONE, testQuoteIds } from "./lib/isolation.mjs";
 
 const BASE = (process.env.BASE_URL || "http://localhost:3200").replace(/\/$/, "");
 await assertWriteTarget(BASE);
@@ -137,7 +138,7 @@ const { data: inserted, error: insErr } = await sb
     address_detail: "시험 주소",
     preferred_date: "12월 20일",
     customer_name: "시험행",
-    phone: TEST_PHONE,
+    phone: E2E_PHONE,
     message: "시험 요청 내용",
     consent_at: new Date().toISOString(),
     visible_on_board: false,
@@ -225,7 +226,7 @@ try {
     await page.locator("[data-copy-answers]").getByText("복사했습니다").waitFor();
     const lines = (await page.evaluate(() => navigator.clipboard.readText())).split("\n");
     assert.ok(lines[0].startsWith("견적 문의 · 접수 "), lines[0]);
-    for (const want of ["1. 서비스: 청소", "2. 청소 형태: 입주청소", "9. 공급 평수: 34평", "10. 주소: 서울 중구 시험 주소", "12. 성함: 시험행", "12. 휴대폰: 010-0000-0000", "13. 요청사항: 시험 요청 내용"])
+    for (const want of ["1. 서비스: 청소", "2. 청소 형태: 입주청소", "9. 공급 평수: 34평", "10. 주소: 서울 중구 시험 주소", "12. 성함: 시험행", "12. 휴대폰: 010-0000-0001", "13. 요청사항: 시험 요청 내용"])
       assert.ok(lines.includes(want), `'${want}' 줄이 없습니다`);
     return `문구 미리보기 = 클립보드 · 내용 복사 ${lines.length}줄`;
   });
@@ -284,8 +285,8 @@ try {
     const again = (await sb.from("quote_requests").select("first_contact_at").eq("id", TEST_ID).single()).data.first_contact_at;
     assert.equal(again, first, "두 번째 누름은 시각을 바꾸지 않는다");
     const ext = await page.evaluate(() => window.__external);
-    assert.deepEqual(ext, ["tel:01000000000", "tel:01000000000"]);
-    return "한 번만 적힘 · tel:01000000000";
+    assert.deepEqual(ext, ["tel:01000000001", "tel:01000000001"]);
+    return "한 번만 적힘 · tel:01000000001";
   });
 
   await check("대시보드: '먼저 연락할 견적'에 시험 행(접수 후 · 전화 · 문구 복사)", async () => {
@@ -366,13 +367,13 @@ try {
       await p.goto(`${BASE}/admin/requests/${TEST_ID}`, { waitUntil: "load" });
       const href = await p.locator("[data-sms-link]").getAttribute("href");
       const sep = platform === "ios" ? "&body=" : "?body=";
-      assert.ok(href.startsWith(`sms:01000000000${sep}`), href.slice(0, 40));
+      assert.ok(href.startsWith(`sms:01000000001${sep}`), href.slice(0, 40));
       const body = decodeURIComponent(href.split(sep)[1]);
       assert.ok(body.startsWith(`시험행님, ${mark}`), body.slice(0, 40));
       await p.locator("[data-sms-link]").click();
       await p.locator("[data-contact-nudge]").waitFor();
       await waitRow("first_contact_at", (v) => !!v);
-      assert.deepEqual(await p.evaluate(() => window.__external.map((h) => h.split(/[?&]body=/)[0])), ["sms:01000000000"]);
+      assert.deepEqual(await p.evaluate(() => window.__external.map((h) => h.split(/[?&]body=/)[0])), ["sms:01000000001"]);
       if (platform === "android") {
         await shot(p, "request-detail-test-390");
         await axe(p, "상세 390");

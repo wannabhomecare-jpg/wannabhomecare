@@ -13,7 +13,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { createClient } from "@supabase/supabase-js";
 import sharp from "sharp";
-import { assertWriteTarget, newTestQuoteCount, testQuoteIds } from "./lib/isolation.mjs";
+import { assertWriteTarget, E2E_PHONE, newTestQuoteCount, testQuoteIds } from "./lib/isolation.mjs";
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
 await assertWriteTarget(BASE);
@@ -22,7 +22,8 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {
   auth: { persistSession: false },
 });
-const TEST_PHONE = "010-0000-0000";
+// 관리자 목록 · 격리 목록에 보이는 시험 번호(Phase 4h — 010-0000-0000 은 시험 접수라 목록에서 빠진다)
+const TEST_PHONE = E2E_PHONE;
 // 시험 전부터 있던 시험 번호 줄(사람이 넣은 시험 접수)은 세지도 지우지도 않는다(Phase 4h)
 const KEEP = await testQuoteIds(admin);
 // 이번 시험이 넣는 줄의 이름 끝(정리할 때 이것으로 고른다)

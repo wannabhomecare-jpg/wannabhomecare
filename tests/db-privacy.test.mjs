@@ -40,19 +40,65 @@ test("공개 키로 견적 요청을 넣을 수 없다", { skip }, async () => {
   assert.ok(error, "삽입이 거부되어야 한다");
 });
 
-test("공개 목록 뷰에는 가린 이름·시/구·서비스·상태·시각만 있다", { skip }, async () => {
-  const { data: row, error } = await admin.from("quote_requests").insert(sample).select("id").single();
+test("공개 목록 뷰에는 가린 이름·시/구·서비스·상태·시각만 있다 · 시험 번호(010-0000-0000) 줄은 뷰에 없다", { skip }, async () => {
+  // 사이트가 열린 뒤라(2026-12-04) 넣는 줄은 시험 번호로만 넣는다. 이 번호는 공개 목록 뷰에 나오지 않는다(마이그레이션 20261207000002)
+  const { data: row, error } = await admin.from("quote_requests").insert(sample).select("id, masked_name, visible_on_board").single();
   assert.ifError(error);
   try {
-    const { data, error: e2 } = await anon.from("quote_request_board").select("*").eq("id", row.id).single();
+    assert.equal(row.masked_name, "시○○", "DB 가 만드는 가린 이름");
+    assert.equal(row.visible_on_board, true, "노출 표시가 켜져 있어도");
+    const { data: onView, error: e2 } = await anon.from("quote_request_board").select("id").eq("id", row.id);
     assert.ifError(e2);
-    assert.deepEqual(Object.keys(data).sort(), ["created_at", "id", "masked_name", "region", "service_label", "status"]);
-    assert.equal(data.masked_name, "시○○");
-    assert.equal(data.region, "서울 중구");
-    assert.equal(data.service_label, "줄눈");
+    assert.equal(onView.length, 0, "시험 번호 줄이 공개 목록 뷰에 있음");
   } finally {
     await admin.from("quote_requests").delete().eq("id", row.id);
   }
+  // 열(읽기만): 6개는 읽히고, 그 밖의 열은 공개 뷰에 없다
+  const six = await anon.from("quote_request_board").select("id, masked_name, region, service_label, status, created_at").limit(1);
+  assert.ifError(six.error);
+  for (const col of ["phone", "customer_name", "address_detail", "message", "image_paths", "admin_memo", "visible_on_board", "sido", "sigungu", "area", "preferred_date"]) {
+    const r = await anon.from("quote_request_board").select(col).limit(1);
+    assert.ok(r.error, `공개 뷰에 ${col} 열이 있음`);
+  }
+  // 뷰에 줄이 있으면 열 이름이 정확히 6개이고 가린 이름 · 시/구 모양인지
+  const { data: shown, error: e3 } = await anon.from("quote_request_board").select("*").limit(5);
+  assert.ifError(e3);
+  for (const d of shown) {
+    assert.deepEqual(Object.keys(d).sort(), ["created_at", "id", "masked_name", "region", "service_label", "status"]);
+    assert.match(d.masked_name, /○○$/u);
+    assert.match(d.region, /^\S+ \S/u);
+  }
+});
+
+test("직접 넣기(board_manual_entries): 공개 키로 표를 읽거나 넣을 수 없고, 공개 뷰는 6개 열 · 시험 줄은 뷰에 없다(Phase 4h)", { skip }, async () => {
+  const exists = await admin.from("board_manual_entries").select("id").limit(1);
+  assert.equal(exists.error, null, "표가 있어야 한다(마이그레이션 20261207000003)");
+  const read = await anon.from("board_manual_entries").select("id, channel, surname").limit(1);
+  assert.ok(read.error || (read.data ?? []).length === 0, "공개 키로 읽히면 안 된다");
+  const ins = await anon.from("board_manual_entries").insert({ service: "grout", sido: "서울", sigungu: "중구", surname: "시", received_at: new Date().toISOString(), status: "pending", channel: "phone" });
+  assert.ok(ins.error, "공개 키로 넣을 수 없어야 한다");
+  // 사이트가 열린 뒤라 넣는 줄은 시험 표시(is_test)로만 — 공개 뷰에 나오지 않는다
+  const { data: row, error } = await admin
+    .from("board_manual_entries")
+    .insert({ is_test: true, service: "grout", sido: "서울", sigungu: "중구", surname: "시", received_at: new Date().toISOString(), status: "pending", channel: "kakao" })
+    .select("id")
+    .single();
+  assert.ifError(error);
+  try {
+    const onView = await anon.from("board_manual_board").select("id").eq("id", row.id);
+    assert.ifError(onView.error);
+    assert.equal(onView.data.length, 0, "시험 줄이 공개 뷰에 있음");
+  } finally {
+    await admin.from("board_manual_entries").delete().eq("id", row.id);
+  }
+  const six = await anon.from("board_manual_board").select("id, masked_name, region, service_label, status, created_at").limit(1);
+  assert.ifError(six.error);
+  for (const col of ["channel", "surname", "is_test", "sido", "sigungu", "received_at", "updated_at"]) {
+    const r = await anon.from("board_manual_board").select(col).limit(1);
+    assert.ok(r.error, `공개 뷰에 ${col} 열이 있음`);
+  }
+  const bad = await admin.from("board_manual_entries").insert({ is_test: true, service: "grout", sido: "서울", sigungu: "중구", surname: "시험", received_at: new Date().toISOString(), status: "pending", channel: "phone" });
+  assert.ok(bad.error, "성 두 글자가 들어감(표의 확인 규칙)");
 });
 
 test("요청 사진은 로그인 없이 열리지 않는다", { skip }, async () => {

@@ -86,6 +86,22 @@ export type QuoteRequestInsert = Omit<
 };
 
 /** 공개 목록 뷰(quote_request_board)의 열. 성함 전체·연락처·나머지 주소·요청 내용·사진은 없다. */
+/** 실제 접수 직접 넣기(Phase 4h) — 서버 키로만 읽고 쓴다. 받은 경로(channel)는 관리자만 본다 */
+export type BoardManualEntryRow = {
+  id: string;
+  is_test: boolean;
+  service: string;
+  clean_type: string | null;
+  sido: string;
+  sigungu: string;
+  surname: string;
+  received_at: string;
+  status: string;
+  channel: string;
+  created_at: string;
+  updated_at: string;
+};
+
 export type QuoteBoardItem = {
   id: string;
   masked_name: string;
@@ -434,6 +450,13 @@ export type Database = {
         Update: never;
         Relationships: [];
       };
+      /** 실제 접수 직접 넣기(Phase 4h) — 서버 키로만 읽고 쓴다 */
+      board_manual_entries: {
+        Row: BoardManualEntryRow;
+        Insert: Omit<BoardManualEntryRow, "id" | "created_at" | "updated_at" | "is_test"> & Partial<Pick<BoardManualEntryRow, "id" | "created_at" | "updated_at" | "is_test">>;
+        Update: Partial<Omit<BoardManualEntryRow, "id" | "is_test" | "created_at">>;
+        Relationships: [];
+      };
       /** 휴대폰 알림 기기 — 서버 키로만 읽고 쓴다 */
       admin_push_subscriptions: {
         Row: AdminPushSubscription;
@@ -443,7 +466,11 @@ export type Database = {
         Relationships: [];
       };
     };
-    Views: { quote_request_board: { Row: QuoteBoardItem; Relationships: [] } };
+    Views: {
+      quote_request_board: { Row: QuoteBoardItem; Relationships: [] };
+      /** 직접 넣은 실제 문의의 공개 줄(Phase 4h) — 6개 열만 */
+      board_manual_board: { Row: QuoteBoardItem; Relationships: [] };
+    };
     Functions: {
       bump_page_stat: { Args: { day: string; path: string; kind: string }; Returns: undefined };
       bump_source_stat: { Args: { day: string; source: string; kind: string }; Returns: undefined };

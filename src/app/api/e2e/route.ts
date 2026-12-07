@@ -1,5 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { contentNamespace } from "@/lib/content-ns";
+import { e2eAlerts } from "@/lib/push/notify";
 
 /**
  * 시험 격리 확인: 격리된 로컬 e2e 서버(SITE_CONTENT_NS=e2e, Vercel 아님)에서만 { ns: "e2e" }, 그 밖에는 404.
@@ -10,7 +11,8 @@ export const dynamic = "force-dynamic";
 export function GET() {
   const ns = contentNamespace();
   if (!ns) return new Response(null, { status: 404 });
-  return Response.json({ ns }, { headers: { "Cache-Control": "no-store" } });
+  // alerts: 이 격리 서버가 '보냈을' 새 견적 알림 수(Phase 4h · 실제로는 보내지 않음). 글자는 내보내지 않는다
+  return Response.json({ ns, alerts: e2eAlerts().length }, { headers: { "Cache-Control": "no-store" } });
 }
 
 /**

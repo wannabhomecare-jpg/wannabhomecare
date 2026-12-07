@@ -20,7 +20,8 @@ import { RequestFilters } from "@/components/admin/RequestFilters";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { BoardVisibilityToggle } from "@/components/admin/BoardVisibilityToggle";
 import { formatDateYMD } from "@/lib/time";
-import { serviceAreaLine } from "@/lib/quote";
+import { isTestPhone, serviceAreaLine, TEST_QUOTE_PHONE } from "@/lib/quote";
+import { TestBadge } from "@/components/admin/TestBadge";
 import { STATUS_ORDER, type RequestStatus } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -51,6 +52,8 @@ export default async function AdminRequestsPage({
   const status = parseStatus(firstString(sp.status));
   const order: "latest" | "oldest" =
     firstString(sp.order) === "oldest" ? "oldest" : "latest";
+  // 시험 번호(010-0000-0000)의 접수는 기본으로 숨기고, '시험 접수 보기'를 누르면 그것만 보인다(Phase 4h)
+  const testOnly = firstString(sp.test) === "1";
 
   const supabase = createSupabaseAdminClient();
   let query = supabase
@@ -58,8 +61,13 @@ export default async function AdminRequestsPage({
     .select("id, customer_name, phone, sido, sigungu, service, clean_type, area, preferred_date, status, visible_on_board, created_at, sheet_synced_at, notified_at, sync_attempts, last_sync_error, push_sent_at")
     .order("created_at", { ascending: order === "oldest" })
     .limit(PER_PAGE);
+  query = testOnly ? query.eq("phone", TEST_QUOTE_PHONE) : query.neq("phone", TEST_QUOTE_PHONE);
   if (status) query = query.eq("status", status);
-  const { data: rows, error } = await query;
+  const [{ data: rows, error }, testCountRes] = await Promise.all([
+    query,
+    supabase.from("quote_requests").select("id", { count: "exact", head: true }).eq("phone", TEST_QUOTE_PHONE),
+  ]);
+  const testCount = testCountRes.count ?? 0;
   if (error) console.warn("[admin/requests] list:", error.message);
   const items = rows ?? [];
   const [push, { templates }, ua] = await Promise.all([
@@ -83,7 +91,12 @@ export default async function AdminRequestsPage({
       </header>
 
       <div className="mt-5">
-        <RequestFilters active={status} order={order} />
+        <RequestFilters active={status} order={order} testOnly={testOnly} testCount={testCount} />
+        {testOnly && (
+          <p className="mt-3 text-sm text-slate-700" data-test-only-note>
+            시험 번호(010-0000-0000)로 들어온 접수만 보고 있습니다. 이 접수는 홈페이지 목록 · 통계 · 알림에서 빠집니다.
+          </p>
+        )}
       </div>
 
       {/* Desktop: table */}
@@ -105,7 +118,7 @@ export default async function AdminRequestsPage({
             {items.length === 0 ? (
               <tr>
                 <td colSpan={8} className="px-4 py-10 text-center text-slate-600">
-                  해당 조건의 신청이 없습니다.
+                  {testOnly ? "시험 접수가 없습니다." : "해당 조건의 신청이 없습니다."}
                 </td>
               </tr>
             ) : (
@@ -126,6 +139,11 @@ export default async function AdminRequestsPage({
                     >
                       {r.customer_name}
                     </Link>
+                    {isTestPhone(r.phone) && (
+                      <span className="ml-1.5">
+                        <TestBadge />
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-slate-700">{r.phone}</td>
                   <td className="px-4 py-3 text-slate-700">{r.sido} {r.sigungu}</td>
@@ -134,7 +152,7 @@ export default async function AdminRequestsPage({
                     <StatusBadge status={r.status as RequestStatus} />
                   </td>
                   <td className="px-4 py-3">
-                    <BoardVisibilityToggle id={r.id} initial={r.visible_on_board} />
+                    <BoardVisibilityToggle id={r.id} initial={r.visible_on_board} test={isTestPhone(r.phone)} />
                   </td>
                   <td className="px-4 py-3">
                     <SyncCell r={r} sheets={!!cfg.sheets} mail={!!cfg.mail} push={push} />
@@ -150,7 +168,7 @@ export default async function AdminRequestsPage({
       <ul className="mt-6 space-y-3 md:hidden">
         {items.length === 0 ? (
           <li className="rounded-xl border border-dashed border-slate-300 bg-white py-8 text-center text-sm text-slate-600">
-            해당 조건의 신청이 없습니다.
+            {testOnly ? "시험 접수가 없습니다." : "해당 조건의 신청이 없습니다."}
           </li>
         ) : (
           items.map((r) => (
@@ -162,6 +180,7 @@ export default async function AdminRequestsPage({
                 >
                   {r.customer_name}
                 </Link>
+                {isTestPhone(r.phone) && <TestBadge />}
                 <StatusBadge status={r.status as RequestStatus} />
               </div>
               <p className="mt-1 text-xs text-slate-600">
@@ -181,7 +200,7 @@ export default async function AdminRequestsPage({
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                 <SyncCell r={r} sheets={!!cfg.sheets} mail={!!cfg.mail} push={push} />
-                <BoardVisibilityToggle id={r.id} initial={r.visible_on_board} />
+                <BoardVisibilityToggle id={r.id} initial={r.visible_on_board} test={isTestPhone(r.phone)} />
               </div>
             </li>
           ))

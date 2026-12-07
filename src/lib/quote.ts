@@ -205,6 +205,16 @@ export function pruneAnswers(a: QuoteAnswers): QuoteAnswers {
   return out;
 }
 
+/**
+ * 시험 번호(Phase 4h): 휴대폰 010-0000-0000 으로 들어온 접수는 시험이다.
+ * 공개 목록 · 관리자 통계 · 휴대폰 알림 · 메일 · 시트에서 빠지고, 관리자에는 '시험' 표시로 보인다. 메타 Lead 는 그대로 간다.
+ */
+export const TEST_QUOTE_PHONE = "010-0000-0000";
+
+export function isTestPhone(phone: string | null | undefined): boolean {
+  return (phone ?? "").replace(/\D/g, "") === "01000000000";
+}
+
 export function formatPhone(raw: string): string {
   const d = raw.replace(/\D/g, "");
   return d.replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3");

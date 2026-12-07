@@ -25,14 +25,14 @@
  */
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { adminClient, caseState, copyRealToNs, diffReal, dropNsKeys, dropTestCases, dropTestDayStats, dropTestInstagram, freshPages, instagramState, isIsolatedServer, isRealKey, mediaOrphans, NS, REAL_EXACT, servedBuildId, snapshotReal, TEST_STATS_DAY, testDayStatCount, testQuoteIds, testQuotes } from "./lib/isolation.mjs";
+import { adminClient, caseState, copyRealToNs, diffReal, dropNsKeys, dropTestCases, dropTestDayStats, dropTestInstagram, freshPages, instagramState, isIsolatedServer, isRealKey, mediaOrphans, NS, REAL_EXACT, servedBuildId, snapshotReal, TEST_STATS_DAY, testDayStatCount, testQuoteIds, testQuotes, manualState, dropTestManual } from "./lib/isolation.mjs";
 import { FAKE_PORT } from "./lib/fake-meta.mjs";
 
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const PORT = Number(arg("port") || 3200);
 const BASE = `http://localhost:${PORT}`;
 const REPEAT = ["admin-repeat-content", "admin-repeat-requests", "admin-repeat-category-media", "admin-repeat-before-after", "admin-repeat-reviews", "admin-repeat-cases"];
-const ALL = ["quote-flow", "quote-area", "board-fill", "admin-content", "admin-media", "kirby-ba", "admin-category-media", "admin-alerts", "admin-leads", "source-stats", "admin-notice", "admin-cases", "admin-instagram", "admin-instagram-link", "admin-instagram-manual", "admin-pixel", "pixel-late", ...REPEAT];
+const ALL = ["quote-flow", "quote-area", "board-fill", "admin-content", "admin-media", "kirby-ba", "admin-category-media", "admin-alerts", "admin-leads", "source-stats", "admin-notice", "admin-cases", "admin-instagram", "admin-instagram-link", "admin-instagram-manual", "admin-pixel", "pixel-late", "test-number", "board-manual", ...REPEAT];
 const ONLY = (arg("only") || "").split(",").filter(Boolean);
 const TESTS = ONLY.length ? ONLY : ALL;
 for (const t of TESTS) if (!existsSync(`tests/e2e/${t}.mjs`)) throw new Error(`시험 파일 없음: ${t}`);
@@ -54,6 +54,8 @@ let mediaBefore = null;
 let igBefore = null;
 /** 시험 전부터 있던 시험 번호 줄(실제 주소에서 사람이 넣은 시험 접수) — 세지도 지우지도 않는다(Phase 4h) */
 let keepQuotes = new Set();
+/** 시험 전 직접 넣기 실제 줄 수(끝난 뒤 같아야 한다, Phase 4h) */
+let manualBefore = null;
 
 async function stopServer() {
   if (!server || server.exitCode !== null) return;
@@ -116,6 +118,12 @@ async function cleanup() {
     `지움 ${igGone.rows}줄 · 사진 ${igGone.files}장 · 남은 시험 줄 ${["instagram_connection", "instagram_posts", "instagram_oauth_states", "instagram_connect_links", "instagram_connect_events"].map((t) => ig.test[t]).join("/")} · 시험 사진 ${ig.test.files} · 직접 올린 시험 사진 ${ig.test.manualFiles} · 실제 연결 · 게시물 · 연결 링크 · 사진 ${igRealSame ? "같음" : "다름"}`,
   );
   if (!igTestZero || !igRealSame) failed = true;
+  // 실제 접수 직접 넣기의 시험 줄(격리 서버만 만든다, Phase 4h)
+  const manualGone = await dropTestManual(sb);
+  const ms = await manualState(sb);
+  const manualOk = ms.test === 0 && (!manualBefore || ms.real === manualBefore.real);
+  add("직접 넣기 시험 줄 지우기(실패해도 늘) · 실제 줄 그대로", manualOk, `지움 ${manualGone}줄 · 남은 시험 줄 ${ms.test} · 실제 줄 ${manualBefore?.real} → ${ms.real}`);
+  if (!manualOk) failed = true;
 }
 for (const sig of ["SIGINT", "SIGTERM"]) {
   process.on(sig, async () => {
@@ -162,6 +170,11 @@ add(
 }
 keepQuotes = await testQuoteIds(sb);
 add("시작 전 시험 번호 줄(사람이 넣은 시험 접수 — 그대로 둠)", true, `${keepQuotes.size}줄`);
+{
+  manualBefore = await manualState(sb);
+  const n = manualBefore.test ? await dropTestManual(sb) : 0;
+  add("시작 전 직접 넣기", true, `실제 줄 ${manualBefore.real} · 시험 줄 ${manualBefore.test}${n ? ` → 지움 ${n}줄` : ""}`);
+}
 const realKeys = [...before.keys()].filter(isRealKey);
 // 저장되지 않은 키(기본값을 쓰는 키)는 시험 뒤에도 없어야 같다
 const absent = REAL_EXACT.filter((k) => !before.has(k));

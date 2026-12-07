@@ -21,7 +21,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import AxeBuilder from "@axe-core/playwright";
-import { adminClient, assertWriteTarget, dropTestDayStats, TEST_PHONE, TEST_STATS_DAY, testDayStatCount } from "./lib/isolation.mjs";
+import { adminClient, assertWriteTarget, dropTestDayStats, E2E_PHONE, TEST_STATS_DAY, testDayStatCount, testQuoteIds } from "./lib/isolation.mjs";
 
 const BASE = (process.env.BASE_URL || "http://localhost:3200").replace(/\/$/, "");
 await assertWriteTarget(BASE);
@@ -204,8 +204,10 @@ const question = (page, text) => page.locator("#quote h3").filter({ hasText: tex
 
 const stamp = Date.now().toString().slice(-5);
 const testName = `시험출처${stamp}`;
+// 시험 전부터 있던 시험 번호 줄(사람이 넣은 시험 접수)은 세지도 지우지도 않는다(Phase 4h)
+const KEEP = await testQuoteIds(sb);
 async function dropTestQuotes() {
-  const { data } = await sb.from("quote_requests").select("id, image_paths").eq("phone", TEST_PHONE).like("customer_name", "시험출처%");
+  const data = ((await sb.from("quote_requests").select("id, image_paths").eq("phone", E2E_PHONE).like("customer_name", "시험출처%")).data ?? []).filter((r) => !KEEP.has(r.id));
   const paths = (data ?? []).flatMap((r) => r.image_paths ?? []);
   if (paths.length) await sb.storage.from("request-images").remove(paths);
   if (data?.length) await sb.from("quote_requests").delete().in("id", data.map((r) => r.id));
@@ -267,7 +269,7 @@ try {
     await next(page);
     await question(page, "성함과 휴대폰 번호");
     await page.getByPlaceholder("성함").fill(testName);
-    await page.getByPlaceholder("010-0000-0000").fill(TEST_PHONE);
+    await page.getByPlaceholder("010-0000-0000").fill(E2E_PHONE);
     await page.getByRole("checkbox", { name: /개인정보 수집/ }).check();
     await next(page);
     await question(page, "특이사항");
@@ -289,7 +291,7 @@ try {
     assert.deepEqual(src.map(([, v]) => v), ["instagram"]);
     assert.ok(!JSON.stringify(sent).includes(SECRET), "접수 요청에 주소의 값이 들어감");
     const names = sent.map(([k]) => k.replace(/^_?\d+_/, "")).filter((k) => !/^\d+$/.test(k));
-    const { data, error } = await sb.from("quote_requests").select("*").eq("phone", TEST_PHONE).eq("customer_name", testName);
+    const { data, error } = await sb.from("quote_requests").select("*").eq("phone", E2E_PHONE).eq("customer_name", testName);
     assert.equal(error, null);
     assert.equal(data.length, 1, `시험 접수 ${data.length}건`);
     const row = data[0];
@@ -513,7 +515,7 @@ try {
   await dropTestQuotes().catch(() => {});
   const n = await dropTestDayStats(sb).catch(() => -1);
   const left = await testDayStatCount(sb);
-  const q = await sb.from("quote_requests").select("id", { count: "exact", head: true }).eq("phone", TEST_PHONE).like("customer_name", "시험출처%");
+  const q = { count: ((await sb.from("quote_requests").select("id").eq("phone", E2E_PHONE).like("customer_name", "시험출처%")).data ?? []).filter((r) => !KEEP.has(r.id)).length };
   const ok = Object.values(left).every((v) => v === 0) && (q.count ?? 0) === 0;
   rows.push(`| 끝: 시험 숫자 되돌림 · 시험 접수 지움 | ${ok ? "통과" : "실패"} | 시험 날짜 줄 지움 ${n} · 남음 ${Object.entries(left).map(([t, v]) => `${t} ${v}`).join(" · ")} · 시험 접수 ${q.count ?? "?"} |`);
   if (!ok) failed = true;

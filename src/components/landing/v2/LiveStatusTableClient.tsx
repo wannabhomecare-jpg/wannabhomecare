@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ScrollTime } from "@/components/ui/ScrollTime";
 import {
@@ -15,6 +15,7 @@ import {
   isFresh,
   NEW_BADGE_MS,
   newestReal,
+  realFlowOn,
   realRows,
   REFRESH_MS,
   ROW_INTERVAL_MS,
@@ -33,6 +34,8 @@ type Props = {
   rows?: number;
   /** production · 예시 줄 켬: 그날의 예시 줄 전체 순서(흐름, Phase 4g). 없으면 예시 줄이 흐르지 않는다 */
   demoCycle?: BoardRow[];
+  /** production: 실제 줄 전체(최신순, 최대 40줄 · Phase 4h). 보이는 칸 + 2줄 이상이면 실제 줄만으로 흐른다. 없으면 initial 의 실제 줄 */
+  allReals?: BoardRow[];
   /**
    * 관리자 시연 화면 전용(/admin/live-board/demo, 2026-12-07): 실제 접수가 이어질 때의 모습을 보여 준다.
    * 줄이 맨 위로 들어오고(NEW · '방금') 상태가 넘어가며 '예시' 글자가 없다. 실제 접수를 읽지 않는다.
@@ -76,6 +79,48 @@ function useOnScreen(ref: React.RefObject<HTMLElement | null>) {
     return () => io.disconnect();
   }, [ref]);
   return on;
+}
+
+/**
+ * 흐름 박자(Phase 4g · 4h): active 인 동안 약 1초마다 한 줄 올라가고(0.45초), 다 올라가면 창을 한 줄 내린다(setOffset +1).
+ * 돌려주는 값은 '올라가는 중'(transform 을 쓰는 동안)
+ */
+function useFlowTicker(active: boolean, setOffset: Dispatch<SetStateAction<number>>): boolean {
+  const [moving, setMoving] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    let slide: ReturnType<typeof setTimeout> | null = null;
+    const finish = () => {
+      slide = null;
+      setOffset((o) => o + 1);
+      setMoving(false);
+    };
+    const t = setInterval(() => {
+      setMoving(true);
+      slide = setTimeout(finish, FLOW_SLIDE_MS);
+    }, FLOW_INTERVAL_MS);
+    return () => {
+      clearInterval(t);
+      // 올라가는 중에 멈추면(마우스 · 화면 밖 등) 그 한 줄은 끝낸 자리로 둔다
+      if (slide) {
+        clearTimeout(slide);
+        finish();
+      }
+    };
+  }, [active, setOffset]);
+  return moving;
+}
+
+/** 흐름 칸: k 칸 높이에 k+1 줄(맨 아래 한 줄은 들어올 줄)을 그리고 transform 으로만 한 줄씩 올린다 */
+function flowStyles(k: number, moving: boolean): { outer: CSSProperties; inner: CSSProperties } {
+  return {
+    outer: { "--k": String(k), flex: `${k} 1 0%` } as CSSProperties,
+    inner: {
+      height: `${((k + 1) / Math.max(k, 1)) * 100}%`,
+      transform: moving ? `translateY(-${100 / (k + 1)}%)` : "none",
+      transition: moving ? `transform ${FLOW_SLIDE_MS}ms ease-in-out` : "none",
+    },
+  };
 }
 
 /** 한 줄의 높이: 휴대폰 64px(테두리 포함) 고정, PC 는 44px 이상으로 칸을 나눠 채운다 */
@@ -145,29 +190,38 @@ function Row({ item, preview, now, justAdded, statusChanged, incoming, first }: 
  *   - 예시 줄은 그 아래 남는 칸에만, 시각 대신 '예시'. NEW · '방금' · 상태 바뀜 없음.
  *     예시 줄 묶음은 약 1초마다 한 줄씩 위로 부드럽게 올라가고, 맨 아래에 그날 순서의 다음 예시 줄이 들어온다(한 화면에 같은 줄 두 번 없음).
  *     마우스를 올림 · 동작 줄이기 · 화면 밖 · 탭 숨김이면 흐르지 않는다. 줄 높이는 그대로라 화면이 밀리지 않는다(transform 만 움직인다).
+ *   - (Phase 4h) 실제 줄이 보이는 칸 + 2줄 이상이면 예시 줄 없이 실제 줄만으로 같은 간격으로 흐른다(끝에 닿으면 처음으로, 한 화면에 같은 줄 두 번 없음).
+ *     실제 시각 · 상태 · NEW(10분) 그대로. 다시 읽었을 때 새 실제 줄이 있으면 맨 위(최신)부터 다시 흐른다. 멈추는 조건은 예시 줄 흐름과 같다.
  */
-export function LiveStatusTableClient({ initial, preview, live: initialLive, rows = 8, demoCycle = [], showcase = false }: Props) {
+export function LiveStatusTableClient({ initial, preview, live: initialLive, rows = 8, demoCycle = [], allReals, showcase = false }: Props) {
   // 줄이 맨 위로 들어오는 움직임을 쓰는가(미리보기 단계 · 관리자 시연 화면)
   const lively = preview || showcase;
   const pool = useRef(initial);
   const cursor = useRef(rows % Math.max(initial.length, 1));
   const rootRef = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState<BoardRow[]>(() => initial.slice(0, rows));
-  const [reals, setReals] = useState<BoardRow[]>(() => initial.filter((r) => !r.demo).slice(0, rows));
+  // 실제 줄 전체(최신순). 고정해서 보일 때는 앞의 rows 줄만, 실제 줄만으로 흐를 때는 전체를 돈다
+  const [reals, setReals] = useState<BoardRow[]>(() => allReals ?? initial.filter((r) => !r.demo));
+  const knownReal = useRef<Set<string>>(new Set((allReals ?? initial.filter((r) => !r.demo)).map((r) => r.id)));
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
   const [changedRowId, setChangedRowId] = useState<string | null>(null);
   const [hovered, setHovered] = useState(false);
   const [live, setLive] = useState(initialLive);
   const [offset, setOffset] = useState(0);
-  const [moving, setMoving] = useState(false);
+  const [realOffset, setRealOffset] = useState(0);
   const reduced = usePrefersReducedMotion();
   const tabHidden = useTabHidden();
   const onScreen = useOnScreen(rootRef);
   const stopped = hovered || reduced;
 
-  const flowMode = !lively && demoCycle.length > 0;
+  // 실제 줄만으로 흐르는가(Phase 4h): production 이고 실제 줄이 보이는 칸 + 2줄 이상
+  const realFlow = !lively && realFlowOn(reals.length, rows);
+  const flowMode = !lively && !realFlow && demoCycle.length > 0;
   const demoSlots = flowMode ? Math.max(0, rows - reals.length) : 0;
   const flowing = flowMode && !flowStopped({ hovered, reducedMotion: reduced, onScreen, tabHidden, demoSlots });
+  const realFlowing = realFlow && !flowStopped({ hovered, reducedMotion: reduced, onScreen, tabHidden, demoSlots: rows });
+  const moving = useFlowTicker(flowing, setOffset);
+  const realMoving = useFlowTicker(realFlowing, setRealOffset);
 
   // preview: 맨 위에 예시 한 줄
   useEffect(() => {
@@ -210,78 +264,62 @@ export function LiveStatusTableClient({ initial, preview, live: initialLive, row
     return () => clearInterval(t);
   }, [lively, stopped]);
 
-  // production: 예시 줄 흐름 — 약 1초마다 한 줄 올라가고(0.45초), 다 올라가면 창을 한 줄 내린다
+  // production: 15초마다 실제 접수를 다시 읽는다 — 서버가 준 최신 실제 줄이 맨 위(실제 시각 · 상태 그대로).
+  // 탭이 숨겨졌거나 목록이 화면 밖이면 쉰다(Phase 4h). 돌아왔을 때 마지막으로 읽은 지 15초가 지났으면 바로 읽고, 아니면 15초가 차는 때 읽는다
+  const readPaused = tabHidden || !onScreen;
+  const lastRead = useRef(0);
   useEffect(() => {
-    if (!flowing) return;
-    let slide: ReturnType<typeof setTimeout> | null = null;
-    const finish = () => {
-      slide = null;
-      setOffset((o) => o + 1);
-      setMoving(false);
-    };
-    const t = setInterval(() => {
-      setMoving(true);
-      slide = setTimeout(finish, FLOW_SLIDE_MS);
-    }, FLOW_INTERVAL_MS);
-    return () => {
-      clearInterval(t);
-      // 올라가는 중에 멈추면(마우스 · 화면 밖 등) 그 한 줄은 끝낸 자리로 둔다
-      if (slide) {
-        clearTimeout(slide);
-        finish();
-      }
-    };
-  }, [flowing]);
-
-  // production: 15초마다 실제 접수를 다시 읽는다 — 서버가 준 최신 실제 줄이 맨 위(실제 시각 · 상태 그대로). 탭이 숨겨져 있으면 쉬고, 돌아오면 바로 읽는다
-  const pausedRead = useRef(false);
+    lastRead.current = Date.now(); // 서버가 준 목록을 첫 번째 읽기로 친다
+  }, []);
   useEffect(() => {
-    if (lively) return;
-    if (tabHidden) {
-      pausedRead.current = true;
-      return;
-    }
+    if (lively || readPaused) return;
     let alive = true;
     const read = async () => {
+      lastRead.current = Date.now();
       try {
         const res = await fetch("/api/board", { cache: "no-store" });
         if (!res.ok || !alive) return;
         const items = (await res.json()) as QuoteBoardItem[];
         if (!alive || !Array.isArray(items)) return;
-        const fresh = realRows(newestReal(items)).slice(0, rows);
+        const fresh = realRows(newestReal(items));
+        // 새 실제 줄이 들어왔으면 실제 줄 흐름은 맨 위(최신)부터 다시
+        if (fresh.some((r) => !knownReal.current.has(r.id))) setRealOffset(0);
+        knownReal.current = new Set(fresh.map((r) => r.id));
         setReals(fresh);
-        setVisible((prev) => [...fresh, ...prev.filter((r) => r.demo)].slice(0, rows));
+        setVisible((prev) => [...fresh.slice(0, rows), ...prev.filter((r) => r.demo)].slice(0, rows));
         setLive(hasRecent(items, new Date()));
       } catch {
         // 다음 주기에 다시 읽는다
       }
     };
-    if (pausedRead.current) {
-      pausedRead.current = false;
-      void read();
-    }
-    const t = setInterval(read, REFRESH_MS);
+    let t: ReturnType<typeof setInterval> | null = null;
+    const first = setTimeout(
+      () => {
+        void read();
+        t = setInterval(read, REFRESH_MS);
+      },
+      Math.max(0, lastRead.current + REFRESH_MS - Date.now()),
+    );
     return () => {
       alive = false;
-      clearInterval(t);
+      clearTimeout(first);
+      if (t) clearInterval(t);
     };
-  }, [lively, rows, tabHidden]);
+  }, [lively, rows, readPaused]);
 
   // 촬영용 보기(잠깐 기능 · src/lib/board-shoot.ts): 관리자에서 켠 브라우저면 <html> 속성으로 '예시' 표시를 숨긴다.
   // 이 부품이 그리는 것은 그대로다 — 방문자에게는 예시 줄이 늘 '예시' 표시와 함께 보인다
   useEffect(() => watchShoot(), []);
 
   const now = new Date();
-  const shownDemo = flowMode ? demoSlots > 0 : visible.some((r) => r.demo);
+  const shownDemo = flowMode ? demoSlots > 0 : !realFlow && visible.some((r) => r.demo);
   const listLabel = showcase ? "견적 접수 목록(시연)" : preview ? "견적 접수 목록(예시)" : shownDemo ? "최근 견적 접수 목록(예시 포함)" : "최근 견적 접수 목록";
   // 흐름 창: 보이는 예시 칸 + 아래에서 들어오는 한 줄
   const flowRows = flowMode && demoSlots > 0 ? demoWindow(demoCycle, offset, demoSlots + 1) : [];
-  const flowStyle = { "--k": String(demoSlots), flex: `${demoSlots} 1 0%` } as CSSProperties;
-  const innerStyle: CSSProperties = {
-    height: `${((demoSlots + 1) / Math.max(demoSlots, 1)) * 100}%`,
-    transform: moving ? `translateY(-${100 / (demoSlots + 1)}%)` : "none",
-    transition: moving ? `transform ${FLOW_SLIDE_MS}ms ease-in-out` : "none",
-  };
+  const demoFlow = flowStyles(demoSlots, moving);
+  // 실제 줄 흐름 창(Phase 4h): 보이는 칸 전체 + 아래에서 들어오는 한 줄(실제 줄이 칸 + 2줄 이상이라 한 창에 같은 줄이 없다)
+  const realFlowRows = realFlow ? demoWindow(reals, realOffset, rows + 1) : [];
+  const realFlowBox = flowStyles(rows, realMoving);
 
   return (
     <div ref={rootRef} className="flex h-full flex-col overflow-hidden bg-white" data-board-showcase={showcase ? "true" : undefined} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
@@ -309,19 +347,33 @@ export function LiveStatusTableClient({ initial, preview, live: initialLive, row
       </div>
 
       <div role="list" aria-label={listLabel} className="flex flex-1 flex-col" data-board-list>
-        {flowMode ? (
+        {realFlow ? (
+          <div
+            className="relative min-h-[calc(var(--k)*64px)] overflow-hidden lg:min-h-[calc(var(--k)*44px)]"
+            style={realFlowBox.outer}
+            data-board-flow={realFlowing ? "on" : "off"}
+            data-flow-kind="real"
+            data-flow-offset={realOffset}
+          >
+            <div className="absolute inset-x-0 top-0 flex flex-col will-change-transform" style={realFlowBox.inner}>
+              {realFlowRows.map((item, i) => (
+                <Row key={item.id} item={item} preview={false} now={now} justAdded={false} statusChanged={false} incoming={i === rows} />
+              ))}
+            </div>
+          </div>
+        ) : flowMode ? (
           <>
-            {reals.map((item, i) => (
+            {reals.slice(0, rows).map((item, i) => (
               <Row key={item.id} item={item} preview={false} now={now} justAdded={false} statusChanged={false} first={i === 0} />
             ))}
             {demoSlots > 0 && (
               <div
                 className="relative min-h-[calc(var(--k)*64px)] overflow-hidden lg:min-h-[calc(var(--k)*44px)]"
-                style={flowStyle}
+                style={demoFlow.outer}
                 data-board-flow={flowing ? "on" : "off"}
                 data-flow-offset={offset}
               >
-                <div className="absolute inset-x-0 top-0 flex flex-col will-change-transform" style={innerStyle}>
+                <div className="absolute inset-x-0 top-0 flex flex-col will-change-transform" style={demoFlow.inner}>
                   {flowRows.map((item, i) => (
                     <Row
                       key={item.id}

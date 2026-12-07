@@ -12,11 +12,11 @@
  * 7. (Phase 2h) PC 옆 안내: 에어컨청소 → '이어서 날짜, 연락처를 차례로 여쭤봅니다.', 청소 → '… 연락처를 …'. 괄호 조사 없음(제출하지 않음)
  *
  * 실행: BASE_URL=http://localhost:3200 SITE_CONTENT_NS=e2e node --env-file=.env.local tests/e2e/quote-area.mjs
- * 시험 행 표시: 성함 '시험평수…' + 휴대폰 010-0000-0000. 끝나면 지운다.
+ * 시험 행 표시: 성함 '시험평수…' + 휴대폰 010-0000-0001(격리 서버에서 실제 접수처럼 다루는 번호 — 관리자 목록 · 대시보드에 보인다. Phase 4h). 끝나면 지운다.
  */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { adminClient, assertWriteTarget, newTestQuoteCount, nsKey, TEST_PHONE, testQuoteIds } from "./lib/isolation.mjs";
+import { adminClient, assertWriteTarget, E2E_PHONE, newTestQuoteCount, nsKey, testQuoteIds } from "./lib/isolation.mjs";
 
 const BASE = (process.env.BASE_URL || "http://localhost:3200").replace(/\/$/, "");
 await assertWriteTarget(BASE);
@@ -93,7 +93,7 @@ async function tail(page, name, { submit }) {
   await ask(page, "성함과 휴대폰 번호");
   seen.push(await title(page));
   await page.getByPlaceholder("성함").fill(name);
-  await page.getByPlaceholder("010-0000-0000").fill(TEST_PHONE);
+  await page.getByPlaceholder("010-0000-0000").fill(E2E_PHONE);
   await page.getByRole("checkbox", { name: /개인정보 수집/ }).check();
   await next(page);
   await ask(page, "특이사항");
@@ -107,7 +107,7 @@ async function tail(page, name, { submit }) {
 
 async function savedRow(name) {
   for (let i = 0; i < 20; i++) {
-    const { data } = await sb.from("quote_requests").select("id, service, clean_type, area, extra_services, visible_on_board").eq("phone", TEST_PHONE).eq("customer_name", name);
+    const { data } = await sb.from("quote_requests").select("id, service, clean_type, area, extra_services, visible_on_board").eq("phone", E2E_PHONE).eq("customer_name", name);
     if (data?.length) return data[0];
     await new Promise((r) => setTimeout(r, 500));
   }
@@ -350,7 +350,7 @@ try {
   });
 } finally {
   await sb.from("site_content").delete().eq("key", nsKey("reply_templates"));
-  const data = ((await sb.from("quote_requests").select("id").eq("phone", TEST_PHONE).like("customer_name", `${NAME_PREFIX}%`)).data ?? []).filter((r) => !KEEP.has(r.id));
+  const data = ((await sb.from("quote_requests").select("id").eq("phone", E2E_PHONE).like("customer_name", `${NAME_PREFIX}%`)).data ?? []).filter((r) => !KEEP.has(r.id));
   if (data.length) await sb.from("quote_requests").delete().in("id", data.map((r) => r.id));
   const count = await newTestQuoteCount(sb, KEEP);
   rows.push(`| 시험 행 정리 | ${count === 0 ? "통과" : "실패"} | 지운 행 ${data?.length ?? 0} · 남은 시험 행 ${count} · 'e2e:reply_templates' 지움 |`);

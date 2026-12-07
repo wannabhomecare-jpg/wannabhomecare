@@ -5,15 +5,20 @@ type Props = {
   /** 활성 status 필터. null이면 전체. */
   active: RequestStatus | null;
   order: "latest" | "oldest";
+  /** '시험 접수 보기'(Phase 4h): 시험 번호(010-0000-0000)의 접수만 */
+  testOnly?: boolean;
+  testCount?: number;
 };
 
-export function RequestFilters({ active, order }: Props) {
-  const buildHref = (next: { status?: RequestStatus | null; order?: "latest" | "oldest" }) => {
+export function RequestFilters({ active, order, testOnly = false, testCount = 0 }: Props) {
+  const buildHref = (next: { status?: RequestStatus | null; order?: "latest" | "oldest"; test?: boolean }) => {
     const params = new URLSearchParams();
     const s = next.status === undefined ? active : next.status;
     const o = next.order === undefined ? order : next.order;
+    const t = next.test === undefined ? testOnly : next.test;
     if (s) params.set("status", s);
     if (o && o !== "latest") params.set("order", o);
+    if (t) params.set("test", "1");
     const qs = params.toString();
     return qs ? `/admin/requests?${qs}` : "/admin/requests";
   };
@@ -47,6 +52,10 @@ export function RequestFilters({ active, order }: Props) {
         className={chipClass(order === "oldest")}
       >
         오래된순
+      </Link>
+      <span className="mx-1 hidden text-slate-300 sm:inline">|</span>
+      <Link href={buildHref({ test: !testOnly })} className={chipClass(testOnly)} data-test-filter>
+        {testOnly ? "시험 접수 숨기기" : `시험 접수 보기${testCount ? ` ${testCount}건` : ""}`}
       </Link>
     </div>
   );

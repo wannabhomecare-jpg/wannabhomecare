@@ -2,7 +2,7 @@
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { contentNamespace } from "@/lib/content-ns";
-import { formatPhone } from "@/lib/quote";
+import { formatPhone, isTestPhone } from "@/lib/quote";
 import { quotePayloadSchema } from "@/lib/quote-schema";
 import { isValidRegion } from "@/lib/regions-kr";
 import { hit } from "@/lib/rate-limit";
@@ -93,6 +93,8 @@ export async function submitQuote(_prev: SubmitQuoteState, formData: FormData): 
     paths.push(path);
   }
 
+  // 시험 번호(Phase 4h): 저장은 하되 공개 목록 · 통계 · 휴대폰 알림 · 메일 · 시트에서 뺀다. 메타 Lead 는 브라우저가 그대로 보낸다
+  const testRow = isTestPhone(p.phone);
   const row: QuoteRequestInsert = {
     service: p.service,
     clean_type: p.cleanType ?? null,
@@ -116,8 +118,8 @@ export async function submitQuote(_prev: SubmitQuoteState, formData: FormData): 
     message: p.message || null,
     image_paths: paths,
     consent_at: new Date().toISOString(),
-    // 격리된 로컬 e2e 서버의 시험 접수는 공개 목록에 보이지 않게
-    ...(contentNamespace() ? { visible_on_board: false } : {}),
+    // 격리된 로컬 e2e 서버의 접수와 시험 번호(010-0000-0000)의 접수는 공개 목록에 보이지 않게(Phase 4h)
+    ...(contentNamespace() || testRow ? { visible_on_board: false } : {}),
   };
 
   const { data: saved, error } = await supabase.from("quote_requests").insert(row).select("id").single();
@@ -126,6 +128,9 @@ export async function submitQuote(_prev: SubmitQuoteState, formData: FormData): 
     if (paths.length) await supabase.storage.from(REQUEST_BUCKET).remove(paths);
     return { status: "error", message: "접수를 저장하지 못했어요. 잠시 후 다시 시도해 주세요." };
   }
+
+  // 시험 번호는 시트 · 메일 · 휴대폰 알림 · '어디서 오셨나' 숫자 모두 건너뛴다
+  if (testRow) return { status: "success" };
 
   // 시트·메일은 응답 뒤에 처리한다. 실패해도 접수는 성공이다(기록해 두고 나중에 다시 시도).
   const id = saved.id;

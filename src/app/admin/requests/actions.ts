@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { assertAdmin } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { isTestPhone } from "@/lib/quote";
 import { STATUS_ORDER, type RequestStatus } from "@/types/database";
 import { sendTest, syncRequest, updateSheetStatus, type TestResult } from "@/lib/sync";
 
@@ -87,6 +88,11 @@ export async function toggleBoardVisibility(
   if (!idSchema.safeParse(id).success) return { ok: false, error: "잘못된 ID" };
 
   const supabase = createSupabaseAdminClient();
+  if (visible) {
+    // 시험 번호(010-0000-0000)의 접수는 홈페이지 목록에 보일 수 없다(Phase 4h — 공개 목록 뷰도 이 번호를 뺀다)
+    const { data: row } = await supabase.from("quote_requests").select("phone").eq("id", id).maybeSingle();
+    if (row && isTestPhone(row.phone)) return { ok: false, error: "시험 접수는 홈페이지 목록에 보이지 않습니다" };
+  }
   const { error } = await supabase
     .from("quote_requests")
     .update({ visible_on_board: visible })

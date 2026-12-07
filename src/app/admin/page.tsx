@@ -13,7 +13,7 @@ import { syncPending } from "@/lib/sync";
 import { assertAdmin } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { boardServiceLabel } from "@/lib/quote";
+import { boardServiceLabel, TEST_QUOTE_PHONE } from "@/lib/quote";
 import { formatScrollTime } from "@/lib/time";
 import { STATUS_LABEL, STATUS_ORDER, type RequestStatus } from "@/types/database";
 
@@ -46,31 +46,33 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
   // 관리자 화면을 열 때 밀린 시트·메일을 다시 보낸다(응답 뒤)
   after(() => syncPending().catch(() => undefined));
   const supabase = createSupabaseAdminClient();
+  // 시험 번호(010-0000-0000)의 접수는 대시보드의 숫자 · 목록에서 모두 뺀다(Phase 4h). 견적 신청 › '시험 접수 보기'에서만 보인다
+  const quotes = () => supabase.from("quote_requests");
   const [today, ...byStatus] = await Promise.all([
-    supabase.from("quote_requests").select("id", { count: "exact", head: true }).gte("created_at", kstTodayStartIso()),
-    ...STATUS_ORDER.map((s) => supabase.from("quote_requests").select("id", { count: "exact", head: true }).eq("status", s)),
+    quotes().select("id", { count: "exact", head: true }).neq("phone", TEST_QUOTE_PHONE).gte("created_at", kstTodayStartIso()),
+    ...STATUS_ORDER.map((s) => quotes().select("id", { count: "exact", head: true }).neq("phone", TEST_QUOTE_PHONE).eq("status", s)),
   ]);
   const since30 = daysAgoIso(30);
   const [services, { templates }, ua, recentRes, waitingRes, contactedRes] = await Promise.all([
     getServices(),
     getReplyTemplates(),
     headers().then((h) => h.get("user-agent") ?? ""),
-    supabase
-      .from("quote_requests")
+    quotes()
       .select("id, customer_name, sido, sigungu, service, clean_type, status, created_at")
+      .neq("phone", TEST_QUOTE_PHONE)
       .order("created_at", { ascending: false })
       .limit(8),
     // 연락 전(견적접수) — 오래된 것부터
-    supabase
-      .from("quote_requests")
+    quotes()
       .select("id, customer_name, phone, sido, sigungu, service, clean_type, area, preferred_date, created_at")
+      .neq("phone", TEST_QUOTE_PHONE)
       .eq("status", "pending")
       .order("created_at", { ascending: true })
       .limit(FIRST_CONTACT_ROWS),
     // 최근 30일에 들어와 연락한 문의(첫 연락까지 걸린 시간)
-    supabase
-      .from("quote_requests")
+    quotes()
       .select("created_at, first_contact_at")
+      .neq("phone", TEST_QUOTE_PHONE)
       .gte("created_at", since30)
       .not("first_contact_at", "is", null)
       .limit(1000),

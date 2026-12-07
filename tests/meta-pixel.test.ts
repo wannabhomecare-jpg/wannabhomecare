@@ -27,9 +27,9 @@ import {
   trackLead,
 } from "../src/lib/meta-pixel";
 
-const ID = "2368787560624367";
+const ID = "1038314261861352";
 
-test("기본값: 켬 · 대표님이 준 ID(16자리)", () => {
+test("기본값: 켬 · 워너비홈케어 홈페이지 데이터 세트 ID(16자리, Phase 4h)", () => {
   assert.deepEqual(DEFAULT_META_PIXEL, { enabled: true, id: ID });
   assert.ok(PIXEL_ID_RE.test(ID));
   assert.deepEqual(normalizeMetaPixel(null), DEFAULT_META_PIXEL);
@@ -40,7 +40,7 @@ test("기본값: 켬 · 대표님이 준 ID(16자리)", () => {
 test("ID 확인: 숫자 15 – 16자리만 · 스크립트 · 주소 · 글자 · 길이가 다르면 거부", () => {
   assert.deepEqual(checkPixelId("123456789012345"), { ok: true, id: "123456789012345" });
   assert.deepEqual(checkPixelId(` ${ID} `), { ok: true, id: ID });
-  assert.deepEqual(checkPixelId("2368-7875-6062-4367"), { ok: true, id: ID });
+  assert.deepEqual(checkPixelId("1038-3142-6186-1352"), { ok: true, id: ID });
   for (const bad of ["", "abc", "<script>fbq('init','1')</script>", "https://connect.facebook.net/en_US/fbevents.js", "12345678901234", "12345678901234567", "1e15", "２３６８７８７５６０６２４３６７"]) {
     assert.equal(checkPixelId(bad).ok, false, bad);
   }
