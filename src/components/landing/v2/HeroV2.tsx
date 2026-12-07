@@ -40,7 +40,8 @@ export async function HeroV2() {
       </div>
 
       <div className="mx-auto grid max-w-(--container-content) grid-cols-1 items-stretch lg:min-h-[540px] lg:grid-cols-[2fr_1fr]">
-        <div className="relative h-[86vw] max-h-[460px] min-h-[300px] overflow-hidden sm:h-[56vw] lg:h-auto lg:max-h-none">
+        {/* 태블릿(640 – 1023)은 460px 높이(폭의 56% 가 460px 보다 작아도) — 좁은 태블릿에서 글이 점 · 화살표와 겹치지 않게(Phase 4g) */}
+        <div className="relative h-[86vw] max-h-[460px] min-h-[300px] overflow-hidden sm:h-[56vw] sm:min-h-[460px] lg:h-auto lg:max-h-none">
           <HeroCarouselClient slides={slides} />
         </div>
 

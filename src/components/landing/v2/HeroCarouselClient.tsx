@@ -24,6 +24,17 @@ function frameStyle(s: HeroSlideData): CSSProperties {
 const IMG_FRAME =
   "object-cover [object-position:var(--pos-m)] [transform-origin:var(--org-m)] [transform:scale(var(--sc-m))] lg:[object-position:var(--pos-d)] lg:[transform-origin:var(--org-d)] lg:[transform:scale(var(--sc-d))]";
 
+/** 한국어 줄 바꿈: 낱말 가운데서 끊지 않고(keep-all), 줄 길이를 고르게(balance) — 한 마디만 다음 줄로 넘어가지 않게 */
+const WRAP = "[word-break:keep-all] [text-wrap:balance]";
+
+/**
+ * 굵은 한 줄(lead)과 아래 두 줄(slogan)은 같은 크기 · 같은 줄 간격이다. 위계는 굵기(800 · 600)로만 만든다(Phase 4g).
+ * 크기는 시안 hero-slides 의 제목 : 본문 비율(68.3px : 27.6px ≈ 2.5 : 1)로 정했다 — 제목 48 · 52 · 64px → 본문 19.2 · 20.8 · 25.6px.
+ * 휴대폰(제목 25.6px)은 비율대로면 10px 대라 읽기 어려워 13px(휴대폰 시안의 본문 12.7px 와 같은 크기)로 둔다.
+ * 글 길이에 따라 글자를 줄이는 자동 맞춤은 쓰지 않는다(관리자에서 문구를 바꿔도 크기는 그대로).
+ */
+const BODY = `text-[13px] leading-snug text-white sm:text-[1.2rem] lg:text-[1.3rem] lg:leading-relaxed xl:text-[1.6rem] ${WRAP}`;
+
 function SlidePhoto({ s, priority }: { s: HeroSlideData; priority: boolean }) {
   if (!s.image) {
     return (
@@ -129,7 +140,8 @@ export function HeroCarouselClient({ slides, intervalMs = 4000 }: Props) {
               {/* 넘김 점·화살표가 보이게 아래쪽 한 겹 */}
               <div aria-hidden className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-brand-950/80 to-transparent" />
 
-              <div className="absolute inset-0 flex flex-col justify-start px-4 pt-4 pb-9 sm:justify-center sm:px-10 sm:py-10 lg:px-14">
+              {/* 태블릿 · PC: 글 묶음은 가운데 정렬(시안). 아래는 점 · 화살표 자리(64px)를 비워 둔다 */}
+              <div className="absolute inset-0 flex flex-col justify-start px-4 pt-4 pb-9 sm:justify-center sm:px-10 sm:pt-8 sm:pb-16 lg:px-14">
                 <div className="flex max-w-[72%] flex-col items-start">
                   <ul className="flex flex-wrap gap-1.5 sm:gap-2">
                     {s.chips.map((c) => (
@@ -141,16 +153,16 @@ export function HeroCarouselClient({ slides, intervalMs = 4000 }: Props) {
                       </li>
                     ))}
                   </ul>
-                  <Title className="mt-2 text-[1.6rem] leading-[1.15] font-black tracking-tight text-white [text-shadow:0_2px_8px_rgb(0_0_0/0.35)] sm:mt-4 sm:text-5xl lg:text-[3.25rem] xl:text-[4rem]">
+                  <Title data-hero="title" className={`mt-2 text-[1.6rem] leading-[1.15] font-black tracking-tight text-white [text-shadow:0_2px_8px_rgb(0_0_0/0.35)] sm:mt-4 sm:text-5xl lg:text-[3.25rem] xl:text-[4rem] ${WRAP}`}>
                     <span className="block">{s.title1}</span>
                     {s.title2 && <span className="block text-brand-300">{s.title2}</span>}
                   </Title>
                   {s.lead && (
-                    <p className="mt-1.5 text-[13px] leading-snug font-extrabold text-white sm:mt-3 sm:text-lg lg:text-xl">
+                    <p data-hero="lead" className={`mt-1.5 font-extrabold sm:mt-3 ${BODY}`}>
                       {s.lead}
                     </p>
                   )}
-                  <p className="mt-1.5 text-[13px] leading-snug font-semibold text-white sm:mt-4 sm:text-lg lg:text-[1.375rem] lg:leading-relaxed">
+                  <p data-hero="slogan" className={`mt-1.5 font-semibold sm:mt-4 ${BODY}`}>
                     <span className="block">{s.slogan1}</span>
                     <span className="block">{s.slogan2}</span>
                   </p>
