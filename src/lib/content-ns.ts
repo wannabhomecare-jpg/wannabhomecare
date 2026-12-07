@@ -28,6 +28,15 @@ export function e2eProduction(env: Env = process.env): boolean {
   return contentNamespace(env) !== null && env.E2E_PRODUCTION?.trim() === "1";
 }
 
+/**
+ * 격리 서버에서만: 메타 픽셀의 늦은 로딩 · Lead · fbclid 를 시험하려고 E2E_PIXEL=1 로 띄운다(Phase 4g).
+ * 이때도 메타 코드 · 메타 주소는 쓰지 않는다 — 시험 ID 와 가짜 라이브러리 주소(시험 브라우저가 가로챈다)만 쓰고,
+ * 시험 브라우저가 표시(window.__E2E_PIXEL__)를 세운 창에서만 돈다. Vercel 과 평소 로컬 서버에서는 값이 있어도 false.
+ */
+export function e2ePixel(env: Env = process.env): boolean {
+  return contentNamespace(env) !== null && env.E2E_PIXEL?.trim() === "1";
+}
+
 /** site_content 에서 실제로 읽고 쓰는 키: 격리 서버면 "e2e:<키>", 아니면 그대로 */
 export function contentKey(key: string, ns: string | null = contentNamespace()): string {
   return ns ? `${ns}:${key}` : key;

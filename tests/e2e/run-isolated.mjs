@@ -32,7 +32,7 @@ const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slic
 const PORT = Number(arg("port") || 3200);
 const BASE = `http://localhost:${PORT}`;
 const REPEAT = ["admin-repeat-content", "admin-repeat-requests", "admin-repeat-category-media", "admin-repeat-before-after", "admin-repeat-reviews", "admin-repeat-cases"];
-const ALL = ["quote-flow", "quote-area", "board-fill", "admin-content", "admin-media", "kirby-ba", "admin-category-media", "admin-alerts", "admin-leads", "source-stats", "admin-notice", "admin-cases", "admin-instagram", "admin-instagram-link", "admin-pixel", ...REPEAT];
+const ALL = ["quote-flow", "quote-area", "board-fill", "admin-content", "admin-media", "kirby-ba", "admin-category-media", "admin-alerts", "admin-leads", "source-stats", "admin-notice", "admin-cases", "admin-instagram", "admin-instagram-link", "admin-pixel", "pixel-late", ...REPEAT];
 const ONLY = (arg("only") || "").split(",").filter(Boolean);
 const TESTS = ONLY.length ? ONLY : ALL;
 for (const t of TESTS) if (!existsSync(`tests/e2e/${t}.mjs`)) throw new Error(`시험 파일 없음: ${t}`);
@@ -168,8 +168,9 @@ try {
 
   server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], {
     stdio: ["ignore", "ignore", "inherit"],
-    // E2E_PRODUCTION=1: 실시간 접수 목록 · 메타 픽셀을 오픈 단계 규칙으로 그린다(격리 서버에서만 듣는 값, Phase 4e)
-    env: { ...process.env, SITE_CONTENT_NS: NS, SYNC_DISABLED: "1", INSTAGRAM_FAKE_META: `http://127.0.0.1:${FAKE_PORT}`, E2E_PRODUCTION: "1" },
+    // E2E_PRODUCTION=1: 실시간 접수 목록을 오픈 단계 규칙으로 그린다(격리 서버에서만 듣는 값, Phase 4e)
+    // E2E_PIXEL=1: 픽셀 시험용 — 시험 ID · 가짜 라이브러리, 시험 브라우저가 표시를 세운 창에서만(Phase 4g, 메타 코드 · 메타 주소 0)
+    env: { ...process.env, SITE_CONTENT_NS: NS, SYNC_DISABLED: "1", INSTAGRAM_FAKE_META: `http://127.0.0.1:${FAKE_PORT}`, E2E_PRODUCTION: "1", E2E_PIXEL: "1" },
   });
   let up = false;
   for (let i = 0; i < 60 && !up; i++) {

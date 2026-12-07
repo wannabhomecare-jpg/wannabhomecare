@@ -3,7 +3,7 @@
  * 메타로 가는 이벤트(facebook.com/tr 등)는 브라우저에서 막고 센다 — 메타에는 이벤트가 닿지 않는다.
  * 방문 숫자(/api/visit)도 막는다. 메타 코드(fbevents.js)와 픽셀 설정 파일은 받는다(그래야 실리는지 본다).
  *
- *  1. 사람 브라우저(webdriver 끔 · 휴대폰 UA): 메인에 기본 코드(id="meta-pixel") · 자동 설정 끄기가 init 앞 · fbevents.js 받음
+ *  1. 사람 브라우저(webdriver 끔 · 휴대폰 UA): 메인에 메타 코드(script#meta-pixel → fbevents.js) · 그때 대기열이 자동 설정 끄기 → init → PageView(4g) · fbevents.js 받음
  *     · 첫 화면 PageView 1번 · id 가 관리자 값과 같음 · 사용자 정보(ud[...]) 없음
  *  2. 화면 이동(메뉴 링크 · 뒤로)마다 PageView 가 정확히 1번씩 는다 · 자동 이벤트(버튼 누름 등) 0
  *  3. 자동화 브라우저(webdriver 켬) · 봇 UA · 관리자 로그인 화면: 메타 코드 · 메타 요청 0
@@ -52,7 +52,17 @@ async function context(browser, opts = {}) {
     const u = r.url();
     if (/connect\.facebook\.net/.test(u)) loads.push(new URL(u).pathname);
   });
-  return { ctx, events, loads };
+  // (Phase 4g) 메타 코드를 받으러 갈 때 그 창의 fbq 대기열(공식 기본 코드의 대기열)을 적는다 — 자동 설정 끄기가 init 앞인지 본다
+  const queues = [];
+  await ctx.route("**/en_US/fbevents.js", async (r) => {
+    try {
+      queues.push(await r.request().frame().evaluate(() => (window.fbq?.queue ?? []).map((a) => Array.prototype.slice.call(a).map(String))));
+    } catch {
+      queues.push(null);
+    }
+    await r.continue();
+  });
+  return { ctx, events, loads, queues };
 }
 const pageViews = (events) => events.filter((e) => e.path.startsWith("/tr") && e.ev === "PageView");
 async function waitFor(fn, ms = 20000) {
@@ -67,7 +77,7 @@ async function waitFor(fn, ms = 20000) {
 const human = await chromium.launch({ args: ["--disable-blink-features=AutomationControlled"] });
 const robot = await chromium.launch();
 try {
-  const { ctx, events, loads } = await context(human, { userAgent: PHONE_UA });
+  const { ctx, events, loads, queues } = await context(human, { userAgent: PHONE_UA });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 160)));
@@ -77,9 +87,11 @@ try {
     assert.equal(await page.evaluate(() => navigator.webdriver), false);
     assert.ok(await waitFor(async () => pageViews(events).length >= 1), "PageView 가 오지 않음");
     await sleep(2500);
-    const code = await page.locator("script#meta-pixel").evaluate((s) => s.textContent ?? "");
-    const auto = code.indexOf(`fbq('set','autoConfig',false,'${ID}')`);
-    assert.ok(auto >= 0 && auto < code.indexOf(`fbq('init','${ID}')`), "자동 설정 끄기가 init 앞에 없음");
+    // Phase 4g: 대기열(fbq)은 화면이 뜨자마자, 메타 코드(script#meta-pixel → fbevents.js)는 늦게
+    const src = await page.locator("script#meta-pixel").getAttribute("src");
+    assert.ok(src?.endsWith("/en_US/fbevents.js"), `script#meta-pixel src ${src}`);
+    assert.ok(queues[0], "메타 코드를 받을 때 대기열을 읽지 못함");
+    assert.deepEqual(queues[0].slice(0, 3), [["set", "autoConfig", "false", ID], ["init", ID], ["track", "PageView"]], `대기열 ${JSON.stringify(queues[0])}`);
     assert.ok(loads.some((p) => p.endsWith("/fbevents.js")), "fbevents.js");
     const pv = pageViews(events);
     assert.equal(pv.length, 1, `첫 화면 PageView ${pv.length}번`);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { contentKey, contentNamespace, deletablePaths, TEST_NS } from "../src/lib/content-ns";
+import { contentKey, contentNamespace, deletablePaths, e2ePixel, TEST_NS } from "../src/lib/content-ns";
 
 // 실제 주소가 읽는 키(시험 전후로 한 글자도 바뀌면 안 되는 것)
 const REAL_KEYS = ["services", "before_after", "review_captures", "live_board", "hero_slides", "promise_section", "category_text:clean", "category_media:aircon"];
@@ -42,4 +42,11 @@ test("시험 격리: 격리 서버는 실제 키의 값이 쓰는 사진 파일�
   assert.deepEqual(deletablePaths(want, rows, "e2e"), ["category/clean/test-1.webp", "before-after/clean/test-2.webp"]);
   // 격리 서버가 아니면 예전과 똑같이 모두
   assert.deepEqual(deletablePaths(want, rows, null), want);
+});
+
+test("픽셀 시험 모드(Phase 4g): 격리 서버 + E2E_PIXEL=1 일 때만 · Vercel 에서는 값이 있어도 아님", () => {
+  assert.equal(e2ePixel({ SITE_CONTENT_NS: "e2e", E2E_PIXEL: "1" }), true);
+  assert.equal(e2ePixel({ SITE_CONTENT_NS: "e2e" }), false);
+  assert.equal(e2ePixel({ E2E_PIXEL: "1" }), false);
+  assert.equal(e2ePixel({ SITE_CONTENT_NS: "e2e", E2E_PIXEL: "1", VERCEL: "1" }), false);
 });

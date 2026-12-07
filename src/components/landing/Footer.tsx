@@ -7,8 +7,8 @@ import { BUSINESS } from "@/lib/business";
 import { getSectionVisibility } from "@/lib/visibility";
 import { getChannels, getMetaPixelSettings } from "@/lib/site-content";
 import { SITE_STAGE, siteConfig } from "@/lib/env";
-import { contentNamespace } from "@/lib/content-ns";
-import { pixelIdForPage } from "@/lib/meta-pixel";
+import { contentNamespace, e2ePixel } from "@/lib/content-ns";
+import { pixelIdForPage, TEST_PIXEL_ID } from "@/lib/meta-pixel";
 import { MetaPixel } from "@/components/common/MetaPixel";
 import { channelLinks } from "@/lib/notice";
 import { CASES_PATH, CASES_TITLE } from "@/lib/cases";
@@ -27,7 +27,9 @@ export async function Footer({ withAdminValues = true }: { withAdminValues?: boo
     withAdminValues ? getMetaPixelSettings() : Promise.resolve(null),
   ]);
   // 메타 픽셀(Phase 4e): 공개 화면의 푸터에만 싣는다(관리자 화면에는 푸터가 없다). 오픈 단계 · 격리 서버가 아님 · 켬 · 맞는 ID 일 때만
-  const pixelId = pixel ? pixelIdForPage({ stage: SITE_STAGE, isolated: contentNamespace() !== null, settings: pixel }) : null;
+  // 격리 서버 시험(E2E_PIXEL=1, Phase 4g)은 시험 ID · 가짜 라이브러리로만(메타 코드 · 메타 주소 0)
+  const testPixel = withAdminValues && e2ePixel();
+  const pixelId = testPixel ? TEST_PIXEL_ID : pixel ? pixelIdForPage({ stage: SITE_STAGE, isolated: contentNamespace() !== null, settings: pixel }) : null;
   const phone = BUSINESS.contact.phone;
   const menu = [
     { href: "/#services", label: "서비스 안내" },
@@ -111,7 +113,7 @@ export async function Footer({ withAdminValues = true }: { withAdminValues?: boo
         <p className="mt-6 text-xs text-brand-200">COPYRIGHT © {BUSINESS.legalName}. ALL RIGHTS RESERVED.</p>
         <p className="mt-3 text-xs text-brand-200">일부 이미지는 AI로 제작한 연출 이미지입니다.</p>
       </Container>
-      {pixelId && <MetaPixel id={pixelId} siteHost={new URL(siteConfig.url).hostname.toLowerCase().replace(/^www\./, "")} />}
+      {pixelId && <MetaPixel id={pixelId} siteHost={new URL(siteConfig.url).hostname.toLowerCase().replace(/^www\./, "")} test={testPixel || undefined} />}
     </footer>
   );
 }
