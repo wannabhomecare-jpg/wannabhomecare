@@ -38,7 +38,7 @@
 | 6 | Vercel `wannabhomecare` 에 환경변수 등록(서버 값 3개 Sensitive), 프레임워크 Next.js, `/version.json`, `phase-1` → main fast-forward | e02dbca |
 | 7 | 시안·기반 화면과 대조, 히어로 사진 기준점 조정, 접근성·성능 수정, 화면 점검 스크립트 | e8850f2 |
 
-## 지운 노모어누수 고유 정보
+## 지운 기반 사이트 고유 정보
 
 | 어디 | 무엇 | 처리 |
 | --- | --- | --- |
