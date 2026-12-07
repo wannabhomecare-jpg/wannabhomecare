@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { execSync } from "node:child_process";
 import {
   advanceDemoStatus,
   BOARD_HEAD,
@@ -229,7 +230,8 @@ test("4g 흐름: 실제 줄은 맨 위에 고정(흐름 창에 실제 줄 없음
 });
 
 test("4g 흐름: 간격 3초 안팎 · 실제 접수 15초마다 · 멈추는 조건(마우스 · 동작 줄이기 · 화면 밖 · 탭 숨김 · 예시 칸 없음)", () => {
-  assert.ok(FLOW_INTERVAL_MS >= 2500 && FLOW_INTERVAL_MS <= 3500, `${FLOW_INTERVAL_MS}`);
+  // 2026-12-07 팀장님 요청으로 3초 → 2초
+  assert.ok(FLOW_INTERVAL_MS >= 1500 && FLOW_INTERVAL_MS <= 2500, `${FLOW_INTERVAL_MS}`);
   assert.ok(FLOW_SLIDE_MS < FLOW_INTERVAL_MS);
   assert.equal(REFRESH_MS, 15_000);
   const go = { hovered: false, reducedMotion: false, onScreen: true, tabHidden: false, demoSlots: 7 };
@@ -243,4 +245,22 @@ test("4g 흐름: 간격 3초 안팎 · 실제 접수 15초마다 · 멈추는 �
   // 흐름은 transform 만 움직인다(줄 높이는 그대로 — 화면이 밀리지 않게)
   assert.match(ui, /translateY\(-\$\{100 \/ \(demoSlots \+ 1\)\}%\)/);
   assert.match(ui, /flowStopped\(\{ hovered, reducedMotion: reduced, onScreen, tabHidden, demoSlots \}\)/);
+});
+
+test("시연 화면(2026-12-07): '예시' 글자 없는 움직임은 관리자 시연 화면에서만 — 공개 화면은 쓰지 않는다", () => {
+  const ui = readFileSync("src/components/landing/v2/LiveStatusTableClient.tsx", "utf8");
+  // 시연 모드는 실제 접수를 읽지 않고, 공개 목록의 안내 줄 · 칩 규칙을 바꾸지 않는다
+  assert.match(ui, /const lively = preview \|\| showcase;/);
+  assert.match(ui, /\{!showcase && \(preview \|\| shownDemo\) && \(/);
+  // 공개 화면(메인 첫 화면)은 showcase 를 넘기지 않는다
+  const hero = readFileSync("src/components/landing/v2/HeroV2.tsx", "utf8");
+  assert.ok(!/showcase/.test(hero), "메인이 시연 모드를 씀");
+  // 시연 화면은 관리자 확인 뒤에만, 실제 접수가 아니라는 안내와 함께
+  const demo = readFileSync("src/app/admin/live-board/demo/page.tsx", "utf8");
+  assert.match(demo, /await assertAdmin\(\);/);
+  assert.match(demo, /실제 접수가 아닙니다/);
+  assert.match(demo, /buildDemoRows\(/);
+  // 시연 모드를 쓰는 곳은 이 화면 하나뿐
+  const users = execSync("grep -rl 'showcase' src --include=*.tsx --include=*.ts").toString().trim().split("\n").sort();
+  assert.deepEqual(users, ["src/app/admin/live-board/demo/page.tsx", "src/components/landing/v2/LiveStatusTableClient.tsx"]);
 });

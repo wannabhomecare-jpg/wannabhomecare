@@ -35,9 +35,14 @@ export const STATUS_INTERVAL_MS = 1_500;
 export const NEW_BADGE_MS = 2_000;
 /** production 실제 접수를 다시 읽는 간격(Phase 4g: 60초 → 15초) */
 export const REFRESH_MS = 15_000;
-/** production 예시 줄 묶음이 한 줄씩 위로 흐르는 간격(Phase 4g, 3초 안팎)과 한 줄 올라가는 데 걸리는 시간 */
-export const FLOW_INTERVAL_MS = 3_000;
-export const FLOW_SLIDE_MS = 700;
+/**
+ * production 예시 줄 묶음이 한 줄씩 위로 흐르는 간격과 한 줄 올라가는 데 걸리는 시간.
+ * Phase 4g 는 3초 · 0.7초였다. 2026-12-07 팀장님 요청으로 조금 더 빠르게(2초 · 0.6초).
+ */
+export const FLOW_INTERVAL_MS = 2_000;
+export const FLOW_SLIDE_MS = 600;
+/** 관리자 시연 화면(/admin/live-board/demo)에서 새 줄이 들어오는 간격 — 공개 화면에는 쓰지 않는다 */
+export const SHOWCASE_ROW_INTERVAL_MS = 1_800;
 
 const OFFSETS = [
   { weight: 10, min: 10_000, max: 50_000 },

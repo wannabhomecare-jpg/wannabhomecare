@@ -18,6 +18,7 @@ import {
   realRows,
   REFRESH_MS,
   ROW_INTERVAL_MS,
+  SHOWCASE_ROW_INTERVAL_MS,
   STATUS_INTERVAL_MS,
   type BoardRow,
 } from "@/lib/live-board";
@@ -31,6 +32,12 @@ type Props = {
   rows?: number;
   /** production · 예시 줄 켬: 그날의 예시 줄 전체 순서(흐름, Phase 4g). 없으면 예시 줄이 흐르지 않는다 */
   demoCycle?: BoardRow[];
+  /**
+   * 관리자 시연 화면 전용(/admin/live-board/demo, 2026-12-07): 실제 접수가 이어질 때의 모습을 보여 준다.
+   * 줄이 맨 위로 들어오고(NEW · '방금') 상태가 넘어가며 '예시' 글자가 없다. 실제 접수를 읽지 않는다.
+   * 공개 화면(메인)은 이 값을 넘기지 않는다 — 방문자에게는 예시 줄이 늘 '예시' 표시와 함께 보인다.
+   */
+  showcase?: boolean;
 };
 
 function usePrefersReducedMotion() {
@@ -135,10 +142,12 @@ function Row({ item, preview, now, justAdded, statusChanged, incoming, first }: 
  * - production(Phase 4e · 4g):
  *   - 실제 줄은 맨 위에 고정이고 흐르지 않는다. 실제 시각 · 실제 상태 그대로(10분 안이면 NEW). 15초마다 다시 읽는다(탭이 숨겨져 있으면 쉰다).
  *   - 예시 줄은 그 아래 남는 칸에만, 시각 대신 '예시'. NEW · '방금' · 상태 바뀜 없음.
- *     예시 줄 묶음은 3초마다 한 줄씩 위로 부드럽게 올라가고, 맨 아래에 그날 순서의 다음 예시 줄이 들어온다(한 화면에 같은 줄 두 번 없음).
+ *     예시 줄 묶음은 2초마다 한 줄씩 위로 부드럽게 올라가고, 맨 아래에 그날 순서의 다음 예시 줄이 들어온다(한 화면에 같은 줄 두 번 없음).
  *     마우스를 올림 · 동작 줄이기 · 화면 밖 · 탭 숨김이면 흐르지 않는다. 줄 높이는 그대로라 화면이 밀리지 않는다(transform 만 움직인다).
  */
-export function LiveStatusTableClient({ initial, preview, live: initialLive, rows = 8, demoCycle = [] }: Props) {
+export function LiveStatusTableClient({ initial, preview, live: initialLive, rows = 8, demoCycle = [], showcase = false }: Props) {
+  // 줄이 맨 위로 들어오는 움직임을 쓰는가(미리보기 단계 · 관리자 시연 화면)
+  const lively = preview || showcase;
   const pool = useRef(initial);
   const cursor = useRef(rows % Math.max(initial.length, 1));
   const rootRef = useRef<HTMLDivElement>(null);
@@ -155,13 +164,13 @@ export function LiveStatusTableClient({ initial, preview, live: initialLive, row
   const onScreen = useOnScreen(rootRef);
   const stopped = hovered || reduced;
 
-  const flowMode = !preview && demoCycle.length > 0;
+  const flowMode = !lively && demoCycle.length > 0;
   const demoSlots = flowMode ? Math.max(0, rows - reals.length) : 0;
   const flowing = flowMode && !flowStopped({ hovered, reducedMotion: reduced, onScreen, tabHidden, demoSlots });
 
   // preview: 맨 위에 예시 한 줄
   useEffect(() => {
-    if (!preview || stopped || pool.current.length <= rows) return;
+    if (!lively || stopped || pool.current.length <= rows) return;
     const t = setInterval(() => {
       const idx = cursor.current % pool.current.length;
       const candidate = pool.current[idx];
@@ -176,13 +185,13 @@ export function LiveStatusTableClient({ initial, preview, live: initialLive, row
       setJustAddedId(fresh.id);
       setVisible((prev) => [fresh, ...prev].slice(0, rows));
       setTimeout(() => setJustAddedId(null), NEW_BADGE_MS);
-    }, ROW_INTERVAL_MS);
+    }, showcase ? SHOWCASE_ROW_INTERVAL_MS : ROW_INTERVAL_MS);
     return () => clearInterval(t);
-  }, [stopped, preview, rows]);
+  }, [stopped, lively, showcase, rows]);
 
   // preview: 예시 행만 상태를 넘긴다(견적접수 → 상담진행)
   useEffect(() => {
-    if (!preview || stopped) return;
+    if (!lively || stopped) return;
     const t = setInterval(() => {
       let picked: string | null = null;
       setVisible((prev) => {
@@ -198,9 +207,9 @@ export function LiveStatusTableClient({ initial, preview, live: initialLive, row
       }
     }, STATUS_INTERVAL_MS);
     return () => clearInterval(t);
-  }, [preview, stopped]);
+  }, [lively, stopped]);
 
-  // production: 예시 줄 흐름 — 3초마다 한 줄 올라가고(0.7초), 다 올라가면 창을 한 줄 내린다
+  // production: 예시 줄 흐름 — 2초마다 한 줄 올라가고(0.6초), 다 올라가면 창을 한 줄 내린다
   useEffect(() => {
     if (!flowing) return;
     let slide: ReturnType<typeof setTimeout> | null = null;
@@ -226,7 +235,7 @@ export function LiveStatusTableClient({ initial, preview, live: initialLive, row
   // production: 15초마다 실제 접수를 다시 읽는다 — 서버가 준 최신 실제 줄이 맨 위(실제 시각 · 상태 그대로). 탭이 숨겨져 있으면 쉬고, 돌아오면 바로 읽는다
   const pausedRead = useRef(false);
   useEffect(() => {
-    if (preview) return;
+    if (lively) return;
     if (tabHidden) {
       pausedRead.current = true;
       return;
@@ -255,11 +264,11 @@ export function LiveStatusTableClient({ initial, preview, live: initialLive, row
       alive = false;
       clearInterval(t);
     };
-  }, [preview, rows, tabHidden]);
+  }, [lively, rows, tabHidden]);
 
   const now = new Date();
   const shownDemo = flowMode ? demoSlots > 0 : visible.some((r) => r.demo);
-  const listLabel = preview ? "견적 접수 목록(예시)" : shownDemo ? "최근 견적 접수 목록(예시 포함)" : "최근 견적 접수 목록";
+  const listLabel = showcase ? "견적 접수 목록(시연)" : preview ? "견적 접수 목록(예시)" : shownDemo ? "최근 견적 접수 목록(예시 포함)" : "최근 견적 접수 목록";
   // 흐름 창: 보이는 예시 칸 + 아래에서 들어오는 한 줄
   const flowRows = flowMode && demoSlots > 0 ? demoWindow(demoCycle, offset, demoSlots + 1) : [];
   const flowStyle = { "--k": String(demoSlots), flex: `${demoSlots} 1 0%` } as CSSProperties;
@@ -270,7 +279,7 @@ export function LiveStatusTableClient({ initial, preview, live: initialLive, row
   };
 
   return (
-    <div ref={rootRef} className="flex h-full flex-col overflow-hidden bg-white" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+    <div ref={rootRef} className="flex h-full flex-col overflow-hidden bg-white" data-board-showcase={showcase ? "true" : undefined} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
       <div
         className="relative z-10 flex shrink-0 items-center gap-2.5 border-b border-slate-200 bg-brand-50 px-4 py-3 sm:px-5"
         data-board-head={live ? "live" : "recent"}
@@ -284,7 +293,7 @@ export function LiveStatusTableClient({ initial, preview, live: initialLive, row
         ) : (
           <span className="text-sm font-bold text-brand-900 sm:text-[15px]">{BOARD_HEAD.recent}</span>
         )}
-        {(preview || shownDemo) && (
+        {!showcase && (preview || shownDemo) && (
           <span
             className="ml-auto rounded-full border border-brand-600 bg-white px-2.5 py-0.5 text-xs font-bold text-brand-700"
             data-board-demo-chip
@@ -328,7 +337,7 @@ export function LiveStatusTableClient({ initial, preview, live: initialLive, row
             <Row
               key={item.id}
               item={item}
-              preview={preview}
+              preview={lively}
               now={now}
               justAdded={item.id === justAddedId}
               statusChanged={item.id === changedRowId}
@@ -338,7 +347,7 @@ export function LiveStatusTableClient({ initial, preview, live: initialLive, row
         )}
       </div>
 
-      {!preview && shownDemo && (
+      {!lively && shownDemo && (
         <p className="relative z-10 shrink-0 border-t border-slate-100 bg-white px-4 py-2 text-[11px] leading-snug text-slate-600 sm:px-5 sm:text-xs" data-board-note>
           {BOARD_NOTE}
         </p>

@@ -43,6 +43,12 @@ export default async function AdminLiveBoardPage() {
           <li>지금 단계: {SITE_STAGE === "preview" ? "미리보기 — 예시 행을 '예시' 표시와 함께 보여 줍니다." : "오픈 — 실제 접수를 맨 위에 보여 줍니다."}</li>
           <li>목록에는 가린 이름과 시/구, 서비스, 상태, 접수 시각만 보입니다.</li>
         </ul>
+        <p className="mt-4 text-sm">
+          <Link href="/admin/live-board/demo" className="font-bold text-brand-700 underline" data-board-demo-link>
+            시연 화면 보기
+          </Link>
+          <span className="text-slate-600"> — 실제 견적이 이어서 들어올 때의 모습(관리자만 봅니다)</span>
+        </p>
       </section>
 
       <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="board-fill-title">

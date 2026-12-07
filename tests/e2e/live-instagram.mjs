@@ -5,7 +5,7 @@
  *    있으면 3 · 6 · 9칸 · 사진은 우리 저장소(site-media/instagram/) · 링크는 instagram.com 새 창 ·
  *    방문자 브라우저가 인스타그램 · 페이스북으로 보내는 요청 0 (DB 는 서버 키로 읽기만 한다)
  *  - POST /api/instagram/sync: CRON_SECRET 없이 401
- *  - /api/instagram/callback: 인자 없이 '설정용 주소' 한 줄(noindex) · 틀린 state 는 400 이고 아무것도 저장하지 않는다
+ *  - /api/instagram/callback: 인자 없이 '설정용 주소' 한 줄(noindex) · 틀린 state 는 400 이고 아무것도 저장하지 않는다(연결 시도 기록도 늘지 않는다, Phase 4g)
  *  - /api/instagram/connect: 로그인 없이 401
  *  - LIVE_IG_CONNECT=1 이고 ADMIN_PASSWORD 가 있으면: 관리자 › 인스타그램 화면 상태, 로그인 뒤 [연결하기] 주소가
  *    메타 로그인 화면(client_id · config_id · redirect_uri · response_type · state)으로 가는지(따라가지 않는다).
@@ -146,8 +146,14 @@ try {
     return "401 · 401";
   });
 
-  await check("/api/instagram/callback: 인자 없이 안내 한 줄(noindex) · 틀린 state 400 · 저장 없음", async () => {
+  await check("/api/instagram/callback: 인자 없이 안내 한 줄(noindex) · 틀린 state 400 · 저장 없음 · 연결 시도 기록 그대로", async () => {
     const before = await expected();
+    const events = async () => {
+      if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return null;
+      const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+      return (await sb.from("instagram_connect_events").select("id", { count: "exact", head: true }).eq("is_test", false)).count;
+    };
+    const e0 = await events();
     const bare = await fetch(bust("/api/instagram/callback"));
     const html = await bare.text();
     assert(bare.status === 200 && html.includes("인스타그램 연결 설정용 주소입니다.") && (bare.headers.get("x-robots-tag") ?? "").includes("noindex"), `인자 없음 ${bare.status}`);
@@ -156,7 +162,9 @@ try {
     assert(wrong.status === 400 && (await wrong.text()).includes("연결 정보가 맞지 않습니다"), `틀린 state ${wrong.status}`);
     const after = await expected();
     assert(JSON.stringify(before) === JSON.stringify(after), "상태가 바뀜");
-    return "200 noindex · 400 · 연결 · 게시물 그대로";
+    const e1 = await events();
+    assert(e0 === e1, `연결 시도 기록이 늘어남 ${e0} → ${e1}`);
+    return `200 noindex · 400 · 연결 · 게시물 그대로 · 기록 ${e0 ?? "못 읽음"} → ${e1 ?? "못 읽음"}`;
   });
 
   await check("/api/instagram/connect: 로그인 없이 401(메타로 보내지 않음)", async () => {
