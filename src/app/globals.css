@@ -142,6 +142,26 @@ html[data-board-shoot] [data-board-note] {
   animation: board-row-in 2.2s ease-out;
 }
 
+/* 실시간 접수 티커(LiveStatusTicker): 새 줄이 맨 위로 미끄러져 들어온다(slide-down + fade-in) */
+@keyframes ticker-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+[data-ticker-row-in="true"] {
+  animation: ticker-row-in var(--ticker-slide, 450ms) ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-ticker-row-in="true"] {
+    animation: none;
+  }
+}
+
 /* 실시간 목록: 상태가 넘어갈 때 */
 @keyframes statusChangeFlash {
   0% {

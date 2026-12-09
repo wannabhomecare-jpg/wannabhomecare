@@ -137,13 +137,6 @@ function Row({ item, preview, now, justAdded, statusChanged, incoming, first }: 
       NEW
     </span>
   );
-  const when: ReactNode = demoRow ? (
-    <span className="inline-flex items-center rounded bg-slate-100 px-1.5 py-px text-[11px] font-bold text-slate-600" data-board-demo-tag>
-      예시
-    </span>
-  ) : (
-    <ScrollTime date={item.created_at} variant={item.time_variant} />
-  );
   return (
     <div
       role="listitem"

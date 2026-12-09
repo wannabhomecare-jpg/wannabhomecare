@@ -13,7 +13,7 @@ export function StatusBadge({ status, className = "" }: { status: RequestStatus;
     <span
       className={`inline-flex items-center justify-center rounded-full px-2.5 py-1 text-xs font-bold whitespace-nowrap ${STYLE[status]} ${className}`}
     >
-      {STATUS_LABEL[status]}
+      {STATUS_LABEL[status]}  
     </span>
   );
 }
