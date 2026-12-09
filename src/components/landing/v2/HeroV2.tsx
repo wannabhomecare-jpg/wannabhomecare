@@ -24,7 +24,8 @@ export async function HeroV2() {
   ]);
 
   const stage = e2eProduction() ? "production" : SITE_STAGE;
-  const plan = planBoard({ stage, enabled: settings.enabled, fillDemo: settings.fillDemo, real, now: new Date() });
+  const now = new Date();
+  const plan = planBoard({ stage, enabled: settings.enabled, real, now });
   const phone = BUSINESS.contact.phone;
   const kakao = BUSINESS.contact.kakao;
 
@@ -54,6 +55,7 @@ export async function HeroV2() {
                 rows={BOARD_ROWS}
                 demoCycle={plan.demoCycle}
                 allReals={plan.reals}
+                serverNow={now.getTime()}
               />
             ) : (
               <QuoteStartCard services={services.filter((s) => s.inQuoteFirst)} />

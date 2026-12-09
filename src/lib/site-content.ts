@@ -150,12 +150,12 @@ export const DEFAULT_PROMISE: PromiseSectionData = {
   ],
 };
 
-export const DEFAULT_LIVE_BOARD: LiveBoardSettings = { enabled: true, fillDemo: true };
+export const DEFAULT_LIVE_BOARD: LiveBoardSettings = { enabled: true };
 
-/** 저장된 값이 모자라거나 이상해도 화면이 쓸 수 있게(값이 없는 칸은 기본값: 켬) */
+/** 저장된 값이 모자라거나 이상해도 화면이 쓸 수 있게(값이 없는 칸은 기본값: 켬). 예전에 저장된 fillDemo(예시 줄 스위치, 2026-12-09 에 없앰)는 읽지 않는다 */
 export function normalizeLiveBoard(v: unknown): Required<LiveBoardSettings> {
   const o = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
-  return { enabled: o.enabled !== false, fillDemo: o.fillDemo !== false };
+  return { enabled: o.enabled !== false };
 }
 
 // ============================================================

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ScrollTime } from "@/components/ui/ScrollTime";
 import {
@@ -25,7 +25,19 @@ type Props = {
   demoCycle?: BoardRow[];
   allReals?: BoardRow[];
   showcase?: boolean;
+  /** 서버가 이 목록을 그린 시각(ms). 붙기 전(하이드레이션 첫 화면)의 NEW 를 서버 HTML 과 같게 정하는 데 쓴다 */
+  serverNow?: number;
 };
+
+const noopSubscribe = () => () => {};
+/** 서버 HTML · 하이드레이션 첫 화면에서는 false, 붙은 뒤에는 true(useSyncExternalStore 의 서버 값 · 브라우저 값) */
+function useHydrated() {
+  return useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false,
+  );
+}
 
 function usePrefersReducedMotion() {
   const [reduced, setReduced] = useState(false);
@@ -124,7 +136,7 @@ function Row({
   );
 }
 
-export function LiveStatusTableClient({ initial, live: initialLive, rows = 8, demoCycle, allReals }: Props) {
+export function LiveStatusTableClient({ initial, live: initialLive, rows = 8, demoCycle, allReals, serverNow }: Props) {
   const initialPool = demoCycle && demoCycle.length > 0 ? demoCycle : initial;
   const pool = useRef<BoardRow[]>(initialPool);
   const cursor = useRef(rows % Math.max(initialPool.length, 1));
@@ -226,7 +238,10 @@ export function LiveStatusTableClient({ initial, live: initialLive, rows = 8, de
     };
   }, [rows, tabHidden, onScreen]);
 
-  const now = new Date();
+  // NEW 는 시각(now)으로 정한다. 서버 HTML 은 서버가 그린 시각으로 만들어졌으므로, 붙기 전(하이드레이션 첫 화면)에는 같은 시각(serverNow)으로 그려야 어긋나지 않는다.
+  // 브라우저 시각을 쓰면 캐시된 HTML 이 묵었을 때 NEW 가 있던 줄(10분 경계 근처)이 달라져 React 가 목록을 다시 그린다(하이드레이션 오류 418). 붙은 뒤에는 지금 시각이다
+  const hydrated = useHydrated();
+  const now = hydrated || serverNow === undefined ? new Date() : new Date(serverNow);
 
   return (
     <div

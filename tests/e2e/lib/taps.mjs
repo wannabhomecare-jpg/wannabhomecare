@@ -5,7 +5,6 @@
  *  - 글 속 링크(문장 안의 링크)는 높이 기준에서 뺀다(WCAG 2.5.8 의 글 속 예외)
  *  - 체크 상자 · 라디오는 둘러싼 label 의 높이로 잰다
  *  - 모양은 그대로 두고 ::before · ::after(absolute)로 누르는 곳을 넓힌 것(동그란 스위치)은 넓힌 높이로 잰다
- *  - 촬영용 보기(board-shoot)는 이번 단계에서 고치지 않으므로(지시) 기준에서 빼고 몇 개인지만 센다
  */
 export const MIN_TAP = 44;
 export const FAIL_TAP = 40;
@@ -51,11 +50,6 @@ export function smallTaps(min) {
     if (seen.has(target)) continue;
     seen.add(target);
     if (inText(el)) continue;
-    // 촬영용 보기(board-shoot)는 이번 단계에서 고치지 않는다(지시) — 따로 센다
-    if (el.closest("[data-board-shoot-state]")) {
-      window.__tapShoot = (window.__tapShoot ?? 0) + 1;
-      continue;
-    }
     const box = target.getBoundingClientRect();
     if (box.width === 0 || box.height === 0) continue;
     // 모양은 그대로 두고 ::before · ::after(absolute)로 누르는 곳을 넓힌 것은 넓힌 높이로 잰다
@@ -79,19 +73,17 @@ export function smallTaps(min) {
   return out;
 }
 
-/** 화면 하나를 잰다: 가로 넘침 · 낮은 것 · 촬영용 보기 개수 */
+/** 화면 하나를 잰다: 가로 넘침 · 낮은 것 */
 export async function measureTaps(page, dump) {
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   if (dump) await page.evaluate(() => (window.__tapDump = []));
-  await page.evaluate(() => (window.__tapShoot = 0));
   const small = await page.evaluate(smallTaps, MIN_TAP);
-  const shoot = await page.evaluate(() => window.__tapShoot);
   const detail = dump ? await page.evaluate(() => window.__tapDump) : null;
   const tiny = small.filter((x) => Number(x.match(/×(\d+)\)$/)?.[1] ?? 0) < FAIL_TAP);
-  return { over, small, tiny, shoot, detail };
+  return { over, small, tiny, detail };
 }
 
 /** 표 한 줄의 값 */
-export function tapCell({ over, small, tiny, shoot }) {
-  return `가로 넘침 ${Math.max(0, over)} · ${FAIL_TAP}px 보다 낮은 것 ${tiny.length} · 40–43px ${small.length - tiny.length}${small.length ? ` — ${small.slice(0, 6).join(", ")}` : ""}${shoot ? ` · 촬영용 보기 ${shoot}개는 고치지 않아 빼고 셈` : ""}`;
+export function tapCell({ over, small, tiny }) {
+  return `가로 넘침 ${Math.max(0, over)} · ${FAIL_TAP}px 보다 낮은 것 ${tiny.length} · 40–43px ${small.length - tiny.length}${small.length ? ` — ${small.slice(0, 6).join(", ")}` : ""}`;
 }

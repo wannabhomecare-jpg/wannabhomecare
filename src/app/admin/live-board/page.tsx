@@ -10,10 +10,8 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { boardServiceLabel, isTestPhone } from "@/lib/quote";
 import { TestBadge } from "@/components/admin/TestBadge";
 import { formatDateYMD } from "@/lib/time";
-import { SITE_STAGE } from "@/lib/env";
-import { BOARD_ROWS, MIN_REAL_ROWS, planBoard } from "@/lib/live-board";
+import { BOARD_ROWS, planBoard, ROW_INTERVAL_MS } from "@/lib/live-board";
 import { LiveBoardToggle } from "./LiveBoardToggle";
-import { BoardShootToggle } from "./BoardShootToggle";
 import { ManualEntries } from "./ManualEntries";
 import type { RequestStatus } from "@/types/database";
 
@@ -36,10 +34,11 @@ export default async function AdminLiveBoardPage() {
   ]);
   const boardItems = mergeBoardItems([sources.site, sources.manual], { now, limit: 40 });
   const manualRows: ManualEntryRow[] = manualRes.data ?? [];
-  // 지금 메인에 보이는 줄(오픈 단계 규칙으로 센다)
-  const plan = planBoard({ stage: "production", enabled: true, fillDemo: settings.fillDemo, real: boardItems, now });
-  const shownReal = plan.mode === "list" ? plan.rows.filter((r) => !r.demo).length : 0;
-  const shownDemo = plan.mode === "list" ? plan.rows.filter((r) => r.demo).length : 0;
+  // 메인을 새로 열었을 때 처음 보이는 8줄을 센다. 티커 줄(화면용으로 만든 줄)도 demo=false 라서 demo 표시로는 실제 줄과 나뉘지 않는다 —
+  // 실제 줄은 plan.reals(실제 접수만 담긴 목록)로 세고, 나머지를 티커 줄로 센다
+  const plan = planBoard({ stage: "production", enabled: true, real: boardItems, now });
+  const shownReal = plan.mode === "list" ? Math.min(plan.reals.length, BOARD_ROWS) : 0;
+  const shownTicker = plan.mode === "list" ? Math.min(plan.rows.length, BOARD_ROWS) - shownReal : 0;
   const { data } = await supabase
     .from("quote_requests")
     .select("id, masked_name, sido, sigungu, service, clean_type, status, visible_on_board, created_at, phone")
@@ -57,9 +56,9 @@ export default async function AdminLiveBoardPage() {
       </header>
 
       <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <LiveBoardToggle initial={settings.enabled} kind="enabled" />
+        <LiveBoardToggle initial={settings.enabled} />
         <ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-slate-700">
-          <li>지금 단계: {SITE_STAGE === "preview" ? "미리보기 — 예시 행을 '예시' 표시와 함께 보여 줍니다." : "오픈 — 실제 접수를 맨 위에 보여 줍니다."}</li>
+          <li>목록에는 실제 접수와 티커 줄(화면용으로 만든 줄)이 함께 움직입니다.</li>
           <li>목록에는 가린 이름과 시/구, 서비스, 상태, 접수 시각만 보입니다.</li>
         </ul>
         <p className="mt-4 text-sm">
@@ -70,20 +69,16 @@ export default async function AdminLiveBoardPage() {
         </p>
       </section>
 
-      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="board-fill-title">
-        <h2 id="board-fill-title" className="sr-only">
-          예시 줄
+      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="board-counts-title">
+        <h2 id="board-counts-title" className="sr-only">
+          목록 구성
         </h2>
-        <LiveBoardToggle initial={settings.fillDemo} kind="fillDemo" />
-        <p className="mt-3 text-sm text-slate-700">
-          실제 접수가 {BOARD_ROWS}건보다 적을 때 빈 칸을 &apos;예시&apos; 표시 줄로 채웁니다. 끄면 실제 접수가 {MIN_REAL_ROWS}건 이상일 때만 목록이 보입니다.
-        </p>
-        <p className="mt-2 text-sm font-bold text-slate-900" data-board-counts={`${shownReal}/${shownDemo}`}>
-          지금 실제 {shownReal}건 · 예시 {shownDemo}줄
+        <p className="text-sm font-bold text-slate-900" data-board-counts={`${shownReal}/${shownTicker}`}>
+          지금 실제 {shownReal}건 · 티커 {shownTicker}줄
           {plan.mode === "start" && <span className="ml-1 font-normal text-slate-600">(목록 대신 &apos;견적 시작 카드&apos;)</span>}
         </p>
         <p className="mt-1 text-xs text-slate-600">
-          예시 줄은 시각 대신 &apos;예시&apos;로 보이고, NEW · 상태 바뀜 없이 실제 접수 아래에 놓입니다. 바꾸면 1분 안에 메인에 반영됩니다. (노출로 표시한 실제 요청 {visibleCount}건)
+          티커 줄은 실제 접수가 아니라 화면용으로 만든 줄이고, {ROW_INTERVAL_MS / 1000}초마다 맨 위로 들어옵니다. 위 숫자는 메인을 새로 열었을 때 처음 보이는 {BOARD_ROWS}줄입니다. (노출로 표시한 실제 요청 {visibleCount}건)
         </p>
       </section>
 
@@ -93,16 +88,8 @@ export default async function AdminLiveBoardPage() {
           실제 접수 직접 넣기
         </h2>
         <div className="mt-3">
-          <ManualEntries initial={manualRows} siteCount={sources.site.length} fillDemo={settings.fillDemo} nowIso={now.toISOString()} />
+          <ManualEntries initial={manualRows} siteCount={sources.site.length} nowIso={now.toISOString()} />
         </div>
-      </section>
-
-      {/* 촬영용 보기(2026-12-07 · 잠깐 기능): 이 브라우저에서만 메인 목록의 '예시' 표시를 숨긴다. 서버 값은 바꾸지 않는다 — src/lib/board-shoot.ts */}
-      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="board-shoot-title">
-        <h2 id="board-shoot-title" className="sr-only">
-          촬영용 보기
-        </h2>
-        <BoardShootToggle />
       </section>
 
       <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">

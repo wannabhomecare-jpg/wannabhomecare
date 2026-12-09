@@ -124,7 +124,6 @@ export type BoardPlan =
 export function planBoard(opts: {
   stage: "preview" | "production";
   enabled: boolean;
-  fillDemo?: boolean;
   real: QuoteBoardItem[];
   now: Date;
 }): BoardPlan {
@@ -146,7 +145,7 @@ export function planBoard(opts: {
   };
 }
 
-export function boardCountsLine(o: { site: number; manual: number; fillDemo: boolean; rows?: number }): string {
+export function boardCountsLine(o: { site: number; manual: number }): string {
   const n = o.site + o.manual;
   return `실제 접수 ${n}건(홈페이지 ${o.site} · 직접 넣은 ${o.manual}) · 실시간 티커 가동 중`;
 }

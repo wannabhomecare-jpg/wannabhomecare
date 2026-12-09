@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { execSync } from "node:child_process";
-import { runInNewContext } from "node:vm";
 import {
   advanceDemoStatus,
   BOARD_HEAD,
@@ -20,7 +19,6 @@ import {
   ROW_INTERVAL_MS,
   STATUS_INTERVAL_MS,
 } from "../src/lib/live-board";
-import { SHOOT_ATTR, SHOOT_KEY, SHOOT_MS, SHOOT_SCRIPT, shootUntil } from "../src/lib/board-shoot";
 import { DEMO_POOL } from "../src/data/live-board-demo";
 import { normalizeLiveBoard } from "../src/lib/site-content";
 import type { QuoteBoardItem } from "../src/types/database";
@@ -43,14 +41,14 @@ const COUNTS = [0, 1, 4, 5, 8, 12];
 /*
  * 2026-12-09: 목록은 '실제 줄 + 티커 줄' 한 가지로 그린다. 티커 줄은 buildDemoRows 가 만든 줄로,
  * 실제 줄과 같은 모양이다(demo=false · 10초~8시간 전 시각 · 나이에 따른 상태 · 새 줄은 1.5초마다 맨 위로).
- * 예전의 단계(preview · production) · 예시 줄 켬 · 끔 · 흐름 창 · 시연 · 촬영용 규칙은 화면이 더 이상 가르지 않는다.
+ * 예전의 단계(preview · production) · 흐름 창 · 시연 규칙은 화면이 더 이상 가르지 않는다. '예시 줄 함께 보이기' · '촬영용 보기' 스위치는 2026-12-09 에 없앴다.
  */
 
 test("목록 켬: 실제 줄이 최신순으로 맨 위, 그 아래에 그날의 티커 줄 전체(demo=false) — 줄 수는 자르지 않는다(보이는 8줄은 화면이 자른다)", () => {
   const ticker = buildDemoRows(now);
   for (const n of COUNTS) {
     const real = reals(n);
-    const plan = planBoard({ stage: "production", enabled: true, fillDemo: true, real, now });
+    const plan = planBoard({ stage: "production", enabled: true, real, now });
     assert.equal(plan.mode, "list", `${n}건`);
     if (plan.mode !== "list") continue;
     const want = [...real].sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -80,34 +78,33 @@ test("목록 켬: 실제 줄이 최신순으로 맨 위, 그 아래에 그날의
 test("LIVE 머리줄(2026-12-09): 24시간 안 실제 접수가 없어도 늘 켜진다 — 예전에는 24시간 안 실제 접수가 있을 때만", () => {
   for (const n of COUNTS)
     for (const recent of [true, false]) {
-      const plan = planBoard({ stage: "production", enabled: true, fillDemo: true, real: reals(n, recent), now });
+      const plan = planBoard({ stage: "production", enabled: true, real: reals(n, recent), now });
       assert.equal(plan.mode === "list" && plan.live, true, `${n}건 · 24시간 안 접수 ${recent}`);
     }
 });
 
-test("예시 줄 켬 · 끔과 단계(preview · production)는 목록을 바꾸지 않는다 — 실제 5건 미만이어도 목록(견적 시작 카드는 목록 끔일 때만)", () => {
+test("단계(preview · production)는 목록을 바꾸지 않는다 — 실제 5건 미만이어도 목록(견적 시작 카드는 목록 끔일 때만)", () => {
   for (const n of COUNTS) {
-    const base = planBoard({ stage: "production", enabled: true, fillDemo: true, real: reals(n), now });
+    const base = planBoard({ stage: "production", enabled: true, real: reals(n), now });
     assert.equal(base.mode, "list", `${n}건`);
-    for (const stage of ["production", "preview"] as const)
-      for (const fillDemo of [true, false, undefined])
-        assert.deepEqual(planBoard({ stage, enabled: true, fillDemo, real: reals(n), now }), base, `${n}건 · ${stage} · 예시 ${fillDemo}`);
+    assert.deepEqual(planBoard({ stage: "preview", enabled: true, real: reals(n), now }), base, `${n}건 · preview`);
   }
 });
 
-test("production · 목록 끔: 예시 켬 · 끔 모두 견적 시작 카드", () => {
+test("목록 끔: 실제 접수가 몇 건이든 견적 시작 카드", () => {
   for (const n of COUNTS)
-    for (const fillDemo of [true, false])
-      assert.equal(planBoard({ stage: "production", enabled: false, fillDemo, real: reals(n), now }).mode, "start", `${n}건 · 예시 ${fillDemo}`);
+    for (const stage of ["production", "preview"] as const)
+      assert.equal(planBoard({ stage, enabled: false, real: reals(n), now }).mode, "start", `${n}건 · ${stage}`);
 });
 
-test("저장 값: 예시 값이 없으면(예전 저장 값) 켬으로 본다 · 실제 접수가 없어도 목록이 그려진다(티커 줄만)", () => {
+test("저장 값: 값이 없으면 켬 · 예전에 저장된 예시 줄 값(fillDemo)은 읽지 않는다 · 실제 접수가 없어도 목록이 그려진다(티커 줄만)", () => {
   const plan = planBoard({ stage: "production", enabled: true, real: [], now });
   assert.equal(plan.mode, "list");
   assert.deepEqual(plan.mode === "list" ? plan.rows : null, buildDemoRows(now));
-  assert.deepEqual(normalizeLiveBoard({ enabled: true }), { enabled: true, fillDemo: true });
-  assert.deepEqual(normalizeLiveBoard({ enabled: false, fillDemo: false }), { enabled: false, fillDemo: false });
-  assert.deepEqual(normalizeLiveBoard(null), { enabled: true, fillDemo: true });
+  assert.deepEqual(normalizeLiveBoard({ enabled: true }), { enabled: true });
+  assert.deepEqual(normalizeLiveBoard({ enabled: false, fillDemo: false }), { enabled: false });
+  assert.deepEqual(normalizeLiveBoard({ fillDemo: false }), { enabled: true });
+  assert.deepEqual(normalizeLiveBoard(null), { enabled: true });
 });
 
 test("티커 줄: 같은 날 같은 줄 · 같은 순서 · 같은 상태 · 상태는 나이로 정해짐 · 시각은 10초~8시간 전 · 같은 줄 두 번 없음", () => {
@@ -239,6 +236,22 @@ test("메인 첫 화면은 계획의 줄 · 티커 줄 · 실제 줄 · LIVE 를
   assert.match(hero, /allReals=\{plan\.reals\}/);
 });
 
+test("하이드레이션: 붙기 전 첫 화면의 NEW 는 서버가 그린 시각으로 정한다(묵은 캐시 HTML 과 어긋나 React #418 이 나던 것)", () => {
+  // 서버(ISR)가 줄을 그린 시각 하나를 계획과 목록 부품에 함께 넘긴다
+  const hero = readFileSync("src/components/landing/v2/HeroV2.tsx", "utf8");
+  assert.match(hero, /const now = new Date\(\);/);
+  assert.match(hero, /real, now \}\)/);
+  assert.match(hero, /serverNow=\{now\.getTime\(\)\}/);
+  const demo = readFileSync("src/app/admin/live-board/demo/page.tsx", "utf8");
+  assert.match(demo, /serverNow=\{now\.getTime\(\)\}/);
+  // 목록 부품: 붙기 전(서버 값)에는 serverNow, 붙은 뒤에는 지금 시각. 렌더 때 브라우저 시각을 바로 쓰지 않는다
+  const ui = readFileSync("src/components/landing/v2/LiveStatusTableClient.tsx", "utf8");
+  assert.match(ui, /serverNow\?: number;/);
+  assert.match(ui, /useSyncExternalStore\(\s*noopSubscribe,\s*\(\) => true,\s*\(\) => false,?\s*\)/);
+  assert.match(ui, /const now = hydrated \|\| serverNow === undefined \? new Date\(\) : new Date\(serverNow\);/);
+  assert.ok(!/const now = new Date\(\);/.test(ui), "목록 부품이 렌더 때 브라우저 시각을 바로 씀");
+});
+
 test("티커 박자: 새 줄 약 1.5초 · 상태 넘김 약 1.8초 · 실제 접수 15초마다 · 멈추는 조건(마우스 · 동작 줄이기 · 화면 밖 · 탭 숨김)", () => {
   assert.ok(ROW_INTERVAL_MS >= 1000 && ROW_INTERVAL_MS <= 2000, `${ROW_INTERVAL_MS}`);
   assert.ok(STATUS_INTERVAL_MS >= 1000 && STATUS_INTERVAL_MS <= 2500, `${STATUS_INTERVAL_MS}`);
@@ -269,62 +282,33 @@ test("관리자 시연 화면: 관리자 확인 뒤에만 · 실제 접수가 �
   assert.match(demo, /buildDemoRows\(/);
 });
 
-test("촬영용 보기(2026-12-07 · 잠깐 기능): 켠 브라우저에서만 '예시' 표시를 숨긴다 — 2026-12-09부터 메인 목록은 이 값을 읽지 않는다", () => {
-  const t0 = now.getTime();
-  // 끝나는 시각: 지금보다 뒤이고 24시간 안일 때만
-  assert.equal(SHOOT_MS, 24 * 60 * 60 * 1000);
-  assert.equal(shootUntil(String(t0 + 1000), t0), t0 + 1000);
-  assert.equal(shootUntil(String(t0 + SHOOT_MS), t0), t0 + SHOOT_MS);
-  assert.equal(shootUntil(String(t0 + SHOOT_MS + 1), t0), null, "24시간보다 먼 값");
-  assert.equal(shootUntil(String(t0), t0), null, "끝나는 시각이 지금");
-  assert.equal(shootUntil(String(t0 - 1), t0), null, "지난 값");
-  for (const bad of [null, undefined, "", "1", "on", "true", "NaN", "Infinity"]) assert.equal(shootUntil(bad, t0), null, `${bad}`);
-
-  // 목록 앞 스크립트도 같은 규칙: 유효한 값일 때만 <html> 에 속성을 붙인다. 저장소를 못 읽어도 멈추지 않는다
-  const run = (stored: string | null, broken = false) => {
-    const attrs: string[] = [];
-    runInNewContext(SHOOT_SCRIPT, {
-      localStorage: {
-        getItem: (k: string) => {
-          if (broken) throw new Error("저장소 없음");
-          return k === SHOOT_KEY ? stored : null;
-        },
-      },
-      document: { documentElement: { setAttribute: (k: string) => attrs.push(k) } },
-      Date: { now: () => t0 },
-    });
-    return attrs;
+test("스위치는 '실시간 목록 보이기' 하나뿐 — '예시 줄 함께 보이기' · '촬영용 보기'는 없앴다(2026-12-09)", () => {
+  // 코드에 예시 줄 스위치 · 촬영용 보기가 남아 있지 않다(예전 저장 값을 읽지 않는다는 설명 주석 한 곳만 빼고)
+  const grep = (word: string) => {
+    try {
+      return execSync(`grep -rl -i '${word}' src --include=*.tsx --include=*.ts --include=*.css`).toString().trim().split("\n").sort();
+    } catch {
+      return []; // grep 은 찾는 것이 없으면 1 로 끝난다
+    }
   };
-  assert.deepEqual(run(String(t0 + 60_000)), [SHOOT_ATTR]);
-  assert.deepEqual(run(String(t0 + SHOOT_MS)), [SHOOT_ATTR]);
-  for (const v of [null, "", "on", String(t0), String(t0 - 1), String(t0 + SHOOT_MS + 1)]) assert.deepEqual(run(v), [], `${v}`);
-  assert.deepEqual(run(String(t0 + 60_000), true), []);
+  assert.deepEqual(grep("board-shoot"), []);
+  assert.deepEqual(grep("BoardShoot"), []);
+  assert.deepEqual(grep("fillDemo"), ["src/lib/site-content.ts"]);
+  for (const gone of ["src/lib/board-shoot.ts", "src/app/admin/live-board/BoardShootToggle.tsx"]) assert.equal(existsSync(gone), false, gone);
+  assert.ok(!/data-board-shoot/.test(readFileSync("src/app/globals.css", "utf8")), "촬영용 보기 규칙이 CSS 에 남음");
 
-  // 숨기는 것은 '예시' 표시 세 가지뿐(줄의 '예시' · 머리 칩 · 아래 안내), <html> 에 속성이 있을 때만
-  const css = readFileSync("src/app/globals.css", "utf8");
-  assert.match(
-    css,
-    /html\[data-board-shoot\] \[data-board-demo-tag\],\s*html\[data-board-shoot\] \[data-board-demo-chip\],\s*html\[data-board-shoot\] \[data-board-note\] \{\s*display: none;\s*\}/,
-  );
-  assert.equal(css.match(/data-board-shoot/g)?.length, 3, "촬영용 보기가 숨기는 것이 늘어남");
-  assert.equal(SHOOT_ATTR, "data-board-shoot");
+  // 관리자 화면: 스위치 하나(실시간 목록 보이기) · 저장 함수 하나 · 실제 · 티커 줄 수 안내는 그대로
+  const page = readFileSync("src/app/admin/live-board/page.tsx", "utf8");
+  assert.equal(page.match(/<LiveBoardToggle /g)?.length, 1);
+  assert.match(page, /await assertAdmin\(\);/);
+  assert.match(page, /data-board-counts=/);
+  assert.match(readFileSync("src/app/admin/live-board/LiveBoardToggle.tsx", "utf8"), /data-board-switch="enabled"/);
+  const actions = readFileSync("src/app/admin/live-board/actions.ts", "utf8");
+  assert.match(actions, /export async function saveLiveBoardEnabled/);
+  assert.equal(actions.match(/export async function/g)?.length, 1, "저장 함수가 하나가 아님");
 
   // 목록 부품: 줄의 '예시' 표시는 뺐다(2026-12-09). 시각 · NEW 규칙은 방금 들어온 줄 또는 시각이 10분 안인 줄
   const ui = readFileSync("src/components/landing/v2/LiveStatusTableClient.tsx", "utf8");
   assert.ok(!/data-board-demo-tag/.test(ui), "줄의 '예시' 표시는 뺐다(2026-12-09)");
   assert.match(ui, /const showNew = justAdded \|\| isFresh\(item\.created_at, now\);/);
-  assert.ok(!/readShoot|writeShoot|shootUntil/.test(ui), "목록 부품이 촬영용 보기 값으로 그리는 것을 바꿈");
-
-  // 켜는 곳은 관리자 실시간 현황판 하나뿐. 서버 저장(저장 함수 · DB)은 쓰지 않는다
-  const grep = (word: string) => execSync(`grep -rl '${word}' src --include=*.tsx --include=*.ts`).toString().trim().split("\n").sort();
-  assert.deepEqual(grep("writeShoot"), ["src/app/admin/live-board/BoardShootToggle.tsx", "src/lib/board-shoot.ts"]);
-  // 이 값을 읽는 곳: 관리자 스위치뿐(메인 목록 앞 스크립트 · 목록 부품의 속성 맞추기는 2026-12-09 에 뺐다)
-  assert.deepEqual(grep("lib/board-shoot\""), ["src/app/admin/live-board/BoardShootToggle.tsx"]);
-  const lib = readFileSync("src/lib/board-shoot.ts", "utf8");
-  assert.ok(!/fetch\(|setSiteContent|supabase|document\.cookie/.test(lib), "촬영용 보기가 서버 · 쿠키에 씀");
-  const toggle = readFileSync("src/app/admin/live-board/BoardShootToggle.tsx", "utf8");
-  assert.ok(!/actions|setSiteContent|fetch\(/.test(toggle), "촬영용 보기 스위치가 서버에 저장함");
-  assert.match(toggle, /방문자가 보는 화면은 바뀌지 않습니다/);
-  // 관리자 화면은 로그인 뒤에만(실시간 현황판 화면이 확인한다)
-  assert.match(readFileSync("src/app/admin/live-board/page.tsx", "utf8"), /await assertAdmin\(\);[\s\S]*<BoardShootToggle \/>/);
 });

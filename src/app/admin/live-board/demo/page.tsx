@@ -11,11 +11,12 @@ export const metadata: Metadata = { title: "실시간 현황판 시연", robots:
  * 실시간 현황판 시연 화면(2026-12-07 팀장님 요청) — 관리자 로그인 뒤에만 보인다.
  * 실제 접수가 이어질 때 메인 첫 화면의 목록이 어떻게 보이는지 대표님께 보여 드리는 화면이다.
  * 줄이 맨 위로 들어오고(NEW · '방금') 상태가 넘어간다. 줄에는 '예시' 글자가 없다.
- * 여기 줄은 실제 접수가 아니고 DB 에 넣지 않는다. 공개 화면(메인)은 바뀌지 않는다 — 방문자에게는 예시 줄이 늘 '예시' 표시와 함께 보인다.
+ * 여기 줄은 실제 접수가 아니고 DB 에 넣지 않는다. 2026-12-09 부터 메인도 같은 티커를 쓴다(목록 부품이 시연 값으로 움직임을 가르지 않는다).
  */
 export default async function AdminLiveBoardDemoPage() {
   await assertAdmin();
-  const rows = buildDemoRows(new Date());
+  const now = new Date();
+  const rows = buildDemoRows(now);
   return (
     <>
       <header>
@@ -29,7 +30,7 @@ export default async function AdminLiveBoardDemoPage() {
 
       <section className="mt-6" aria-label="시연 목록">
         <div className="mx-auto h-[36rem] w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:h-[26rem]" data-board-demo>
-          <LiveStatusTableClient initial={rows} preview={false} live rows={BOARD_ROWS} showcase />
+          <LiveStatusTableClient initial={rows} preview={false} live rows={BOARD_ROWS} showcase serverNow={now.getTime()} />
         </div>
       </section>
 

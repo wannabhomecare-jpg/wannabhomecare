@@ -38,7 +38,7 @@ const byNewest = (a: ManualEntryRow, b: ManualEntryRow) => Date.parse(b.received
  * 한 번에 한 줄씩만 넣는다(묶어 넣거나 대신 채우는 단추가 없다). 받은 시각은 기본값 없이 직접 고른다.
  * 저장은 useSaving 으로 — 저장 함수가 답하면 바로 풀리고, 목록은 저장 함수가 돌려준 줄로 바꾼다.
  */
-export function ManualEntries({ initial, siteCount, fillDemo, nowIso }: { initial: ManualEntryRow[]; siteCount: number; fillDemo: boolean; nowIso: string }) {
+export function ManualEntries({ initial, siteCount, nowIso }: { initial: ManualEntryRow[]; siteCount: number; nowIso: string }) {
   const uid = useId();
   const [rows, setRows] = useState<ManualEntryRow[]>(() => [...initial].sort(byNewest));
   const [form, setForm] = useState<Form>(EMPTY);
@@ -127,7 +127,7 @@ export function ManualEntries({ initial, siteCount, fillDemo, nowIso }: { initia
         {MANUAL_GUIDE}
       </p>
       <p className="mt-3 text-sm font-bold text-slate-900" data-board-real-counts={`${siteCount}/${manualCount}`}>
-        {boardCountsLine({ site: siteCount, manual: manualCount, fillDemo })}
+        {boardCountsLine({ site: siteCount, manual: manualCount })}
       </p>
       <p className="mt-1 text-xs text-slate-600">최근 60일 안의 접수만 셉니다. 메인 목록에는 가린 이름(예: 김○○) · 시/구 · 서비스 · 상태 · 받은 시각만 보입니다.</p>
 

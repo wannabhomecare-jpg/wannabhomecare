@@ -25,7 +25,8 @@ function overlapScan() {
     }
     return null;
   };
-  const skip = (el) => el.closest("[data-board-flow], .sr-only, [aria-hidden='true'], svg, script, style, noscript, template");
+  // [data-board-list]: 실시간 접수 목록은 약 1.5초마다 새 줄이 맨 위로 들어와 아래 줄이 밀린다(티커) — 한 순간의 겹침을 재지 않는다
+  const skip = (el) => el.closest("[data-board-list], .sr-only, [aria-hidden='true'], svg, script, style, noscript, template");
   const leaves = [];
   for (const el of document.body.querySelectorAll("*")) {
     if (skip(el)) continue;

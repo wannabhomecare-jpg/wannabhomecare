@@ -185,10 +185,9 @@ try {
     });
   }
 
-  // ---------- 실시간 현황판(Phase 4e: 스위치 둘 — 목록 보이기 · 예시 줄 함께 보이기) ----------
+  // ---------- 실시간 현황판(스위치는 목록 보이기 하나 — 2026-12-09 에 '예시 줄 함께 보이기'를 없앴다) ----------
   for (const [kind, label, onText, offText] of [
     ["enabled", "켜기 · 끄기", "메인에 목록을 보여 줍니다", "목록 대신 '견적 시작 카드'를 보여 줍니다"],
-    ["fillDemo", "예시 줄 켜기 · 끄기", "예시 줄 함께 보이기 — 켜짐", "예시 줄 함께 보이기 — 꺼짐"],
   ]) {
     await open(page, `${BASE}/admin/live-board`);
     const sw = page.locator(`[data-board-switch="${kind}"]`);
@@ -199,10 +198,7 @@ try {
         click: () => sw.click(),
         ready: () => enabled(sw),
         shown: async () => (await sw.getAttribute("aria-checked")) === String(want) && (await present(page.getByText(want ? onText : offText, { exact: true }))),
-        saved: async () => {
-          const v = await readNs("live_board");
-          return kind === "enabled" ? v?.enabled === want : (v?.fillDemo !== false) === want;
-        },
+        saved: async () => (await readNs("live_board"))?.enabled === want,
         state: async () => `스위치 ${(await enabled(sw)) ? "켜짐" : "꺼짐(누를 수 없음)"} · aria-checked=${await sw.getAttribute("aria-checked")}`,
       };
     });

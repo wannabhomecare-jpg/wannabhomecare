@@ -110,13 +110,6 @@ body {
   }
 }
 
-/* 촬영용 보기(2026-12-07 · 잠깐 기능 · src/lib/board-shoot.ts): 관리자에서 켠 그 브라우저에서만 접수 목록의 '예시' 표시를 숨긴다. 방문자 화면에는 이 속성이 없다 */
-html[data-board-shoot] [data-board-demo-tag],
-html[data-board-shoot] [data-board-demo-chip],
-html[data-board-shoot] [data-board-note] {
-  display: none;
-}
-
 /* 실시간 목록: 새 줄이 맨 위에 들어올 때 */
 @keyframes board-row-in {
   0% {

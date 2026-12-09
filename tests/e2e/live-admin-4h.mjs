@@ -80,11 +80,17 @@ try {
     const real = site + manual;
     const head = `실제 접수 ${real}건(홈페이지 ${site} · 직접 넣은 ${manual})`;
     assert.ok(counts.startsWith(head), `'${counts}' · 기대 '${head}'`);
-    if (real < 8) assert.ok(counts.includes(`${8 - real}건 더 있으면 예시 줄 없이 실제 접수만 보입니다`), counts);
+    assert.ok(counts.endsWith("실시간 티커 가동 중"), counts);
+    // 메인을 새로 열었을 때 처음 보이는 8줄: 실제 줄만 실제로 세고 나머지는 티커 줄(2026-12-09 — 티커 줄을 실제로 세던 것을 고침)
+    const shown = Math.min(real, 8);
+    const shownLine = page.locator("[data-board-counts]");
+    assert.equal(await shownLine.getAttribute("data-board-counts"), `${shown}/${8 - shown}`, "처음 보이는 8줄의 실제 · 티커 수");
+    const shownText = (await shownLine.innerText()).replace(/\s+/g, " ").trim();
+    assert.ok(shownText.startsWith(`지금 실제 ${shown}건 · 티커 ${8 - shown}줄`), shownText);
     await page.locator("[data-manual-guide]").getByText(GUIDE, { exact: true }).waitFor();
     assert.equal(await page.locator("[data-manual-row]").count(), manual, "직접 넣기 줄 수");
     const fields = await page.locator("[data-manual-form]").evaluate((f) => [...f.querySelectorAll("input, select, textarea")].length);
-    return `'${counts}' · 직접 넣기 줄 ${manual} · 입력 칸 ${fields}`;
+    return `'${counts}' · '${shownText}' · 직접 넣기 줄 ${manual} · 입력 칸 ${fields}`;
   });
 
   await check("화면 오류 0", async () => {

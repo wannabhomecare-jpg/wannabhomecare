@@ -7,12 +7,13 @@
  * 확인
  *  1. 관리자 › 실시간 현황판: 안내 문장 · 줄 수 안내 · 칸 7개뿐(전화번호 · 이름 · 메모 칸 없음) · 묶어 넣거나 대신 채우는 단추 없음 ·
  *     틀린 값(성 두 글자 · 미래 시각 · 60일 넘음 · 빈 칸)은 안내만 하고 저장하지 않음
- *  2. 12줄을 한 줄씩 넣기 → 줄 수 안내 '실제 접수 12건(홈페이지 0 · 직접 넣은 12) · 예시 줄 없이 실제 접수만으로 흐릅니다'
- *  3. 메인 1440 · 390: '예시' 0(줄 · 칩 · 안내) · 실제 줄만 약 1초마다 흐름 · 한 화면에 같은 줄 0 · 시각 '분 전 · 시간 전 · 월 일' · LIVE · CLS 0
+ *  2. 12줄을 한 줄씩 넣기 → 줄 수 안내 '실제 접수 12건(홈페이지 0 · 직접 넣은 12) · 실시간 티커 가동 중'
+ *  3. 메인 1440 · 390(동작 줄이기): 직접 넣은 실제 줄이 최신순으로 8줄 · 티커 줄 0 · 시각 '분 전 · 시간 전 · 월 일' · 맨 위 NEW · LIVE · 3초 동안 그대로
  *  4. 공개 목록 값(/api/board): 6개 열 · 가린 이름 · 받은 경로 없음
  *  5. 고치기(상태) → 공개 목록에 반영
- *  6. 9줄 지우기 → 3줄 → 예시 줄이 다시 보임(실제 3 + 예시 5, 줄마다 '예시' · 칩 · 안내 한 줄)
+ *  6. 9줄 지우기 → 3줄 → 줄 수 안내 3건 · 메인에 실제 3줄이 맨 위, 그 아래 티커 5줄 · LIVE
  *  7. 실제 같은 번호(010-0000-0001)로 접수 → 열어 둔 메인에 15초 안에 맨 위 NEW · LIVE
+ * (2026-12-09: 목록은 '실제 줄 + 티커 줄'이고 실제 줄만으로 흐르는 모드는 없다. 실제 줄과 티커 줄은 줄 id 로 나눈다 — 티커 줄 id 는 'ticker-' 로 시작)
  *  8. 화면 오류 0
  * 실행: node --env-file=.env.local tests/e2e/run-isolated.mjs --only=board-manual
  */
@@ -20,7 +21,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { adminClient, assertWriteTarget, E2E_PHONE, manualState, newTestQuoteCount, testQuoteIds } from "./lib/isolation.mjs";
 import { login, open as openAdmin } from "./lib/repeat.mjs";
-import { readBoard, ROW_SEL } from "./lib/board-flow.mjs";
+import { readBoard } from "./lib/board-flow.mjs";
 
 const BASE = (process.env.BASE_URL || "http://localhost:3200").replace(/\/$/, "");
 await assertWriteTarget(BASE);
@@ -34,7 +35,6 @@ const KEEP = await testQuoteIds(sb);
 const before = await manualState(sb);
 const startedAt = new Date().toISOString();
 const NAME = `시험직접${Date.now().toString().slice(-5)}`;
-const NOTE = "‘예시’ 표시 줄은 화면 이해를 돕기 위한 예시입니다. 실제 접수는 맨 위에 보입니다.";
 const GUIDE = "전화 · 카카오톡 등으로 실제로 받은 문의만 넣어 주세요. 홈페이지 목록에 실제 접수로 보입니다.";
 const REAL_TIME = /^(방금|\d+분 전|\d+시간 전|\d{1,2}월 \d{1,2}일)$/;
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -123,56 +123,20 @@ async function fill(e, { save = true } = {}) {
 const testRows = async () =>
   (await sb.from("board_manual_entries").select("id, surname, status, channel, received_at").eq("is_test", true).gte("created_at", startedAt).order("received_at", { ascending: false })).data ?? [];
 
-/** 메인 목록(ISR 이라 저장 뒤 첫 요청은 예전 화면일 수 있다 — 바라는 모양이 될 때까지 다시 연다) */
+/**
+ * 메인 목록(동작 줄이기 — 티커가 멈춘 서버가 그린 그대로의 줄). ISR 이라 저장 뒤 첫 요청은 예전 화면일 수 있다 — 바라는 모양이 될 때까지 다시 연다.
+ * 실제 줄과 티커 줄은 줄 id 로 나눈다(티커 줄 id 는 'ticker-' 로 시작)
+ */
 async function homeUntil(width, want, tag) {
   return until(async () => {
-    const { ctx, page } = await newPage(width);
+    const { ctx, page } = await newPage(width, "reduce");
     await page.goto(`${BASE}/?bm=${tag}${Date.now()}`, { waitUntil: "load" });
     await page.locator('aside[aria-label="견적 접수 현황"]').waitFor({ timeout: 15000 });
     const b = await readBoard(page);
     if (want(b)) return { ok: true, ctx, page, b };
     await ctx.close();
-    return { ok: false, rows: b.rows.length, demo: b.rows.filter((r) => r.demo).length, flow: b.flow };
+    return { ok: false, rows: b.rows.length, tickers: b.rows.filter((r) => r.ticker).length };
   }, 90000, 1500);
-}
-
-/** ms 동안 실제 줄 흐름을 적는다: 순서가 바뀐 횟수 · 같은 줄 두 번 · '예시' · 칩 · 안내 · 시각 글자 · CLS */
-async function sampleRealFlow(page, ms = 10000, step = 250) {
-  await page.evaluate(() => {
-    window.__cls = 0;
-    new PerformanceObserver((l) => {
-      for (const e of l.getEntries()) if (!e.hadRecentInput) window.__cls += e.value;
-    }).observe({ type: "layout-shift", buffered: false });
-  });
-  const t0 = Date.now();
-  let prev = null;
-  const out = { changes: 0, dupes: 0, demo: 0, tags: 0, chip: 0, note: 0, badTime: [], heads: new Set(), offsets: [] };
-  while (Date.now() - t0 < ms) {
-    await page.waitForTimeout(step);
-    const b = await readBoard(page);
-    const s = await page.evaluate((sel) => {
-      const aside = document.querySelector('aside[aria-label="견적 접수 현황"]');
-      const shown = (q) => [...aside.querySelectorAll(q)].filter((el) => el.getClientRects().length > 0).length;
-      // 줄마다 보이는 시각 글자(휴대폰 · PC 자리 중 보이는 것)
-      const times = [...aside.querySelectorAll(sel)].map((li) => [...li.querySelectorAll("time")].filter((t) => t.getClientRects().length > 0).map((t) => t.textContent.trim())[0] ?? "");
-      return { chip: shown("[data-board-demo-chip]"), note: shown("[data-board-note]"), tags: shown("[data-board-demo-tag]"), times };
-    }, ROW_SEL);
-    const ids = b.rows.map((r) => r.id);
-    if (new Set(ids).size !== ids.length || new Set(b.all).size !== b.all.length) out.dupes++;
-    out.demo += b.rows.filter((r) => r.demo).length;
-    out.tags += s.tags;
-    out.chip += s.chip;
-    out.note += s.note;
-    for (const t of s.times) if (!REAL_TIME.test(t)) out.badTime.push(t);
-    out.heads.add(b.head);
-    const key = ids.join(",");
-    if (prev !== null && key !== prev) out.changes++;
-    prev = key;
-    out.offsets.push(b.offset);
-    out.last = b;
-  }
-  out.cls = await page.evaluate(() => Math.round((window.__cls ?? 0) * 10000) / 10000);
-  return out;
 }
 
 try {
@@ -184,7 +148,7 @@ try {
     const page = admin.page;
     await page.locator("[data-manual-guide]").getByText(GUIDE, { exact: true }).waitFor();
     const counts = await page.locator("[data-board-real-counts]").innerText();
-    assert.match(counts, /^실제 접수 0건\(홈페이지 0 · 직접 넣은 0\) · 8건 더 있으면 예시 줄 없이 실제 접수만 보입니다 · 10건 더 있으면 실제 접수만으로 흐릅니다$/, counts);
+    assert.match(counts, /^실제 접수 0건\(홈페이지 0 · 직접 넣은 0\) · 실시간 티커 가동 중$/, counts);
     // 칸: 서비스 · 지역(단추) · 성 · 받은 시각 · 상태 · 받은 경로(+ 청소면 청소 형태). 전화번호 · 이름 · 메모 칸 없음
     const fields = await form().evaluate((f) => [...f.querySelectorAll("input, select, textarea")].map((el) => `${el.tagName.toLowerCase()}:${el.type}`));
     assert.deepEqual(fields, ["select:select-one", "input:text", "input:datetime-local", "select:select-one", "select:select-one"], JSON.stringify(fields));
@@ -212,7 +176,7 @@ try {
     return `안내 문장 · '${counts}' · 칸 ${fields.length}개(+청소 형태) · 단추 '넣기'뿐 · 성 두 글자 · 미래 · 61일 전 · 빈 칸 → 안내 · 저장 0줄`;
   });
 
-  await check("2. 12줄을 한 줄씩 넣기 → 줄 수 안내 '…직접 넣은 12) · 예시 줄 없이 실제 접수만으로 흐릅니다'", async () => {
+  await check("2. 12줄을 한 줄씩 넣기 → 줄 수 안내 '…직접 넣은 12) · 실시간 티커 가동 중'", async () => {
     const page = admin.page;
     await openAdmin(page, `${BASE}/admin/live-board`);
     for (const [i, e] of ENTRIES.entries()) {
@@ -224,7 +188,7 @@ try {
     assert.equal(saved.length, 12);
     created.push(...saved.map((r) => r.id));
     const counts = await page.locator("[data-board-real-counts]").innerText();
-    assert.equal(counts, "실제 접수 12건(홈페이지 0 · 직접 넣은 12) · 예시 줄 없이 실제 접수만으로 흐릅니다");
+    assert.equal(counts, "실제 접수 12건(홈페이지 0 · 직접 넣은 12) · 실시간 티커 가동 중");
     // 받은 경로는 관리자 목록에만
     const list = await page.locator("[data-manual-list]").innerText();
     assert.ok(list.includes("카카오톡") && list.includes("네이버"), "관리자 목록에 받은 경로가 없음");
@@ -232,43 +196,34 @@ try {
   });
 
   for (const width of [1440, 390]) {
-    await check(`3. 메인 ${width}: '예시' 0 · 실제 줄만 약 1초마다 흐름 · 같은 줄 0 · 시각 그대로 · LIVE · CLS 0`, async () => {
-      const r = await homeUntil(width, (b) => b.flow === "on" && b.rows.length >= 8 && b.rows.every((x) => !x.demo), `flow${width}`);
-      const { ctx, page } = r;
-      const kind = await page.locator('[data-flow-kind="real"]').count();
-      assert.equal(kind, 1, "실제 줄 흐름 칸이 없음");
-      const s = await sampleRealFlow(page, 10000);
-      await ctx.close();
-      assert.ok(s.changes >= 6, `10초 동안 순서가 ${s.changes}번 바뀜`);
-      assert.equal(s.dupes, 0, "한 화면에 같은 줄 두 번");
-      assert.equal(s.demo + s.tags + s.chip + s.note, 0, `예시 줄 ${s.demo} · '예시' ${s.tags} · 칩 ${s.chip} · 안내 ${s.note}`);
-      assert.deepEqual(s.badTime.slice(0, 3), [], `시각 글자 ${JSON.stringify(s.badTime.slice(0, 3))}`);
-      assert.deepEqual([...s.heads], ["live"], `머리줄 ${[...s.heads]}`);
-      assert.ok(s.cls < 0.001, `CLS ${s.cls}`);
-      const offs = s.offsets.filter((o) => o !== null);
-      return `순서 바뀜 ${s.changes}번(10초) · 흐름 자리 ${offs[0]} → ${offs.at(-1)} · 같은 줄 0 · 예시 0 · LIVE · CLS ${s.cls} · 마지막 맨 위 '${s.last.rows[0]?.text}'`;
+    await check(`3. 메인 ${width}(동작 줄이기): 직접 넣은 실제 줄이 최신순으로 8줄 · 티커 줄 0 · 시각 그대로 · 맨 위 NEW · LIVE · 3초 동안 그대로`, async () => {
+      const r = await homeUntil(width, (b) => b.rows.length === 8 && b.rows.every((x) => !x.ticker), `real${width}`);
+      const { ctx, page, b } = r;
+      try {
+        // 직접 넣은 줄(시험 표시)이 최신순(받은 시각 순)으로 맨 위부터
+        assert.deepEqual(
+          b.rows.map((x) => x.id),
+          created.slice(0, 8),
+          "직접 넣은 최신 8줄 순서가 아님",
+        );
+        for (const x of b.rows) assert.match(x.time, REAL_TIME, `시각 글자 '${x.time}': ${x.text}`);
+        assert.ok(b.rows[0].news >= 1 && /김○○/.test(b.rows[0].text), `맨 위 '${b.rows[0].text}'`);
+        assert.equal(b.head, "live");
+        assert.ok(b.headText.includes("LIVE") && b.headText.includes("지금도 견적 신청이 들어오고 있습니다"), b.headText);
+        // 동작 줄이기: 3초 뒤에도 줄 · 순서 그대로
+        await sleep(3000);
+        const b2 = await readBoard(page);
+        assert.deepEqual(
+          b2.rows.map((x) => x.id),
+          b.rows.map((x) => x.id),
+          "동작 줄이기인데 움직임",
+        );
+        return `실제 8줄(최신순) · 맨 위 '${b.rows[0].text}' · '${b.headText}' · 3초 동안 그대로`;
+      } finally {
+        await ctx.close();
+      }
     });
   }
-
-  await check("3-1. 동작 줄이기(390): 흐르지 않고 최신 8줄 그대로(맨 위 3분 전 줄에 NEW)", async () => {
-    const { ctx, page } = await newPage(390, "reduce");
-    try {
-      await page.goto(`${BASE}/?bm=still${Date.now()}`, { waitUntil: "load" });
-      // 서버가 그린 첫 화면은 흐름 칸이 'on' 이다 — 브라우저가 동작 줄이기를 읽은 뒤 'off' 가 된다
-      const r = await until(async () => {
-        const b = await readBoard(page);
-        return b.flow === "off" && b.rows.length === 8 ? { ok: true, b } : { ok: false, flow: b.flow, rows: b.rows.length };
-      }, 15000, 250);
-      await sleep(3000);
-      const b2 = await readBoard(page);
-      assert.deepEqual(b2.rows.map((x) => x.id), r.b.rows.map((x) => x.id), "동작 줄이기인데 움직임");
-      assert.equal(b2.offset, r.b.offset, "흐름 자리가 바뀜");
-      assert.ok(r.b.rows[0].news >= 1 && /김○○/.test(r.b.rows[0].text), `맨 위 '${r.b.rows[0].text}'`);
-      return `3초 동안 그대로 · 맨 위 '${r.b.rows[0].text}'`;
-    } finally {
-      await ctx.close();
-    }
-  });
 
   await check("4. 공개 목록 값(/api/board): 6개 열 · 가린 이름 · 받은 경로 없음", async () => {
     const items = await (await fetch(`${BASE}/api/board?t=${Date.now()}`, { cache: "no-store" })).json();
@@ -302,7 +257,7 @@ try {
     return `${it.x.masked_name} 상태 pending → done(공개 목록)`;
   });
 
-  await check("6. 9줄 지우기 → 3줄 → 예시 줄이 다시 보임(실제 3 + 예시 5 · '예시' 표시 · 칩 · 안내 한 줄)", async () => {
+  await check("6. 9줄 지우기 → 3줄 → 줄 수 안내 3건 · 메인에 실제 3줄이 맨 위, 그 아래 티커 5줄 · LIVE", async () => {
     const page = admin.page;
     const ids = (await testRows()).slice(3).map((r) => r.id);
     assert.equal(ids.length, 9);
@@ -312,23 +267,17 @@ try {
     }
     assert.equal((await testRows()).length, 3);
     const counts = await page.locator("[data-board-real-counts]").innerText();
-    assert.equal(counts, "실제 접수 3건(홈페이지 0 · 직접 넣은 3) · 5건 더 있으면 예시 줄 없이 실제 접수만 보입니다 · 7건 더 있으면 실제 접수만으로 흐릅니다");
+    assert.equal(counts, "실제 접수 3건(홈페이지 0 · 직접 넣은 3) · 실시간 티커 가동 중");
     const out = [];
     for (const width of [1440, 390]) {
-      const r = await homeUntil(width, (b) => b.rows.filter((x) => !x.demo).length === 3 && b.rows.filter((x) => x.demo).length >= 5, `mix${width}`);
+      const r = await homeUntil(width, (b) => b.rows.filter((x) => !x.ticker).length === 3 && b.rows.filter((x) => x.ticker).length === 5, `mix${width}`);
       const b = r.b;
-      const marks = await r.page.evaluate(() => {
-        const aside = document.querySelector('aside[aria-label="견적 접수 현황"]');
-        const shown = (q) => [...aside.querySelectorAll(q)].filter((el) => el.getClientRects().length > 0).length;
-        return { chip: shown("[data-board-demo-chip]"), note: aside.querySelector("[data-board-note]")?.textContent.trim() ?? null };
-      });
       await r.ctx.close();
-      assert.ok(b.rows.slice(0, 3).every((x) => !x.demo), "실제 줄이 맨 위가 아님");
-      assert.ok(b.rows.filter((x) => x.demo).every((x) => x.tag >= 1 && x.news === 0), "예시 줄에 '예시' 빠짐 · NEW");
-      assert.equal(marks.chip, 1, "'예시' 칩");
-      assert.equal(marks.note, NOTE);
-      assert.equal(b.flow === "on" || b.flow === "off", true, "예시 줄 흐름 칸");
-      out.push(`${width}: 실제 3 + 예시 ${b.rows.filter((x) => x.demo).length} · 칩 · 안내 · '${b.headText}'`);
+      assert.ok(b.rows.slice(0, 3).every((x) => !x.ticker), "실제 줄이 맨 위가 아님");
+      assert.ok(b.rows.slice(3).every((x) => x.ticker), "실제 줄 아래가 티커 줄이 아님");
+      assert.equal(b.head, "live");
+      assert.ok(b.headText.includes("LIVE"), b.headText);
+      out.push(`${width}: 실제 3 + 티커 ${b.rows.filter((x) => x.ticker).length} · '${b.headText}'`);
     }
     return `지운 9줄 · '${counts}' · ${out.join(" / ")}`;
   });
