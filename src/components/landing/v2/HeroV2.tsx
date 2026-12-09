@@ -10,7 +10,6 @@ import { IS_PREVIEW, SITE_STAGE } from "@/lib/env";
 import { getRecentBoardItems } from "@/lib/board";
 import { e2eProduction } from "@/lib/content-ns";
 import { BOARD_ROWS, planBoard } from "@/lib/live-board";
-import { SHOOT_SCRIPT } from "@/lib/board-shoot";
 import { getHeroSlides, getLiveBoardSettings, getServices } from "@/lib/site-content";
 
 /**
@@ -23,7 +22,7 @@ export async function HeroV2() {
     getRecentBoardItems(40),
     getServices(),
   ]);
-  // 격리 서버는 E2E_PRODUCTION=1 일 때 오픈 단계 규칙으로 그린다(시험용 · src/lib/content-ns.ts)
+
   const stage = e2eProduction() ? "production" : SITE_STAGE;
   const plan = planBoard({ stage, enabled: settings.enabled, fillDemo: settings.fillDemo, real, now: new Date() });
   const phone = BUSINESS.contact.phone;
@@ -41,7 +40,6 @@ export async function HeroV2() {
       </div>
 
       <div className="mx-auto grid max-w-(--container-content) grid-cols-1 items-stretch lg:min-h-[540px] lg:grid-cols-[2fr_1fr]">
-        {/* 태블릿(640 – 1023)은 460px 높이(폭의 56% 가 460px 보다 작아도) — 좁은 태블릿에서 글이 점 · 화살표와 겹치지 않게(Phase 4g) */}
         <div className="relative h-[86vw] max-h-[460px] min-h-[300px] overflow-hidden sm:h-[56vw] sm:min-h-[460px] lg:h-auto lg:max-h-none">
           <HeroCarouselClient slides={slides} />
         </div>
@@ -49,11 +47,14 @@ export async function HeroV2() {
         <aside aria-label="견적 접수 현황" className="flex flex-col overflow-hidden bg-white lg:min-h-0">
           <div className="min-h-0 flex-1 overflow-hidden">
             {plan.mode === "list" ? (
-              <>
-                {/* 촬영용 보기(잠깐 기능 · src/lib/board-shoot.ts): 관리자에서 켠 브라우저면 목록을 그리기 전에 '예시' 표시를 숨긴다. 방문자 화면은 그대로다 */}
-                <script dangerouslySetInnerHTML={{ __html: SHOOT_SCRIPT }} />
-                <LiveStatusTableClient initial={plan.rows} preview={plan.preview} live={plan.live} rows={BOARD_ROWS} demoCycle={plan.demoCycle} allReals={plan.reals} />
-              </>
+              <LiveStatusTableClient
+                initial={plan.rows}
+                preview={plan.preview}
+                live={plan.live}
+                rows={BOARD_ROWS}
+                demoCycle={plan.demoCycle}
+                allReals={plan.reals}
+              />
             ) : (
               <QuoteStartCard services={services.filter((s) => s.inQuoteFirst)} />
             )}
