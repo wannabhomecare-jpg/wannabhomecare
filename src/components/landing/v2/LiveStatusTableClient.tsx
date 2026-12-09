@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from "react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ScrollTime } from "@/components/ui/ScrollTime";
 import {
@@ -127,7 +127,6 @@ function flowStyles(k: number, moving: boolean): { outer: CSSProperties; inner: 
 const ROW = "flex h-16 shrink-0 items-center border-t border-slate-100 lg:h-auto lg:min-h-[44px] lg:flex-1 lg:basis-0";
 
 function Row({ item, preview, now, justAdded, statusChanged, incoming, first }: { item: BoardRow; preview: boolean; now: Date; justAdded: boolean; statusChanged: boolean; incoming?: boolean; first?: boolean }) {
-  const demoRow = !preview && item.demo;
   const showNew = preview ? justAdded : !item.demo && isFresh(item.created_at, now);
   const newPill = (extra: string) => (
     <span
@@ -137,6 +136,7 @@ function Row({ item, preview, now, justAdded, statusChanged, incoming, first }: 
       NEW
     </span>
   );
+  const when = <ScrollTime date={item.created_at} variant={item.time_variant} />;
   return (
     <div
       role="listitem"

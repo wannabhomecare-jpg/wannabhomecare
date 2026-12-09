@@ -317,7 +317,7 @@ test("촬영용 보기(2026-12-07 · 잠깐 기능): 켠 브라우저에서만 '
 
   // 목록 부품은 여전히 '예시' 표시를 그린다(서버가 내보내는 화면은 그대로). 시각 · NEW 규칙도 그대로
   const ui = readFileSync("src/components/landing/v2/LiveStatusTableClient.tsx", "utf8");
-  assert.match(ui, /data-board-demo-tag>\s*예시\s*<\/span>/);
+  assert.ok(!/data-board-demo-tag/.test(ui), "줄의 '예시' 표시는 뺐다(2026-12-09)");
   assert.match(ui, /data-board-demo-chip\s*>\s*예시\s*<\/span>/);
   assert.match(ui, /data-board-note>\s*\{BOARD_NOTE\}/);
   assert.match(ui, /!item\.demo && isFresh\(item\.created_at, now\)/);
