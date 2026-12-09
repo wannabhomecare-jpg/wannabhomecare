@@ -16,7 +16,7 @@ import {
   mergeBoardItems,
   type ManualEntryInput,
 } from "../src/lib/board-manual";
-import { BOARD_ROWS, boardCountsLine, MIN_REAL_ROWS, planBoard, realFlowOn } from "../src/lib/live-board";
+import { boardCountsLine, buildDemoRows, planBoard } from "../src/lib/live-board";
 import { formatScrollTime } from "../src/lib/time";
 import type { QuoteBoardItem } from "../src/types/database";
 
@@ -126,53 +126,41 @@ test("두 출처 합치기: 최신순 · 같은 id 한 번 · 60일 밖은 뺌 �
   assert.equal(mergeBoardItems([many, []], { now: NOW })[0].id, "x0");
 });
 
-test("목록 구성: 실제 0 · 3 · 7 · 8 · 9 · 10 · 25줄 × 예시 줄 켬 · 끔", () => {
-  const out: string[] = [];
+test("목록 구성: 실제 0 · 3 · 7 · 8 · 9 · 10 · 25줄 × 예시 줄 켬 · 끔 — 실제 줄이 맨 위, 아래는 티커 줄 전체, 켬 · 끔이 같은 목록", () => {
+  const ticker = buildDemoRows(NOW);
   for (const n of [0, 3, 7, 8, 9, 10, 25]) {
-    // 하나만 24시간 안(LIVE), 나머지는 2일 넘게 지난 실제 줄
+    // 하나만 24시간 안, 나머지는 2일 넘게 지난 실제 줄(r0 이 가장 최신 → 최신순이 곧 이 순서)
     const real = Array.from({ length: n }, (_, i) => item(`r${i}`, i === 0 ? 30 * MIN : (2 + i) * DAY));
-    for (const fillDemo of [true, false]) {
-      const p = planBoard({ stage: "production", enabled: true, fillDemo, real, now: NOW });
-      if (!fillDemo && n < MIN_REAL_ROWS) {
-        assert.equal(p.mode, "start", `${n} 끔 → 견적 시작 카드`);
-        out.push(`${n}/끔 start`);
-        continue;
-      }
-      assert.equal(p.mode, "list");
-      if (p.mode !== "list") continue;
-      const demos = p.rows.filter((r) => r.demo).length;
-      const reals = p.rows.filter((r) => !r.demo).length;
-      assert.equal(reals, Math.min(n, BOARD_ROWS), `${n} 보이는 실제 줄`);
-      assert.equal(demos, fillDemo ? Math.max(0, BOARD_ROWS - n) : 0, `${n} 예시 줄`);
-      assert.equal(p.demo, demos > 0, `${n} '예시' 칩 · 안내`);
-      // 실제 줄은 늘 예시 줄 위
-      const firstDemo = p.rows.findIndex((r) => r.demo);
-      if (firstDemo >= 0) assert.ok(p.rows.slice(firstDemo).every((r) => r.demo));
-      assert.equal(p.reals.length, n, "실제 줄 전체가 흐름용으로 간다");
-      assert.ok(p.reals.every((r) => !r.demo && r.time_variant === "board"));
-      assert.equal(realFlowOn(p.reals.length), n >= BOARD_ROWS + 2, `${n} 실제 줄만으로 흐름`);
-      assert.equal(p.live, n > 0, "LIVE 는 24시간 안 실제 줄이 있을 때만");
-      out.push(`${n}/${fillDemo ? "켬" : "끔"} 실제${reals}·예시${demos}${realFlowOn(n) ? "·흐름" : ""}`);
-    }
+    const on = planBoard({ stage: "production", enabled: true, fillDemo: true, real, now: NOW });
+    const off = planBoard({ stage: "production", enabled: true, fillDemo: false, real, now: NOW });
+    assert.deepEqual(off, on, `${n} 예시 줄 끔도 같은 목록`);
+    assert.equal(on.mode, "list", `${n} 목록(실제가 적어도 견적 시작 카드 없음)`);
+    if (on.mode !== "list") continue;
+    assert.deepEqual(
+      on.rows.slice(0, n).map((r) => r.id),
+      real.map((r) => r.id),
+      `${n} 실제 줄이 맨 위 · 최신순`,
+    );
+    assert.deepEqual(on.rows.slice(n), ticker, `${n} 그 아래는 그날의 티커 줄 전체`);
+    assert.equal(on.reals.length, n, "실제 줄 전체가 목록 부품으로 간다");
+    assert.ok(on.reals.every((r) => !r.demo && r.time_variant === "board"));
+    assert.ok(on.rows.every((r) => !r.demo), `${n} 모든 줄 demo=false`);
+    assert.equal(on.live, true, "LIVE 는 늘 켠다");
   }
-  assert.equal(out.length, 14);
-  // 예시 줄을 DB 에 넣지 않는다 — 예시 줄 id 는 'demo-' 로 시작하고 시각이 없다
+  // 티커 줄을 DB 에 넣지 않는다 — 티커 줄 id 는 'ticker-' 로 시작하고 시각이 있다
   const p = planBoard({ stage: "production", enabled: true, fillDemo: true, real: [item("r0", HOUR)], now: NOW });
-  assert.ok(p.mode === "list" && p.rows.filter((r) => r.demo).every((r) => r.id.startsWith("demo-") && r.created_at === ""));
+  assert.ok(p.mode === "list" && p.rows.slice(1).every((r) => r.id.startsWith("ticker-") && r.created_at !== ""));
 });
 
-test("관리자 줄 수 안내: 예시 글과 같은 모양 · 8건 · 10건 문턱 · 예시 줄 끔", () => {
-  assert.equal(
-    boardCountsLine({ site: 2, manual: 5, fillDemo: true }),
-    "실제 접수 7건(홈페이지 2 · 직접 넣은 5) · 1건 더 있으면 예시 줄 없이 실제 접수만 보입니다 · 3건 더 있으면 실제 접수만으로 흐릅니다",
-  );
-  assert.equal(boardCountsLine({ site: 0, manual: 0, fillDemo: true }), "실제 접수 0건(홈페이지 0 · 직접 넣은 0) · 8건 더 있으면 예시 줄 없이 실제 접수만 보입니다 · 10건 더 있으면 실제 접수만으로 흐릅니다");
-  assert.equal(boardCountsLine({ site: 3, manual: 5, fillDemo: true }), "실제 접수 8건(홈페이지 3 · 직접 넣은 5) · 예시 줄 없이 실제 접수만 보입니다 · 2건 더 있으면 실제 접수만으로 흐릅니다");
-  assert.equal(boardCountsLine({ site: 4, manual: 5, fillDemo: true }), "실제 접수 9건(홈페이지 4 · 직접 넣은 5) · 예시 줄 없이 실제 접수만 보입니다 · 1건 더 있으면 실제 접수만으로 흐릅니다");
-  assert.equal(boardCountsLine({ site: 0, manual: 10, fillDemo: true }), "실제 접수 10건(홈페이지 0 · 직접 넣은 10) · 예시 줄 없이 실제 접수만으로 흐릅니다");
-  assert.equal(boardCountsLine({ site: 1, manual: 2, fillDemo: false }), "실제 접수 3건(홈페이지 1 · 직접 넣은 2) · 2건 더 있으면 견적 시작 카드 대신 목록이 보입니다 · 7건 더 있으면 실제 접수만으로 흐릅니다");
-  assert.equal(boardCountsLine({ site: 5, manual: 0, fillDemo: false }), "실제 접수 5건(홈페이지 5 · 직접 넣은 0) · 실제 접수만 보입니다 · 5건 더 있으면 실제 접수만으로 흐릅니다");
-  assert.equal(boardCountsLine({ site: 20, manual: 5, fillDemo: false }), "실제 접수 25건(홈페이지 20 · 직접 넣은 5) · 실제 접수만으로 흐릅니다");
+test("관리자 줄 수 안내: 실제 접수 건수(홈페이지 · 직접 넣은)와 '실시간 티커 가동 중' — 예시 줄 켬 · 끔 · 줄 수와 상관없이 같은 모양", () => {
+  for (const fillDemo of [true, false]) {
+    assert.equal(boardCountsLine({ site: 2, manual: 5, fillDemo }), "실제 접수 7건(홈페이지 2 · 직접 넣은 5) · 실시간 티커 가동 중");
+    assert.equal(boardCountsLine({ site: 0, manual: 0, fillDemo }), "실제 접수 0건(홈페이지 0 · 직접 넣은 0) · 실시간 티커 가동 중");
+    assert.equal(boardCountsLine({ site: 3, manual: 5, fillDemo }), "실제 접수 8건(홈페이지 3 · 직접 넣은 5) · 실시간 티커 가동 중");
+    assert.equal(boardCountsLine({ site: 0, manual: 10, fillDemo }), "실제 접수 10건(홈페이지 0 · 직접 넣은 10) · 실시간 티커 가동 중");
+    assert.equal(boardCountsLine({ site: 20, manual: 5, fillDemo }), "실제 접수 25건(홈페이지 20 · 직접 넣은 5) · 실시간 티커 가동 중");
+  }
+  assert.equal(boardCountsLine({ site: 1, manual: 2, fillDemo: true, rows: 6 }), "실제 접수 3건(홈페이지 1 · 직접 넣은 2) · 실시간 티커 가동 중", "줄 수 값도 문장을 바꾸지 않는다");
 });
 
 test("실제 줄 시각: 24시간 안 '25분 전' · '3시간 전', 그보다 오래되면 '12월 5일'", () => {

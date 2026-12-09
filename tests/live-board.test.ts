@@ -12,14 +12,13 @@ import {
   buildDemoCycle,
   buildFillerRows,
   demoWindow,
-  FLOW_INTERVAL_MS,
-  FLOW_SLIDE_MS,
-  flowStopped,
   hasRecent,
   isFresh,
-  mergeRealRows,
+  NEW_BADGE_MS,
   planBoard,
   REFRESH_MS,
+  ROW_INTERVAL_MS,
+  STATUS_INTERVAL_MS,
 } from "../src/lib/live-board";
 import { SHOOT_ATTR, SHOOT_KEY, SHOOT_MS, SHOOT_SCRIPT, shootUntil } from "../src/lib/board-shoot";
 import { DEMO_POOL } from "../src/data/live-board-demo";
@@ -41,58 +40,58 @@ const reals = (n: number, recent = true) =>
 
 const COUNTS = [0, 1, 4, 5, 8, 12];
 
-test("production · 목록 켬 · 예시 켬: 늘 8줄, 실제 줄이 최신순으로 위, 남는 칸만 예시 줄", () => {
+/*
+ * 2026-12-09: 목록은 '실제 줄 + 티커 줄' 한 가지로 그린다. 티커 줄은 buildDemoRows 가 만든 줄로,
+ * 실제 줄과 같은 모양이다(demo=false · 10초~8시간 전 시각 · 나이에 따른 상태 · 새 줄은 1.5초마다 맨 위로).
+ * 예전의 단계(preview · production) · 예시 줄 켬 · 끔 · 흐름 창 · 시연 · 촬영용 규칙은 화면이 더 이상 가르지 않는다.
+ */
+
+test("목록 켬: 실제 줄이 최신순으로 맨 위, 그 아래에 그날의 티커 줄 전체(demo=false) — 줄 수는 자르지 않는다(보이는 8줄은 화면이 자른다)", () => {
+  const ticker = buildDemoRows(now);
   for (const n of COUNTS) {
     const real = reals(n);
     const plan = planBoard({ stage: "production", enabled: true, fillDemo: true, real, now });
     assert.equal(plan.mode, "list", `${n}건`);
     if (plan.mode !== "list") continue;
-    assert.equal(plan.rows.length, BOARD_ROWS, `${n}건: 8줄`);
-    const realShown = Math.min(n, BOARD_ROWS);
-    const demoShown = BOARD_ROWS - realShown;
-    assert.equal(plan.rows.filter((r) => !r.demo).length, realShown, `${n}건: 실제 줄 수`);
-    assert.equal(plan.rows.filter((r) => r.demo).length, demoShown, `${n}건: 예시 줄 수`);
-    // 실제 줄이 모두 예시 줄보다 위
-    const firstDemo = plan.rows.findIndex((r) => r.demo);
-    if (firstDemo >= 0) assert.ok(plan.rows.slice(firstDemo).every((r) => r.demo), `${n}건: 예시 줄 아래에 실제 줄 없음`);
-    // 실제 줄은 최신순, 시각 · 상태는 들어온 그대로
-    const shown = plan.rows.filter((r) => !r.demo);
-    const want = [...real].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, BOARD_ROWS);
+    const want = [...real].sort((a, b) => b.created_at.localeCompare(a.created_at));
+    // 실제 줄: 최신순으로 맨 위, 시각 · 상태는 들어온 그대로(시각 모양은 'board')
     assert.deepEqual(
-      shown.map((r) => [r.id, r.created_at, r.status]),
-      want.map((r) => [r.id, r.created_at, r.status]),
+      plan.rows.slice(0, n).map((r) => [r.id, r.created_at, r.status, r.time_variant]),
+      want.map((r) => [r.id, r.created_at, r.status, "board"]),
+      `${n}건: 실제 줄`,
     );
-    // 예시 줄에는 시각이 없고, NEW 가 붙지 않는다
-    for (const r of plan.rows.filter((x) => x.demo)) {
-      assert.equal(r.created_at, "", "예시 줄 시각 없음");
-      assert.equal(isFresh(r.created_at, now), false, "예시 줄 NEW 없음");
-    }
-    assert.equal(plan.demo, demoShown > 0);
-    assert.equal(plan.preview, false);
-    // 머리줄: 24시간 안에 실제 접수가 있을 때만 LIVE
-    assert.equal(plan.live, n > 0, `${n}건: LIVE`);
-  }
-});
-
-test("production · 예시 켬: 24시간 안 실제 접수가 없으면 LIVE 아님(예시 줄만 있어도)", () => {
-  for (const n of COUNTS) {
-    const plan = planBoard({ stage: "production", enabled: true, fillDemo: true, real: reals(n, false), now });
-    assert.equal(plan.mode === "list" && plan.live, false, `${n}건`);
-  }
-});
-
-test("production · 예시 끔: 실제 5건 미만이면 견적 시작 카드, 5건 이상이면 실제 줄만(최대 8)", () => {
-  for (const n of COUNTS) {
-    const plan = planBoard({ stage: "production", enabled: true, fillDemo: false, real: reals(n), now });
-    if (n < 5) {
-      assert.equal(plan.mode, "start", `${n}건`);
-      continue;
-    }
-    assert.equal(plan.mode, "list", `${n}건`);
-    if (plan.mode !== "list") continue;
-    assert.equal(plan.rows.length, Math.min(n, BOARD_ROWS));
-    assert.ok(plan.rows.every((r) => !r.demo), "예시 줄 0");
+    assert.deepEqual(
+      plan.reals.map((r) => r.id),
+      want.map((r) => r.id),
+      `${n}건: 실제 줄 전체`,
+    );
+    // 그 아래는 그날의 티커 줄 전체(같은 순서)
+    assert.deepEqual(plan.rows.slice(n), ticker, `${n}건: 티커 줄`);
+    assert.deepEqual(plan.demoCycle, ticker, `${n}건: demoCycle`);
+    assert.equal(plan.rows.length, n + DEMO_POOL.length, `${n}건: 줄 수`);
+    // 모든 줄이 demo=false, 같은 줄(id)이 두 번 없다 — 티커 줄 id 는 실제 줄 id 와 겹치지 않는다
+    assert.ok(plan.rows.every((r) => r.demo === false), `${n}건: demo 표시`);
+    assert.equal(new Set(plan.rows.map((r) => r.id)).size, plan.rows.length, `${n}건: 같은 줄 두 번`);
     assert.equal(plan.demo, false);
+    assert.equal(plan.preview, false);
+  }
+});
+
+test("LIVE 머리줄(2026-12-09): 24시간 안 실제 접수가 없어도 늘 켜진다 — 예전에는 24시간 안 실제 접수가 있을 때만", () => {
+  for (const n of COUNTS)
+    for (const recent of [true, false]) {
+      const plan = planBoard({ stage: "production", enabled: true, fillDemo: true, real: reals(n, recent), now });
+      assert.equal(plan.mode === "list" && plan.live, true, `${n}건 · 24시간 안 접수 ${recent}`);
+    }
+});
+
+test("예시 줄 켬 · 끔과 단계(preview · production)는 목록을 바꾸지 않는다 — 실제 5건 미만이어도 목록(견적 시작 카드는 목록 끔일 때만)", () => {
+  for (const n of COUNTS) {
+    const base = planBoard({ stage: "production", enabled: true, fillDemo: true, real: reals(n), now });
+    assert.equal(base.mode, "list", `${n}건`);
+    for (const stage of ["production", "preview"] as const)
+      for (const fillDemo of [true, false, undefined])
+        assert.deepEqual(planBoard({ stage, enabled: true, fillDemo, real: reals(n), now }), base, `${n}건 · ${stage} · 예시 ${fillDemo}`);
   }
 });
 
@@ -102,21 +101,40 @@ test("production · 목록 끔: 예시 켬 · 끔 모두 견적 시작 카드", 
       assert.equal(planBoard({ stage: "production", enabled: false, fillDemo, real: reals(n), now }).mode, "start", `${n}건 · 예시 ${fillDemo}`);
 });
 
-test("production: 예시 값이 없으면(예전 저장 값) 켬으로 본다", () => {
+test("저장 값: 예시 값이 없으면(예전 저장 값) 켬으로 본다 · 실제 접수가 없어도 목록이 그려진다(티커 줄만)", () => {
   const plan = planBoard({ stage: "production", enabled: true, real: [], now });
-  assert.equal(plan.mode === "list" && plan.rows.length, BOARD_ROWS);
+  assert.equal(plan.mode, "list");
+  assert.deepEqual(plan.mode === "list" ? plan.rows : null, buildDemoRows(now));
   assert.deepEqual(normalizeLiveBoard({ enabled: true }), { enabled: true, fillDemo: true });
   assert.deepEqual(normalizeLiveBoard({ enabled: false, fillDemo: false }), { enabled: false, fillDemo: false });
   assert.deepEqual(normalizeLiveBoard(null), { enabled: true, fillDemo: true });
 });
 
-test("예시 줄: 같은 날 같은 줄 · 상태는 줄마다 고정(실제 줄 수가 바뀌어도) · 세 가지 상태가 섞임 · 같은 줄 두 번 없음", () => {
+test("티커 줄: 같은 날 같은 줄 · 같은 순서 · 같은 상태 · 상태는 나이로 정해짐 · 시각은 10초~8시간 전 · 같은 줄 두 번 없음", () => {
   const all = buildFillerRows(now, 8);
   assert.equal(all.length, 8);
   assert.equal(new Set(all.map((r) => r.id)).size, 8, "같은 줄 두 번 없음");
-  assert.deepEqual(buildFillerRows(new Date(now.getTime() + 60 * 60_000), 8), all, "같은 날 같은 결과");
+  // 같은 날이면 줄 · 순서 · 상태가 같다(시각만 지금에 맞춰 따라간다)
+  const later = buildFillerRows(new Date(now.getTime() + 60 * 60_000), 8);
+  assert.deepEqual(
+    later.map((r) => [r.id, r.status]),
+    all.map((r) => [r.id, r.status]),
+    "같은 날 같은 결과",
+  );
   for (let k = 0; k <= 8; k++) assert.deepEqual(buildFillerRows(now, k), all.slice(0, k), `${k}줄: 앞에서부터 같은 줄 · 같은 상태`);
-  assert.deepEqual(new Set(all.map((r) => r.status)), new Set(["pending", "quote", "done"]));
+  assert.equal(buildFillerRows(now, 99).length, BOARD_ROWS, "8줄까지만");
+  assert.deepEqual(buildFillerRows(now, -3), []);
+  const MIN = 60_000;
+  for (const r of buildDemoRows(now)) {
+    const age = now.getTime() - Date.parse(r.created_at);
+    assert.ok(age >= 10_000 && age < 8 * 60 * MIN, `${r.id}: 10초~8시간 전(${age}ms)`);
+    // 10분 안 견적접수 · 45분 안 상담진행 · 3시간 안 작업중 · 그 뒤 완료
+    const want = age < 10 * MIN ? "pending" : age < 45 * MIN ? "quote" : age < 180 * MIN ? "active" : "done";
+    assert.equal(r.status, want, `${r.id}: 나이 ${Math.round(age / MIN)}분의 상태`);
+    assert.equal(r.demo, false);
+    assert.equal(r.time_variant, "relative");
+    assert.ok(r.id.startsWith("ticker-"), r.id);
+  }
   assert.ok(all.every((r) => !r.service_label.includes("컬비")));
   assert.notDeepEqual(
     buildFillerRows(new Date("2026-11-25T03:00:00.000Z"), 8).map((r) => r.id),
@@ -125,51 +143,38 @@ test("예시 줄: 같은 날 같은 줄 · 상태는 줄마다 고정(실제 줄
   );
 });
 
-test("새로 읽은 실제 접수: 맨 위에 더하고 예시 줄이 아래에서 빠짐 · 같은 실제 줄 두 번 없음 · 실제 줄은 최신순", () => {
-  const plan = planBoard({ stage: "production", enabled: true, fillDemo: true, real: [mk(1, 3000)], now });
-  assert.ok(plan.mode === "list");
-  if (plan.mode !== "list") return;
-  const fresh = mk(2, 1, "pending");
-  const next = mergeRealRows(plan.rows, [fresh, mk(1, 3000)]);
-  assert.equal(next.length, 8);
-  assert.deepEqual(next.slice(0, 2).map((r) => r.id), ["r2", "r1"]);
-  assert.equal(next.filter((r) => r.demo).length, 6);
-  assert.deepEqual(next.slice(2).map((r) => r.id), plan.rows.filter((r) => r.demo).slice(0, 6).map((r) => r.id), "남은 예시 줄은 그대로");
-  // 같은 목록을 다시 읽어도 그대로
-  assert.deepEqual(mergeRealRows(next, [fresh, mk(1, 3000)]), next);
-  // 실제가 8줄을 넘으면 예시 줄 0, 최신 8줄
-  const many = mergeRealRows(next, Array.from({ length: 10 }, (_, i) => mk(10 + i, 2 + i)));
-  assert.equal(many.length, 8);
-  assert.ok(many.every((r) => !r.demo));
-  assert.equal(new Set(many.map((r) => r.id)).size, 8);
-  assert.equal(hasRecent(many, now), true);
+test("hasRecent: 24시간 안에 시각이 있는 줄만 센다 — 시각이 없는 줄 · 이틀 전 줄 · 미래 시각은 세지 않는다(demo 표시와 상관없이 시각으로만)", () => {
+  assert.equal(hasRecent([], now), false);
+  assert.equal(hasRecent([{ created_at: "" }], now), false, "시각 없음");
+  assert.equal(hasRecent([mk(1, 3000)], now), false, "이틀 전");
+  assert.equal(hasRecent([mk(1, -5)], now), false, "미래 시각");
+  assert.equal(hasRecent([mk(1, 3)], now), true);
+  assert.equal(hasRecent([mk(1, 3000), mk(2, 24 * 60 - 1)], now), true, "23시간 59분 전");
+  assert.equal(hasRecent(buildFillerRows(now, 8), now), true, "티커 줄은 24시간 안 시각이 있어 센다");
 });
 
-test("hasRecent 는 예시 줄을 세지 않는다", () => {
-  assert.equal(hasRecent(buildFillerRows(now, 8), now), false);
-});
-
-test("머리줄 · 안내 한 줄 글자(그대로)", () => {
+test("머리줄 · 목록 글자 — 안내 한 줄은 없다(2026-12-09)", () => {
   assert.equal(BOARD_HEAD.live, "지금도 견적 신청이 들어오고 있습니다");
   assert.equal(BOARD_HEAD.recent, "최근 견적 접수 현황");
-  assert.equal(BOARD_NOTE, "‘예시’ 표시 줄은 화면 이해를 돕기 위한 예시입니다. 실제 접수는 맨 위에 보입니다.");
+  assert.equal(BOARD_NOTE, "");
   const ui = readFileSync("src/components/landing/v2/LiveStatusTableClient.tsx", "utf8");
-  assert.match(ui, /최근 견적 접수 목록\(예시 포함\)/);
-  // production 예시 줄에는 시각 대신 '예시', NEW 는 실제 줄(10분 안)만
-  assert.match(ui, /!item\.demo && isFresh\(item\.created_at, now\)/);
+  assert.match(ui, /\{BOARD_HEAD\.live\}/);
+  assert.match(ui, /aria-label="실시간 견적 접수 목록"/);
+  // NEW: 방금 들어온 줄(새 티커 줄 · 새 실제 접수) 또는 시각이 10분 안인 줄
+  assert.match(ui, /const showNew = justAdded \|\| isFresh\(item\.created_at, now\);/);
 });
 
-test("NEW 는 10분 안의 실제 요청에만", () => {
+test("NEW 는 시각이 10분 안인 줄에만(시각이 없으면 아님)", () => {
   assert.equal(isFresh(mk(1, 9).created_at, now), true);
   assert.equal(isFresh(mk(1, 11).created_at, now), false);
   assert.equal(isFresh("", now), false);
 });
 
-test("preview: 예전 그대로 — 예시 행이 '예시'로 붙고, 상태는 상담진행까지만 넘어간다", () => {
-  const plan = planBoard({ stage: "preview", enabled: true, real: [], now });
-  assert.equal(plan.mode === "list" && plan.demo && plan.preview, true);
+test("상태 넘김: 견적접수 → 상담진행 → 작업중 → 완료(완료는 그대로) · 티커 줄에 컬비청소 없음", () => {
   assert.equal(advanceDemoStatus("pending"), "quote");
-  assert.equal(advanceDemoStatus("quote"), "quote");
+  assert.equal(advanceDemoStatus("quote"), "active");
+  assert.equal(advanceDemoStatus("active"), "done");
+  assert.equal(advanceDemoStatus("done"), "done");
   const labels = new Set(buildDemoRows(now).map((r) => r.service_label));
   assert.ok(!labels.has("컬비청소" as never));
 });
@@ -178,22 +183,32 @@ test("preview: 목록을 끄면 견적 시작 카드", () => {
   assert.equal(planBoard({ stage: "preview", enabled: false, real: [], now }).mode, "start");
 });
 
-// ── Phase 4g: 예시 줄 흐름 ──────────────────────────────────────────
+// ── 티커 줄 순서 · 목록 부품 ───────────────────────────────────────
 
-test("4g 흐름: 그날의 예시 줄 전체 순서 — 앞 8줄은 빈 칸 채우기와 같고, 줄마다 상태 고정 · 시각 없음 · 같은 줄 없음", () => {
+test("티커 줄 전체 순서: buildDemoRows 와 같고 · 앞 8줄은 buildFillerRows 와 같고 · 최신순 · 같은 줄 없음 · 같은 날 같은 순서", () => {
   const cycle = buildDemoCycle(now);
+  assert.deepEqual(cycle, buildDemoRows(now));
   assert.equal(cycle.length, DEMO_POOL.length);
-  assert.ok(cycle.length >= BOARD_ROWS + 1, "창(8칸 + 들어오는 1줄)보다 예시 줄이 많아야 같은 줄이 겹치지 않는다");
+  assert.ok(cycle.length >= BOARD_ROWS + 1, "보이는 8줄보다 티커 줄이 많아야 같은 줄이 겹치지 않는다");
   assert.deepEqual(cycle.slice(0, BOARD_ROWS), buildFillerRows(now, BOARD_ROWS));
   assert.equal(new Set(cycle.map((r) => r.id)).size, cycle.length);
   for (const r of cycle) {
-    assert.equal(r.demo, true);
-    assert.equal(r.created_at, "", "예시 줄에 시각");
-    assert.equal(isFresh(r.created_at, now), false, "예시 줄에 NEW");
+    assert.equal(r.demo, false);
+    assert.ok(r.created_at !== "", "티커 줄에 시각");
   }
-  assert.deepEqual(buildDemoCycle(new Date(now.getTime() + 3 * 3600_000)), cycle, "같은 날 같은 순서");
+  assert.deepEqual(
+    cycle.map((r) => r.created_at),
+    cycle.map((r) => r.created_at).sort().reverse(),
+    "최신순",
+  );
+  assert.deepEqual(
+    buildDemoCycle(new Date(now.getTime() + 3 * 3600_000)).map((r) => r.id),
+    cycle.map((r) => r.id),
+    "같은 날 같은 순서",
+  );
 });
 
+// 화면은 더 이상 흐름 창을 쓰지 않는다(2026-12-09) — 순수 함수 demoWindow 만 고정해 둔다
 test("4g 흐름: 창이 한 줄씩 위로 — 다음 창은 지난 창을 한 줄 올린 것 · 맨 아래에 다른 예시 줄 · 한 창에 같은 줄 0 · 상태 바뀜 0", () => {
   const cycle = buildDemoCycle(now);
   const statusOf = new Map(cycle.map((r) => [r.id, r.status] as const));
@@ -216,53 +231,35 @@ test("4g 흐름: 창이 한 줄씩 위로 — 다음 창은 지난 창을 한 �
   assert.deepEqual(demoWindow(cycle, 3, 0), []);
 });
 
-test("4g 흐름: 실제 줄은 맨 위에 고정(흐름 창에 실제 줄 없음) · production 계획에 그날 순서 · 다른 단계 · 예시 끔에는 없음", () => {
-  const real = reals(3);
-  const plan = planBoard({ stage: "production", enabled: true, fillDemo: true, real, now });
-  assert.ok(plan.mode === "list");
-  if (plan.mode !== "list") return;
-  assert.deepEqual(plan.rows.slice(0, 3).map((r) => r.demo), [false, false, false]);
-  assert.deepEqual(plan.demoCycle.map((r) => r.id), buildDemoCycle(now).map((r) => r.id));
-  assert.ok(plan.demoCycle.every((r) => r.demo && !real.some((x) => x.id === r.id)));
-  assert.deepEqual(plan.rows.slice(3), plan.demoCycle.slice(0, 5));
-  const off = planBoard({ stage: "production", enabled: true, fillDemo: false, real: reals(6), now });
-  assert.ok(off.mode === "list" && off.demoCycle.length === 0);
-  const pv = planBoard({ stage: "preview", enabled: true, real: [], now });
-  assert.ok(pv.mode === "list" && pv.demoCycle.length === 0);
+test("메인 첫 화면은 계획의 줄 · 티커 줄 · 실제 줄 · LIVE 를 그대로 목록 부품에 넘긴다", () => {
+  const hero = readFileSync("src/components/landing/v2/HeroV2.tsx", "utf8");
+  assert.match(hero, /initial=\{plan\.rows\}/);
+  assert.match(hero, /live=\{plan\.live\}/);
+  assert.match(hero, /demoCycle=\{plan\.demoCycle\}/);
+  assert.match(hero, /allReals=\{plan\.reals\}/);
 });
 
-test("4g 흐름: 간격 약 1초 · 실제 접수 15초마다 · 멈추는 조건(마우스 · 동작 줄이기 · 화면 밖 · 탭 숨김 · 예시 칸 없음)", () => {
-  // 2026-12-07 팀장님 요청으로 3초 → 2초 → 약 1초
-  assert.ok(FLOW_INTERVAL_MS >= 800 && FLOW_INTERVAL_MS <= 1200, `${FLOW_INTERVAL_MS}`);
-  // 한 줄이 다 올라간 뒤 멈춰 있는 시간이 있어야 읽힌다
-  assert.ok(FLOW_SLIDE_MS <= FLOW_INTERVAL_MS / 2, `${FLOW_SLIDE_MS}`);
+test("티커 박자: 새 줄 약 1.5초 · 상태 넘김 약 1.8초 · 실제 접수 15초마다 · 멈추는 조건(마우스 · 동작 줄이기 · 화면 밖 · 탭 숨김)", () => {
+  assert.ok(ROW_INTERVAL_MS >= 1000 && ROW_INTERVAL_MS <= 2000, `${ROW_INTERVAL_MS}`);
+  assert.ok(STATUS_INTERVAL_MS >= 1000 && STATUS_INTERVAL_MS <= 2500, `${STATUS_INTERVAL_MS}`);
+  assert.ok(NEW_BADGE_MS >= 2000 && NEW_BADGE_MS <= 5000, `${NEW_BADGE_MS}`);
   assert.equal(REFRESH_MS, 15_000);
-  const go = { hovered: false, reducedMotion: false, onScreen: true, tabHidden: false, demoSlots: 7 };
-  assert.equal(flowStopped(go), false);
-  assert.equal(flowStopped({ ...go, hovered: true }), true);
-  assert.equal(flowStopped({ ...go, reducedMotion: true }), true);
-  assert.equal(flowStopped({ ...go, onScreen: false }), true);
-  assert.equal(flowStopped({ ...go, tabHidden: true }), true);
-  assert.equal(flowStopped({ ...go, demoSlots: 0 }), true);
   const ui = readFileSync("src/components/landing/v2/LiveStatusTableClient.tsx", "utf8");
-  // 흐름은 transform 만 움직인다(줄 높이는 그대로 — 화면이 밀리지 않게). 예시 줄 흐름 · 실제 줄 흐름(Phase 4h)이 같은 틀(flowStyles)을 쓴다
-  assert.match(ui, /translateY\(-\$\{100 \/ \(k \+ 1\)\}%\)/);
-  assert.match(ui, /const demoFlow = flowStyles\(demoSlots, moving\);/);
-  assert.match(ui, /const realFlowBox = flowStyles\(rows, realMoving\);/);
-  assert.match(ui, /flowStopped\(\{ hovered, reducedMotion: reduced, onScreen, tabHidden, demoSlots \}\)/);
-  // 15초 다시 읽기(Phase 4h): 탭이 숨겨졌거나 목록이 화면 밖이면 쉰다 · 돌아오면 마지막 읽기에서 15초가 차는 때(지났으면 바로) 읽는다
-  assert.match(ui, /const readPaused = tabHidden \|\| !onScreen;/);
-  assert.match(ui, /if \(lively \|\| readPaused\) return;/);
-  assert.match(ui, /Math\.max\(0, lastRead\.current \+ REFRESH_MS - Date\.now\(\)\)/);
-  assert.match(ui, /\}, \[lively, rows, readPaused\]\);/);
+  // 마우스를 올림 · 동작 줄이기 · 탭 숨김 · 화면 밖이면 새 줄 · 상태 넘김을 멈춘다
+  assert.match(ui, /const paused = hovered \|\| reduced \|\| tabHidden \|\| !onScreen;/);
+  assert.match(ui, /if \(paused \|\| pool\.current\.length === 0\) return;/);
+  assert.match(ui, /\}, ROW_INTERVAL_MS\);/);
+  assert.match(ui, /\}, \[paused, rows\]\);/);
+  assert.match(ui, /\}, STATUS_INTERVAL_MS\);/);
+  assert.match(ui, /\}, \[paused\]\);/);
+  // 실제 접수 다시 읽기: 15초마다, 탭이 숨겨졌거나 목록이 화면 밖이면 쉰다
+  assert.match(ui, /if \(tabHidden \|\| !onScreen\) return;/);
+  assert.match(ui, /setInterval\(read, REFRESH_MS\)/);
+  assert.match(ui, /\}, \[rows, tabHidden, onScreen\]\);/);
 });
 
-test("시연 화면(2026-12-07): '예시' 글자 없는 움직임은 관리자 시연 화면에서만 — 공개 화면은 쓰지 않는다", () => {
-  const ui = readFileSync("src/components/landing/v2/LiveStatusTableClient.tsx", "utf8");
-  // 시연 모드는 실제 접수를 읽지 않고, 공개 목록의 안내 줄 · 칩 규칙을 바꾸지 않는다
-  assert.match(ui, /const lively = preview \|\| showcase;/);
-  assert.match(ui, /\{!showcase && \(preview \|\| shownDemo\) && \(/);
-  // 공개 화면(메인 첫 화면)은 showcase 를 넘기지 않는다
+test("관리자 시연 화면: 관리자 확인 뒤에만 · 실제 접수가 아니라는 안내 · 메인은 시연 값을 넘기지 않는다", () => {
+  // 목록 부품은 showcase 값으로 움직임을 가르지 않는다(2026-12-09) — 시연 화면도 메인과 같은 티커다
   const hero = readFileSync("src/components/landing/v2/HeroV2.tsx", "utf8");
   assert.ok(!/showcase/.test(hero), "메인이 시연 모드를 씀");
   // 시연 화면은 관리자 확인 뒤에만, 실제 접수가 아니라는 안내와 함께
@@ -270,12 +267,9 @@ test("시연 화면(2026-12-07): '예시' 글자 없는 움직임은 관리자 �
   assert.match(demo, /await assertAdmin\(\);/);
   assert.match(demo, /실제 접수가 아닙니다/);
   assert.match(demo, /buildDemoRows\(/);
-  // 시연 모드를 쓰는 곳은 이 화면 하나뿐
-  const users = execSync("grep -rl 'showcase' src --include=*.tsx --include=*.ts").toString().trim().split("\n").sort();
-  assert.deepEqual(users, ["src/app/admin/live-board/demo/page.tsx", "src/components/landing/v2/LiveStatusTableClient.tsx"]);
 });
 
-test("촬영용 보기(2026-12-07 · 잠깐 기능): 켠 브라우저에서만 '예시' 표시를 숨긴다 — 서버가 그리는 화면 · 방문자 화면은 그대로", () => {
+test("촬영용 보기(2026-12-07 · 잠깐 기능): 켠 브라우저에서만 '예시' 표시를 숨긴다 — 2026-12-09부터 메인 목록은 이 값을 읽지 않는다", () => {
   const t0 = now.getTime();
   // 끝나는 시각: 지금보다 뒤이고 24시간 안일 때만
   assert.equal(SHOOT_MS, 24 * 60 * 60 * 1000);
@@ -315,23 +309,17 @@ test("촬영용 보기(2026-12-07 · 잠깐 기능): 켠 브라우저에서만 '
   assert.equal(css.match(/data-board-shoot/g)?.length, 3, "촬영용 보기가 숨기는 것이 늘어남");
   assert.equal(SHOOT_ATTR, "data-board-shoot");
 
-  // 목록 부품은 여전히 '예시' 표시를 그린다(서버가 내보내는 화면은 그대로). 시각 · NEW 규칙도 그대로
+  // 목록 부품: 줄의 '예시' 표시는 뺐다(2026-12-09). 시각 · NEW 규칙은 방금 들어온 줄 또는 시각이 10분 안인 줄
   const ui = readFileSync("src/components/landing/v2/LiveStatusTableClient.tsx", "utf8");
   assert.ok(!/data-board-demo-tag/.test(ui), "줄의 '예시' 표시는 뺐다(2026-12-09)");
-  assert.match(ui, /data-board-demo-chip\s*>\s*예시\s*<\/span>/);
-  assert.match(ui, /data-board-note>\s*\{BOARD_NOTE\}/);
-  assert.match(ui, /!item\.demo && isFresh\(item\.created_at, now\)/);
+  assert.match(ui, /const showNew = justAdded \|\| isFresh\(item\.created_at, now\);/);
   assert.ok(!/readShoot|writeShoot|shootUntil/.test(ui), "목록 부품이 촬영용 보기 값으로 그리는 것을 바꿈");
 
   // 켜는 곳은 관리자 실시간 현황판 하나뿐. 서버 저장(저장 함수 · DB)은 쓰지 않는다
   const grep = (word: string) => execSync(`grep -rl '${word}' src --include=*.tsx --include=*.ts`).toString().trim().split("\n").sort();
   assert.deepEqual(grep("writeShoot"), ["src/app/admin/live-board/BoardShootToggle.tsx", "src/lib/board-shoot.ts"]);
-  // 이 값을 읽는 곳: 관리자 스위치 · 메인 목록 앞 스크립트 · 목록 부품(속성 맞추기)
-  assert.deepEqual(grep("lib/board-shoot\""), [
-    "src/app/admin/live-board/BoardShootToggle.tsx",
-    "src/components/landing/v2/HeroV2.tsx",
-    "src/components/landing/v2/LiveStatusTableClient.tsx",
-  ]);
+  // 이 값을 읽는 곳: 관리자 스위치뿐(메인 목록 앞 스크립트 · 목록 부품의 속성 맞추기는 2026-12-09 에 뺐다)
+  assert.deepEqual(grep("lib/board-shoot\""), ["src/app/admin/live-board/BoardShootToggle.tsx"]);
   const lib = readFileSync("src/lib/board-shoot.ts", "utf8");
   assert.ok(!/fetch\(|setSiteContent|supabase|document\.cookie/.test(lib), "촬영용 보기가 서버 · 쿠키에 씀");
   const toggle = readFileSync("src/app/admin/live-board/BoardShootToggle.tsx", "utf8");
