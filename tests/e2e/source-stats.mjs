@@ -252,6 +252,8 @@ try {
     await question(page, "어떤 서비스가 필요하세요?");
     // 평수를 묻는 길(새집증후군)로 '이전 → 다음'을 본다. 줄눈 · 에어컨청소 · 탄성코트는 평수를 묻지 않는다(2026-12-05)
     await pick(page, "새집증후군");
+    await question(page, "컬비청소도 함께 알아보시나요");
+    await pick(page, "아니오");
     await question(page, "공급 평수");
     await page.getByPlaceholder("예: 34평").fill("34평");
     await next(page);
@@ -276,7 +278,7 @@ try {
     await page.getByPlaceholder("예: 반려동물이 있어요").fill("시험 접수입니다");
     await page.locator("#quote").getByRole("button", { name: "견적 요청하기" }).click();
     await page.locator("#quote h3").filter({ hasText: "접수되었습니다" }).waitFor({ timeout: 20000 });
-    const steps = ["service", "area", "address", "date", "contact", "message"];
+    const steps = ["service", "kirby", "area", "address", "date", "contact", "message"];
     await waitStats(Object.fromEntries([...steps.map((s) => [`src:instagram|a:${s}`, 1]), ["src:instagram|submit", 1]]));
     const s = await stats();
     const extra = [...s.src.keys()].filter((k) => k.includes("|a:") && !steps.some((x) => k.endsWith(`a:${x}`)));
@@ -462,6 +464,7 @@ try {
     );
     assert.deepEqual(steps, [
       ["service", 25],
+      ["kirby", 1],
       ["area", 21],
       ["address", 19],
       ["date", 16],

@@ -12,6 +12,11 @@ import { submitQuote, type SubmitQuoteState } from "@/app/actions/submit-quote";
 // Phase 4c 3단계: 세는 코드만 더한다(화면 · 문구 · 흐름은 그대로)
 import { trackQuoteStep, visitSource } from "@/lib/visit-client";
 import {
+  AIRCON_MAX_COUNT,
+  AIRCON_OTHER,
+  AIRCON_OTHER_MAX,
+  AIRCON_TYPES,
+  airconSummary,
   BALCONY_COUNTS,
   BATH_COUNTS,
   BUILDING_TYPES,
@@ -28,6 +33,7 @@ import {
   STEP_LABEL,
   stepsFor,
   STRUCTURE_TYPES,
+  type AirconUnit,
   type QuoteAnswers,
   type QuoteService,
   type StepId,
@@ -56,6 +62,8 @@ const QUESTION: Record<StepId, string> = {
   rooms: "방 · 화장실 · 베란다 수를 골라 주세요",
   structure: "구조의 형태를 알려 주세요",
   extras: "함께 알아보시는 견적이 있나요?",
+  aircon: "에어컨 종류와 대수를 알려 주세요",
+  kirby: "컬비청소도 함께 알아보시나요?",
   area: "공급 평수를 적어 주세요",
   address: "작업할 주소를 적어 주세요",
   date: "원하시는 날짜가 언제인가요?",
@@ -64,7 +72,7 @@ const QUESTION: Record<StepId, string> = {
 };
 
 /** 고르면 바로 다음으로 넘어가는 질문 */
-const AUTO_ADVANCE: StepId[] = ["service", "cleanType", "building", "business", "structure"];
+const AUTO_ADVANCE: StepId[] = ["service", "cleanType", "building", "business", "structure", "kirby"];
 
 function loadDraft(): { answers: QuoteAnswers; step: number } | null {
   try {
@@ -455,6 +463,7 @@ function summarize(a: QuoteAnswers): [string, string][] {
   if (a.rooms || a.bathrooms || a.balconies)
     out.push(["방·화장실·베란다", `${a.rooms ?? "-"} · ${a.bathrooms ?? "-"} · ${a.balconies ?? "-"}`]);
   if (a.structure) out.push(["구조", a.structure]);
+  if (a.airconUnits?.length) out.push(["에어컨", airconSummary(a.airconUnits)]);
   if (a.extras.length > 0) out.push(["함께", a.extras.join(", ")]);
   if (a.area) out.push(["평수", a.area]);
   if (a.sido && a.sigungu) out.push(["지역", `${a.sido} ${a.sigungu}`]);
@@ -493,6 +502,66 @@ function CountRow({
           );
         })}
       </div>
+    </div>
+  );
+}
+
+/** 에어컨청소: 종류를 여러 개 고르고 종류마다 대수를 적는다(1 – 50) */
+function AirconStep({ units, onChange }: { units: AirconUnit[]; onChange: (u: AirconUnit[]) => void }) {
+  const find = (type: string) => units.find((u) => u.type === type);
+  const toggle = (type: string) =>
+    onChange(find(type) ? units.filter((u) => u.type !== type) : [...units, { type, count: 1 }].sort((x, y) => AIRCON_TYPES.indexOf(x.type as (typeof AIRCON_TYPES)[number]) - AIRCON_TYPES.indexOf(y.type as (typeof AIRCON_TYPES)[number])));
+  const patch = (type: string, p: Partial<AirconUnit>) => onChange(units.map((u) => (u.type === type ? { ...u, ...p } : u)));
+  const clamp = (n: number) => Math.max(1, Math.min(AIRCON_MAX_COUNT, Math.round(n) || 1));
+  return (
+    <div>
+      <div role="group" aria-label="에어컨 종류" className="grid gap-2">
+        {AIRCON_TYPES.map((type) => {
+          const u = find(type);
+          const on = !!u;
+          return (
+            <div key={type} className={`rounded-xl border-2 ${on ? "border-brand-600 bg-brand-50" : "border-slate-200 bg-white"}`} data-aircon-type={type}>
+              <button type="button" role="checkbox" aria-checked={on} onClick={() => toggle(type)} className="flex min-h-12 w-full items-center gap-3 px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
+                <CheckBox on={on} />
+                <span className="text-base font-bold text-brand-900">{type}</span>
+              </button>
+              {u && (
+                <div className="space-y-2 px-4 pb-3">
+                  {type === AIRCON_OTHER && (
+                    <label className="block">
+                      <span className="sr-only">에어컨 종류 이름</span>
+                      <input className={inputCls} maxLength={AIRCON_OTHER_MAX} placeholder="에어컨 종류를 적어 주세요" value={u.other ?? ""} onChange={(e) => patch(type, { other: e.target.value })} data-aircon-other />
+                    </label>
+                  )}
+                  <div className="flex items-center gap-2" role="group" aria-label={`${type} 대수`}>
+                    <span className="mr-1 text-sm font-semibold text-slate-700">대수</span>
+                    <button type="button" aria-label={`${type} 대수 줄이기`} disabled={u.count <= 1} onClick={() => patch(type, { count: clamp(u.count - 1) })} className="size-11 rounded-lg border-2 border-slate-200 bg-white text-xl font-bold text-slate-800 disabled:opacity-40">
+                      -
+                    </button>
+                    <input
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      aria-label={`${type} 대수`}
+                      className="h-11 w-16 rounded-lg border-2 border-slate-200 bg-white text-center text-base font-bold text-slate-900 focus:border-brand-600 focus:outline-none"
+                      value={String(u.count)}
+                      onChange={(e) => {
+                        const d = e.target.value.replace(/\D/g, "").slice(0, 2);
+                        patch(type, { count: d ? Math.min(AIRCON_MAX_COUNT, Number(d)) : 0 });
+                      }}
+                      onBlur={() => patch(type, { count: clamp(u.count) })}
+                      data-aircon-count
+                    />
+                    <button type="button" aria-label={`${type} 대수 늘리기`} disabled={u.count >= AIRCON_MAX_COUNT} onClick={() => patch(type, { count: clamp(u.count + 1) })} className="size-11 rounded-lg border-2 border-slate-200 bg-white text-xl font-bold text-slate-800 disabled:opacity-40">
+                      +
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-3 text-[13px] text-slate-600">여러 종류를 고를 수 있어요. 종류마다 대수를 적어 주세요.</p>
     </div>
   );
 }
@@ -639,6 +708,24 @@ function StepBody({
           <p className="mt-3 text-[13px] text-slate-600">여러 개를 고를 수 있어요. 없으면 [다음]을 눌러 주세요.</p>
         </div>
       );
+    case "kirby": {
+      const yes = a.extras.includes("컬비청소");
+      return (
+        <div role="radiogroup" aria-label="컬비청소도 함께 알아보시나요?" className="grid gap-2 sm:grid-cols-2">
+          {[
+            { label: "예", on: yes, patch: { extras: ["컬비청소"] } },
+            { label: "아니오", on: !yes, patch: { extras: [] as string[] } },
+          ].map((o) => (
+            <button key={o.label} type="button" role="radio" aria-checked={o.on} onClick={() => choose(o.patch)} className={`${choiceBase} ${o.on ? choiceOn : choiceOff} items-center`}>
+              <Radio on={o.on} />
+              <span className="text-base font-bold text-brand-900">{o.label}</span>
+            </button>
+          ))}
+        </div>
+      );
+    }
+    case "aircon":
+      return <AirconStep units={a.airconUnits ?? []} onChange={(airconUnits) => update({ airconUnits })} />;
     case "area":
       return (
         <label className="block">

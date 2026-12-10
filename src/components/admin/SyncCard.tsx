@@ -1,4 +1,5 @@
 import { getSyncOverview } from "@/lib/sync";
+import { MAIL_BROKEN_TEXT } from "@/lib/sync/mail-health-text";
 import { SyncTestButton } from "@/components/admin/SyncTestButton";
 
 const when = (iso: string | null) =>
@@ -42,13 +43,20 @@ export async function SyncCard() {
         </div>
         <div className="rounded-xl bg-slate-50 p-3">
           <dt className="text-xs font-semibold text-slate-600">알림 메일</dt>
-          <dd className="mt-1 text-slate-900">
-            {!o.mail.configured ? <span>설정 전</span> : <span className="font-semibold break-all">{o.mail.from}</span>}
-            <span className="mt-1 block text-xs text-slate-600">받는 주소 {o.mail.recipients}개</span>
-            <span className="block text-xs text-slate-600">
-              도메인 인증: {o.mail.domainVerified ? "인증된 주소로 보냄" : "인증 전(시험용 주소)"}
-            </span>
-            <span className="block text-xs text-slate-600">마지막 성공: {when(o.mail.lastSuccess)}</span>
+          <dd className="mt-1 text-slate-900" data-mail-mode={o.mail.mode}>
+            {o.mail.mode === "off" ? (
+              <span>메일 안 씀</span>
+            ) : o.mail.mode === "self" ? (
+              <span className="font-semibold text-live">보내는 계정과 받는 주소가 같습니다. 다른 구글 계정으로 바꿔 주세요</span>
+            ) : o.mail.mode === "partial" ? (
+              <span className="font-semibold text-live">설정이 덜 끝났습니다(팀장님께 알려 주세요)</span>
+            ) : o.mail.broken ? (
+              <span className="font-semibold text-live" data-mail-broken>{MAIL_BROKEN_TEXT}</span>
+            ) : (
+              <span className="font-semibold">구글 계정(Gmail)으로 보냄</span>
+            )}
+            {o.mail.mode === "on" && <span className="mt-1 block text-xs text-slate-600">받는 주소 {o.mail.recipients}개</span>}
+            <span className="mt-1 block text-xs text-slate-600">마지막 성공: {when(o.mail.lastSuccess)}</span>
           </dd>
         </div>
         <div className="rounded-xl bg-slate-50 p-3">

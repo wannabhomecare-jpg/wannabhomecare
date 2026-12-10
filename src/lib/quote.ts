@@ -65,6 +65,40 @@ export const STRUCTURE_TYPES = ["복층", "해당 사항 없음"] as const;
 /** 8번 — 함께 알아보시는 견적(컬비청소는 여기에만 있다) */
 export const EXTRA_SERVICES = ["컬비청소", "에어컨청소", "줄눈", "탄성코트", "새집증후군"] as const;
 
+/** 에어컨청소 — 에어컨 종류(대표님 2026-12-09 답. 이름 그대로). 종류마다 대수를 적는다 */
+export const AIRCON_TYPES = [
+  "시스템에어컨 1웨이",
+  "시스템에어컨 4웨이",
+  "시스템에어컨 원형",
+  "벽걸이에어컨",
+  "스탠드에어컨",
+  "기타에어컨",
+] as const;
+export const AIRCON_OTHER = "기타에어컨";
+export const AIRCON_MAX_COUNT = 50;
+export const AIRCON_OTHER_MAX = 30;
+
+export type AirconUnit = { type: string; count: number; other?: string };
+
+/** 에어컨 한 줄 글자: '벽걸이에어컨 2' · 기타는 '기타에어컨(곰팡이형) 1' */
+export function airconUnitText(u: AirconUnit): string {
+  const name = u.type === AIRCON_OTHER && u.other?.trim() ? `${AIRCON_OTHER}(${u.other.trim()})` : u.type;
+  return `${name} ${u.count}`;
+}
+
+/** '벽걸이에어컨 2 · 스탠드에어컨 1'. 비었으면 빈 글자 */
+export function airconSummary(units: readonly AirconUnit[] | null | undefined): string {
+  return (units ?? []).map(airconUnitText).join(" · ");
+}
+
+/** 휴대폰 알림용: 종류는 최대 max 개, 나머지는 '외 N'(N = 남은 종류 수) */
+export function airconPushText(units: readonly AirconUnit[] | null | undefined, max = 2): string {
+  const list = units ?? [];
+  if (list.length === 0) return "";
+  const head = list.slice(0, max).map(airconUnitText).join(" · ");
+  return list.length > max ? `${head} 외 ${list.length - max}` : head;
+}
+
 export type QuoteAnswers = {
   service?: QuoteService;
   cleanType?: string;
@@ -77,6 +111,8 @@ export type QuoteAnswers = {
   balconies?: number;
   structure?: string;
   extras: string[];
+  /** 에어컨청소: 고른 종류와 대수 */
+  airconUnits?: AirconUnit[];
   area?: string;
   sido?: string;
   sigungu?: string;
@@ -98,6 +134,8 @@ export type StepId =
   | "rooms"
   | "structure"
   | "extras"
+  | "aircon"
+  | "kirby"
   | "area"
   | "address"
   | "date"
@@ -113,6 +151,8 @@ export const STEP_LABEL: Record<StepId, string> = {
   rooms: "방 · 화장실 · 베란다",
   structure: "구조",
   extras: "함께 알아보는 견적",
+  aircon: "에어컨 종류 · 대수",
+  kirby: "컬비청소",
   area: "평수",
   address: "주소",
   date: "날짜",
@@ -134,12 +174,15 @@ export function asksArea(service: string | undefined): boolean {
  * 고른 답에 따라 지나갈 질문 순서.
  * 집 청소: 1 → 2 → 3 → 4·5·6 → 7 → 8 → 9–13
  * 상가청소: 1 → 2 → 3-1 → 8 → 9–13
- * 새집증후군: 1 → 9–13
- * 에어컨청소 · 줄눈 · 탄성코트: 1 → 10–13(평수 없음, 2026-12-05)
+ * 새집증후군: 1 → 컬비청소도 함께(예·아니오, 2026-12-09) → 9–13
+ * 에어컨청소: 1 → 에어컨 종류 · 대수(2026-12-09) → 10–13(평수 없음)
+ * 줄눈 · 탄성코트: 1 → 10–13(평수 없음, 2026-12-05)
  * (14번 완료 화면은 제출 뒤에 보인다)
  */
 export function stepsFor(a: Pick<QuoteAnswers, "service" | "cleanType">): StepId[] {
   const tail: StepId[] = [...(asksArea(a.service) ? (["area"] as const) : []), "address", "date", "contact", "message"];
+  if (a.service === "aircon") return ["service", "aircon", ...tail];
+  if (a.service === "newhome") return ["service", "kirby", ...tail];
   if (a.service !== "clean") return ["service", ...tail];
   if (!a.cleanType) return ["service", "cleanType", ...tail];
   if (a.cleanType === COMMERCIAL_CLEAN) return ["service", "cleanType", "business", "extras", ...tail];
@@ -162,7 +205,21 @@ export function isStepComplete(step: StepId, a: QuoteAnswers): boolean {
     case "structure":
       return !!a.structure;
     case "extras":
+    case "kirby":
       return true;
+    case "aircon": {
+      const u = a.airconUnits ?? [];
+      return (
+        u.length > 0 &&
+        u.every(
+          (x) =>
+            Number.isInteger(x.count) &&
+            x.count >= 1 &&
+            x.count <= AIRCON_MAX_COUNT &&
+            (x.type !== AIRCON_OTHER || !!x.other?.trim()),
+        )
+      );
+    }
     case "area":
       return !!a.area?.trim();
     case "address":
@@ -199,7 +256,10 @@ export function pruneAnswers(a: QuoteAnswers): QuoteAnswers {
     delete out.balconies;
   }
   if (!steps.has("structure")) delete out.structure;
-  if (!steps.has("extras")) out.extras = [];
+  // 새집증후군의 '컬비청소도 함께' 답은 extras 에 컬비청소 하나만 둔다
+  if (!steps.has("extras") && !steps.has("kirby")) out.extras = [];
+  if (steps.has("kirby")) out.extras = out.extras.filter((x) => x === "컬비청소");
+  if (!steps.has("aircon")) delete out.airconUnits;
   // 평수를 묻지 않는 길(에어컨청소 · 줄눈 · 탄성코트)로 바꾸면 적어 둔 평수도 지운다
   if (!steps.has("area")) delete out.area;
   return out;
@@ -226,9 +286,14 @@ export function boardServiceLabel(service: string, cleanType: string | null | un
   return QUOTE_SERVICE_LABEL[service as QuoteService] ?? "기타";
 }
 
-/** 관리자 목록의 서비스 칸: '서비스 · 평수'. 평수가 없으면(에어컨청소 · 줄눈 · 탄성코트) 서비스만 */
-export function serviceAreaLine(service: string, cleanType: string | null | undefined, area: string | null | undefined): string {
-  return [boardServiceLabel(service, cleanType), area?.trim()].filter(Boolean).join(" · ");
+/** 관리자 목록의 서비스 칸: '서비스 · 평수'. 평수가 없으면(에어컨청소 · 줄눈 · 탄성코트) 서비스만. 에어컨청소는 종류 · 대수가 붙는다(Phase 4i) */
+export function serviceAreaLine(
+  service: string,
+  cleanType: string | null | undefined,
+  area: string | null | undefined,
+  airconUnits?: readonly AirconUnit[] | null,
+): string {
+  return [boardServiceLabel(service, cleanType), area?.trim(), airconSummary(airconUnits)].filter(Boolean).join(" · ");
 }
 
 /** 이름 가리기: 첫 글자 + ○○ (예: 김○○) */

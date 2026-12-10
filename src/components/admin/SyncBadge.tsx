@@ -5,6 +5,7 @@ const STYLE: Record<ChannelState, string> = {
   failed: "border-live text-live bg-white",
   pending: "border-slate-300 bg-white text-slate-700",
   unconfigured: "border-dashed border-slate-300 bg-slate-50 text-slate-600",
+  skipped: "border-dashed border-slate-300 bg-slate-50 text-slate-600",
 };
 
 /** 시트·메일 상태(글자가 함께 있어 색만으로 구분하지 않는다) */

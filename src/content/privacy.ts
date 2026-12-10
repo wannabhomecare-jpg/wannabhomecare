@@ -114,21 +114,13 @@ export const OVERSEAS_TRANSFERS: OverseasTransfer[] = [
   },
   {
     company: "Google LLC",
-    items: "견적 문의 항목(성함, 휴대폰 번호, 주소, 날짜, 평수, 고르신 항목, 요청사항, 사진 장수). 사진은 보내지 않습니다.",
+    items:
+      "구글 시트: 견적 문의 항목(성함, 휴대폰 번호, 주소, 날짜, 평수, 고르신 항목, 요청사항, 사진 장수). 사진은 보내지 않습니다. 메일(Gmail): 서비스, 세부 항목, 평수, 시·도와 시·군·구, 원하시는 날짜, 성함, 휴대폰 번호, 요청사항, 사진 장수. 나머지 주소와 사진은 보내지 않습니다.",
     country: "미국 등 Google 이 운영하는 데이터센터",
     when: WHEN,
     contact: { label: "Google 개인정보 문의", href: "https://support.google.com/policies/contact/general_privacy_form" },
-    purpose: "견적 문의 사본을 회사의 구글 시트에 저장",
-    retention: "작업이 끝난 날부터 1년",
-  },
-  {
-    company: "Resend, Inc.",
-    items: "서비스, 세부 항목, 평수, 시·도와 시·군·구, 원하시는 날짜, 성함, 휴대폰 번호, 요청사항, 사진 장수. 나머지 주소와 사진은 보내지 않습니다.",
-    country: "일본(도쿄, 발송 지역). 운영 회사는 미국에 있습니다.",
-    when: WHEN,
-    contact: { label: "Resend 개인정보 안내", href: "https://resend.com/legal/privacy-policy" },
-    purpose: "새 견적 문의 알림 메일을 회사에 보냄",
-    retention: "발송 기록은 Resend 의 보관 기간이 지나면 지워집니다.",
+    purpose: "견적 문의 사본을 회사의 구글 시트에 저장하고, 새 견적 문의 알림 메일을 회사에 보냄(Gmail)",
+    retention: "시트는 작업이 끝난 날부터 1년. 메일은 받는 쪽 메일함과 Google 의 보관 기간에 따릅니다.",
   },
   {
     company: "Meta Platforms, Inc.",

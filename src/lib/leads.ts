@@ -3,7 +3,7 @@
  * 답장 문구 · 문자 주소 · 접수 후 지난 시간 · 첫 연락까지 걸린 시간(중앙값).
  */
 import { areaLabel } from "@/lib/push/content";
-import { boardServiceLabel, OTHER_OPTION, QUOTE_SERVICE_LABEL, type QuoteService } from "@/lib/quote";
+import { airconSummary, boardServiceLabel, OTHER_OPTION, QUOTE_SERVICE_LABEL, type AirconUnit, type QuoteService } from "@/lib/quote";
 import { formatDateTimeYMDHM } from "@/lib/time";
 
 // ---------------------------------------------------------------- 답장 문구
@@ -219,6 +219,8 @@ export type AnswerRow = {
   balconies: number | null;
   structure: string | null;
   extra_services: string[];
+  /** 에어컨청소의 종류 · 대수(Phase 4i). 예전 견적은 없다 */
+  aircon_units?: AirconUnit[] | null;
   area: string | null;
   sido: string;
   sigungu: string;
@@ -233,6 +235,8 @@ export type AnswerRow = {
 export function requestAnswers(row: AnswerRow): [string, string][] {
   const answers: [string, string][] = [["1. 서비스", QUOTE_SERVICE_LABEL[row.service as QuoteService] ?? row.service]];
   if (row.clean_type) answers.push(["2. 청소 형태", row.clean_type]);
+  // 에어컨청소(Phase 4i): 서비스 다음 질문. 예전 견적(종류 칸 없음)은 이 줄이 없다
+  if (row.service === "aircon" && row.aircon_units?.length) answers.push(["2. 에어컨 종류 · 대수", airconSummary(row.aircon_units)]);
   if (row.building_type)
     answers.push(["3. 건물 형태", row.building_type === OTHER_OPTION ? `기타: ${row.building_other ?? ""}` : row.building_type]);
   if (row.business_type)
@@ -242,6 +246,8 @@ export function requestAnswers(row: AnswerRow): [string, string][] {
   if (row.balconies != null) answers.push(["6. 베란다", `${row.balconies}`]);
   if (row.structure) answers.push(["7. 구조", row.structure]);
   if (row.service === "clean") answers.push(["8. 함께 알아보는 견적", row.extra_services.join(", ") || "없음"]);
+  // 새집증후군(Phase 4i): '컬비청소도 함께 알아보시나요?' 답. 예전 견적(질문 전)은 extra_services 가 비어 '아니오'로 보인다
+  if (row.service === "newhome") answers.push(["2. 컬비청소도 함께", row.extra_services.includes("컬비청소") ? "예" : "아니오"]);
   // 에어컨청소 · 줄눈 · 탄성코트는 평수를 묻지 않는다(2026-12-05). 그 줄만 빼고 다른 번호는 그대로
   if (row.area?.trim()) answers.push(["9. 공급 평수", row.area]);
   answers.push(["10. 주소", `${row.sido} ${row.sigungu} ${row.address_detail}`]);

@@ -2,9 +2,9 @@
 import type { InstagramBanner } from "@/lib/instagram/rules";
 import type { AlertsMode } from "@/lib/push/config";
 
-export type AdminBannerState = { push: boolean; instagram: InstagramBanner };
+export type AdminBannerState = { push: boolean; instagram: InstagramBanner; /** Phase 4i — 메일 연결이 끊김(앱 비밀번호 인증 실패) */ mail?: boolean };
 
-export const NO_BANNERS: AdminBannerState = { push: false, instagram: null };
+export const NO_BANNERS: AdminBannerState = { push: false, instagram: null, mail: false };
 
 /** 휴대폰 알림 띠를 둘까(순수 함수). 프리뷰 · 로컬(off)은 그 주소에서 알림을 켤 수 없어 두지 않는다 */
 export function pushBannerOn(o: { mode: AlertsMode; mailConfigured: boolean; devices: number }): boolean {

@@ -2,7 +2,7 @@
  * Phase 2h — 견적 화면의 괄호 조사 '을(를)'를 받침에 맞는 조사 하나로 바꿨다.
  * - eulReul: 마지막 글자에 받침이 있으면 '을', 없으면 '를'
  * - 견적 항목 이름 12개가 모두 한글로 끝나는지(한글이 아닌 글자로 끝나는 이름이 생기면 여기서 실패한다)
- * - 답이 빠진 질문 알림 12개, PC 옆 안내('이어서 …를 차례로 여쭤봅니다.')
+ * - 답이 빠진 질문 알림 14개, PC 옆 안내('이어서 …를 차례로 여쭤봅니다.')
  * - 화면 글자(주석 밖)에 괄호 조사가 없는지(src 전체)
  */
 import assert from "node:assert/strict";
@@ -22,6 +22,8 @@ const EXPECTED: Record<StepId, string> = {
   rooms: "방 · 화장실 · 베란다를",
   structure: "구조를",
   extras: "함께 알아보는 견적을",
+  aircon: "에어컨 종류 · 대수를",
+  kirby: "컬비청소를",
   area: "평수를",
   address: "주소를",
   date: "날짜를",
@@ -42,15 +44,15 @@ test("endsWithHangul: 한글 음절(가 – 힣)로 끝나는지", () => {
   for (const w of ["", "A/S", "1:1", "HEPA", "평수)", "ㄱ"]) assert.equal(endsWithHangul(w), false, w);
 });
 
-test("견적 항목 이름 12개는 모두 한글로 끝난다(아니면 조사를 정해야 한다)", () => {
+test("견적 항목 이름 14개는 모두 한글로 끝난다(아니면 조사를 정해야 한다)", () => {
   const labels = Object.entries(STEP_LABEL);
-  assert.equal(labels.length, 12);
+  assert.equal(labels.length, 14);
   for (const [step, label] of labels) {
     assert.ok(endsWithHangul(label), `${step}: '${label}' 가 한글로 끝나지 않습니다 — 조사를 정해 주세요`);
   }
 });
 
-test("답이 빠진 질문 알림 12개: 괄호 조사 없이 받침에 맞는 조사 하나", () => {
+test("답이 빠진 질문 알림 14개: 괄호 조사 없이 받침에 맞는 조사 하나", () => {
   for (const step of Object.keys(STEP_LABEL) as StepId[]) {
     const m = stepCheckMessage(step);
     assert.equal(m, `${EXPECTED[step]} 확인해 주세요`);
@@ -67,8 +69,8 @@ test("PC 옆 안내: 남은 항목의 마지막 이름에 맞춘 조사(요청�
       .map((s) => STEP_LABEL[s]);
     return remaining.length ? `이어서 ${remaining.join(", ")}${eulReul(remaining[remaining.length - 1])} 차례로 여쭤봅니다.` : null;
   };
-  assert.equal(note(stepsFor({ service: "aircon" }), 1), "이어서 날짜, 연락처를 차례로 여쭤봅니다.");
-  assert.equal(note(stepsFor({ service: "newhome" }), 1), "이어서 주소, 날짜, 연락처를 차례로 여쭤봅니다.");
+  assert.equal(note(stepsFor({ service: "aircon" }), 1), "이어서 주소, 날짜, 연락처를 차례로 여쭤봅니다.");
+  assert.equal(note(stepsFor({ service: "newhome" }), 1), "이어서 평수, 주소, 날짜, 연락처를 차례로 여쭤봅니다.");
   assert.equal(note(stepsFor({ service: "clean" }), 1), "이어서 평수, 주소, 날짜, 연락처를 차례로 여쭤봅니다.");
   // 연락처 화면에서는 남은 항목이 요청사항뿐이라 안내가 없다
   const air = stepsFor({ service: "aircon" });

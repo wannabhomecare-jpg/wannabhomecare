@@ -11,7 +11,8 @@ import { CATEGORIES, listDrafts } from "../src/content/categories";
 import { normalizeBeforeAfter, publishedBeforeAfter } from "../src/lib/media-items";
 import { imageMetaProblems, mp4Info } from "./lib/media-meta.mjs";
 import { PRIVACY_OVERSEAS_DRAFT } from "../src/content/privacy";
-import { isTestSender, readSyncConfig } from "../src/lib/sync/config";
+import { mailEnvPresent, readSyncConfig } from "../src/lib/sync/config";
+import { verifyMail } from "../src/lib/sync/mail";
 
 const root = path.resolve(import.meta.dirname, "..");
 
@@ -114,39 +115,25 @@ export async function runLaunchChecks(
     const sync = readSyncConfig({ ...env, SYNC_DISABLED: undefined });
     if (!sync.sheets)
       fails.push(`구글 시트 설정이 비어 있습니다(${sync.missing.sheets.join(", ")}).`);
-    if (!sync.mail) fails.push(`알림 메일 설정이 비어 있습니다(${sync.missing.mail.join(", ")}).`);
-    if (!env.NOTIFY_EMAILS?.trim()) fails.push("받는 주소(NOTIFY_EMAILS)가 비어 있습니다.");
-    if (isTestSender(env.MAIL_FROM))
-      fails.push("보내는 주소(MAIL_FROM)가 비어 있거나 시험용 주소(resend.dev)입니다.");
-    const key = env.RESEND_ADMIN_API_KEY || env.RESEND_API_KEY;
-    let verified = false;
-    if (key) {
+    // 메일(Phase 4i): 팀 구글 계정(Gmail)으로 보낸다. 이름 세 개가 모두 없으면 '메일 안 씀'(대표님 선택)이라 경고만
+    const present = mailEnvPresent(env);
+    if (present.length === 0) {
+      notes.push("메일 안 씀(GMAIL_USER · GMAIL_APP_PASSWORD · NOTIFY_EMAILS 모두 없음) — 새 견적 메일은 가지 않습니다.");
+    } else if (!sync.mail) {
+      fails.push(`알림 메일 설정이 덜 끝났습니다(${sync.missing.mail.join(", ")}).`);
+    } else {
       try {
-        const r = await fetch("https://api.resend.com/domains", {
-          headers: { Authorization: `Bearer ${key}` },
-        });
-        const j = (await r.json()) as { data?: { name: string; status: string }[] };
-        verified = !!j.data?.some(
-          (d) => d.name === "wannabhomecare.com" && d.status === "verified",
-        );
-        if (!r.ok)
-          notes.push(
-            "Resend 도메인 목록을 읽지 못했습니다(보내기 전용 키는 목록을 볼 수 없습니다. RESEND_ADMIN_API_KEY 로 봅니다).",
-          );
-      } catch {
-        notes.push("Resend 도메인 상태를 확인하지 못했습니다.");
+        await verifyMail(sync.mail);
+      } catch (e) {
+        fails.push(`메일 보내는 계정 로그인 확인에 실패했습니다(${e instanceof Error ? e.message : "unknown"}). 앱 비밀번호를 확인해 주세요.`);
       }
     }
-    if (!verified)
-      fails.push(
-        "메일 도메인 wannabhomecare.com 이 Resend 에서 인증되지 않았습니다(가비아 DNS 입력 뒤 인증).",
-      );
   }
   group = "other";
   // 9) 개인정보처리방침 초안
   if (PRIVACY_OVERSEAS_DRAFT)
     fails.push(
-      "개인정보처리방침의 '처리를 맡기는 곳(Google · Resend)'과 '국외 이전' 절이 초안입니다(src/content/privacy.ts).",
+      "개인정보처리방침의 '처리를 맡기는 곳(Google)'과 '국외 이전' 절이 초안입니다(src/content/privacy.ts).",
     );
 
   // 알림(실패시키지 않는다)

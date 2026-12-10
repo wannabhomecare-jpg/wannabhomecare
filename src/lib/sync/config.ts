@@ -7,7 +7,8 @@ import { contentNamespace } from "@/lib/content-ns";
 export type ServiceAccount = { client_email: string; private_key: string; token_uri?: string };
 
 export type SheetsConfig = { account: ServiceAccount; spreadsheetId: string };
-export type MailConfig = { apiKey: string; from: string; to: string[] };
+/** 팀 구글 계정(Gmail)으로 보낸다: smtp.gmail.com + 앱 비밀번호. 받는 곳은 NOTIFY_EMAILS */
+export type MailConfig = { user: string; pass: string; from: string; to: string[] };
 
 export type SyncConfig = {
   sheets: SheetsConfig | null;
@@ -44,19 +45,26 @@ export function parseEmails(v: string | undefined): string[] {
 }
 
 /** '이름 <주소>' 모양으로 맞춘다 */
-export function formatFrom(v: string): string {
-  return v.includes("<") ? v : `${MAIL_SENDER_NAME} <${v}>`;
+export function formatFrom(address: string): string {
+  return `${MAIL_SENDER_NAME} <${address}>`;
 }
 
-/** 보내는 주소의 도메인(화면 표시용) */
-export function fromDomain(from: string): string {
-  const m = from.match(/@([^>\s]+)>?\s*$/);
-  return m ? m[1].toLowerCase() : "";
+/** 앱 비밀번호는 구글이 4자씩 띄어 보여 준다. 띄어쓰기는 빼고 쓴다 */
+export function cleanAppPassword(v: string | undefined): string | undefined {
+  const s = (v ?? "").replace(/\s+/g, "");
+  return s || undefined;
 }
 
-/** resend.dev 는 시험용 주소다(도메인 인증 전) */
-export function isTestSender(from: string | undefined): boolean {
-  return !from || fromDomain(from) === "resend.dev";
+/** 보내는 계정이 받는 주소에 들어 있으면 지메일이 받은편지함에 넣지 않는다(보낸편지함에만 남는다) */
+export function sendsToSelf(user: string, to: string[]): boolean {
+  const u = user.trim().toLowerCase();
+  return to.some((a) => a.trim().toLowerCase() === u);
+}
+
+/** 메일 이름 세 개 중 몇 개가 있나(0이면 '메일 안 씀'으로 본다) */
+export const MAIL_ENV_NAMES = ["GMAIL_USER", "GMAIL_APP_PASSWORD", "NOTIFY_EMAILS"] as const;
+export function mailEnvPresent(env: Env = process.env): string[] {
+  return MAIL_ENV_NAMES.filter((n) => !!clean(env[n]));
 }
 
 export function readSyncConfig(env: Env = process.env): SyncConfig {
@@ -68,12 +76,14 @@ export function readSyncConfig(env: Env = process.env): SyncConfig {
   else if (!account) missing.sheets.push("GOOGLE_SERVICE_ACCOUNT_KEY_B64(형식)");
   if (!spreadsheetId) missing.sheets.push("SHEETS_SPREADSHEET_ID");
 
-  const apiKey = clean(env.RESEND_API_KEY);
-  const from = clean(env.MAIL_FROM);
+  const user = clean(env.GMAIL_USER);
+  const pass = cleanAppPassword(env.GMAIL_APP_PASSWORD);
   const to = parseEmails(env.NOTIFY_EMAILS);
-  if (!apiKey) missing.mail.push("RESEND_API_KEY");
-  if (!from) missing.mail.push("MAIL_FROM");
+  if (!user) missing.mail.push("GMAIL_USER");
+  if (!pass) missing.mail.push("GMAIL_APP_PASSWORD");
   if (!to.length) missing.mail.push("NOTIFY_EMAILS");
+  const self = !!user && sendsToSelf(user, to);
+  if (self) missing.mail.push("NOTIFY_EMAILS(보내는 계정과 같음)");
 
   // 자동 테스트(e2e)용 서버는 SYNC_DISABLED=1 로 띄운다 — 테스트에서 시트·메일을 보내지 않는다.
   // 격리된 로컬 e2e 서버(SITE_CONTENT_NS=e2e)도 늘 끈다
@@ -86,7 +96,7 @@ export function readSyncConfig(env: Env = process.env): SyncConfig {
   const siteUrl = (clean(env.NEXT_PUBLIC_SITE_URL) ?? "http://localhost:3000").replace(/\/+$/, "");
   return {
     sheets: !off && account && spreadsheetId ? { account, spreadsheetId } : null,
-    mail: !off && apiKey && from && to.length ? { apiKey, from: formatFrom(from), to } : null,
+    mail: !off && user && pass && to.length && !self ? { user, pass, from: formatFrom(user), to } : null,
     siteUrl,
     missing,
   };

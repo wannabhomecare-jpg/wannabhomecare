@@ -26,7 +26,7 @@ export const metadata: Metadata = pageMetadata({
 });
 
 /** 시행일. 내용을 바꾸면 함께 바꾼다. */
-const EFFECTIVE_DATE = "2026-12-07";
+const EFFECTIVE_DATE = "2026-12-10";
 
 export default function PrivacyPage() {
   const phone = BUSINESS.contact.phone;
@@ -72,11 +72,7 @@ export default function PrivacyPage() {
               <li>Supabase Inc.: 견적 요청과 사진 보관(데이터베이스·파일 저장)</li>
               <li>Vercel Inc.: 홈페이지 운영(서버)</li>
               <li>
-                Google LLC: 견적 문의 사본을 회사의 구글 시트에 저장
-                <DraftBadge draft={PRIVACY_OVERSEAS_DRAFT} />
-              </li>
-              <li>
-                Resend, Inc.: 새 견적 문의 알림 메일 발송
+                Google LLC: 견적 문의 사본을 회사의 구글 시트에 저장하고, 새 견적 문의 알림 메일 발송(Gmail)
                 <DraftBadge draft={PRIVACY_OVERSEAS_DRAFT} />
               </li>
             </ul>
@@ -168,6 +164,10 @@ export default function PrivacyPage() {
             </ul>
 
             <p className="mt-8 text-xs text-slate-600">내용이 바뀌면 이 화면에 알립니다.</p>
+            <h2>변경 이력</h2>
+            <ul>
+              <li>2026-12-10: 새 견적 알림 메일을 Google(Gmail)이 처리하도록 바꾸고, 처리를 맡기는 곳과 국외 이전 표에서 이전 메일 발송 회사를 뺐습니다.</li>
+            </ul>
           </div>
         </Container>
       </main>

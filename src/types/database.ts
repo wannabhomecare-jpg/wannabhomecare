@@ -33,6 +33,8 @@ export type QuoteRequest = {
   balconies: number | null;
   structure: string | null;
   extra_services: string[];
+  /** Phase 4i — 에어컨청소의 종류 · 대수. 예전 견적과 다른 서비스는 null */
+  aircon_units: { type: string; count: number; other?: string }[] | null;
   /** 공급 평수(손님이 적은 글자 1–30자). 에어컨청소 · 줄눈 · 탄성코트는 묻지 않아 null(Phase 4d, 2026-12-05 요청) */
   area: string | null;
   sido: string;
@@ -52,6 +54,10 @@ export type QuoteRequest = {
   sheet_synced_at: string | null;
   /** Phase 3 — 알림 메일을 보낸 시각 */
   notified_at: string | null;
+  /** Phase 4i — 메일을 보내는 중으로 잡은 시각(두 번 가지 않게. 오래되면 다시 잡을 수 있다) */
+  mail_claimed_at: string | null;
+  /** Phase 4i — 메일 연결 전에 들어와 메일을 건너뛴 시각 */
+  mail_skipped_at: string | null;
   sync_attempts: number;
   /** 오류 종류만(개인정보·키 없음) */
   last_sync_error: string | null;
@@ -78,9 +84,13 @@ export type QuoteRequestInsert = Omit<
   | "visible_on_board"
   | "extra_services"
   | "image_paths"
+  | "aircon_units"
+  | "mail_claimed_at"
+  | "mail_skipped_at"
 > & {
   extra_services?: string[];
   image_paths?: string[];
+  aircon_units?: QuoteRequest["aircon_units"];
   status?: RequestStatus;
   visible_on_board?: boolean;
 };
@@ -385,7 +395,7 @@ export type Database = {
           Partial<
             Pick<
               QuoteRequest,
-              "status" | "admin_memo" | "visible_on_board" | "sheet_synced_at" | "notified_at" | "sync_attempts" | "last_sync_error" | "push_sent_at" | "first_contact_at"
+              "status" | "admin_memo" | "visible_on_board" | "sheet_synced_at" | "notified_at" | "mail_claimed_at" | "mail_skipped_at" | "aircon_units" | "sync_attempts" | "last_sync_error" | "push_sent_at" | "first_contact_at"
             >
           >;
         Relationships: [];

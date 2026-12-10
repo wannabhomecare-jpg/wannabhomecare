@@ -2,7 +2,7 @@
  * 견적 요청 한 건 → 시트 한 줄 · 알림 메일. 화면에 보이는 이름을 그대로 쓴다.
  * 순수 함수만 둔다(테스트에서 바로 부른다).
  */
-import { OTHER_OPTION, QUOTE_SERVICE_LABEL, type QuoteService } from "../quote";
+import { airconSummary, OTHER_OPTION, QUOTE_SERVICE_LABEL, type QuoteService } from "../quote";
 import { STATUS_LABEL, type QuoteRequest, type RequestStatus } from "../../types/database";
 
 export const SHEET_TAB = "견적 문의";
@@ -13,6 +13,7 @@ export const SHEET_HEADERS = [
   "접수 번호",
   "상태",
   "서비스",
+  "에어컨 종류 · 대수",
   "청소 형태",
   "건물 형태",
   "업종",
@@ -56,6 +57,7 @@ export type SheetSource = Pick<
   | "balconies"
   | "structure"
   | "extra_services"
+  | "aircon_units"
   | "area"
   | "sido"
   | "sigungu"
@@ -115,6 +117,8 @@ export function buildSheetRow(r: SheetSource, siteUrl: string): string[] {
     requestNo(r.id),
     statusLabel(r.status),
     serviceLabel(r.service),
+    // 에어컨청소만(예전 견적 · 다른 서비스는 빈칸)
+    airconSummary(r.aircon_units),
     r.clean_type ?? "",
     withOther(r.building_type, r.building_other),
     withOther(r.business_type, r.business_other),
@@ -144,6 +148,8 @@ export function buildSheetRow(r: SheetSource, siteUrl: string): string[] {
 export function detailLine(r: SheetSource): string {
   const parts: string[] = [];
   if (r.clean_type) parts.push(r.clean_type);
+  const air = airconSummary(r.aircon_units);
+  if (air) parts.push(`에어컨 ${air}`);
   const b = withOther(r.building_type, r.building_other);
   if (b) parts.push(b);
   const biz = withOther(r.business_type, r.business_other);

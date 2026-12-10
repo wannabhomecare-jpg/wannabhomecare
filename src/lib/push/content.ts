@@ -4,7 +4,7 @@
  * 알림에는 서비스 · 시/도 시/군/구 · 평수 · 함께 알아보는 견적 이름(최대 2개, 나머지는 '외 N')만 쓴다. 성함 · 연락처 · 나머지 주소 · 요청사항은 인자로 받지도 않는다.
  * (잠금 화면에 뜨는 글자라, 휴대폰을 옆에 둔 다른 사람이 봐도 되는 것만)
  */
-import { boardServiceLabel, togetherNames } from "@/lib/quote";
+import { airconPushText, boardServiceLabel, togetherNames, type AirconUnit } from "@/lib/quote";
 
 /** 알림을 만들 때 받는 값 — 이것뿐이다 */
 export type QuotePushFields = {
@@ -16,6 +16,8 @@ export type QuotePushFields = {
   area: string | null;
   /** 함께 알아보는 견적 이름(없으면 빈 목록 · 생략) */
   extras?: readonly string[] | null;
+  /** 에어컨청소의 종류 · 대수(최대 2종류, 나머지는 '외 N') */
+  airconUnits?: readonly AirconUnit[] | null;
 };
 
 export type PushMessage = {
@@ -50,6 +52,8 @@ export function quotePushMessage(fields: QuotePushFields, badge?: number): PushM
   const parts = [boardServiceLabel(service, cleanType), `${sido} ${sigungu}`.trim()];
   const a = areaLabel(area);
   if (a) parts.push(a);
+  const air = airconPushText(fields.airconUnits);
+  if (air) parts.push(air);
   const together = togetherNames(fields.extras);
   if (together) parts.push(`함께 ${together}`);
   return {
@@ -97,6 +101,7 @@ export function pushFieldsFromRow(row: {
   sigungu: string;
   area: string | null;
   extra_services?: string[] | null;
+  aircon_units?: AirconUnit[] | null;
 }): QuotePushFields {
   return {
     id: row.id,
@@ -106,6 +111,7 @@ export function pushFieldsFromRow(row: {
     sigungu: row.sigungu,
     area: row.area,
     extras: row.extra_services ?? [],
+    airconUnits: row.aircon_units ?? [],
   };
 }
 

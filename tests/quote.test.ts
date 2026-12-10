@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  AIRCON_TYPES,
+  airconPushText,
+  airconSummary,
+  airconUnitText,
+  serviceAreaLine,
   CLEAN_TYPES,
   EXTRA_SERVICES,
   isStepComplete,
@@ -35,8 +40,9 @@ test("상가청소(3-1번)를 고르면 4–7번이 나오지 않는다", () => 
 });
 
 test("청소가 아닌 서비스는 2–8번이 나오지 않는다(평수는 새집증후군만 — 2026-12-05, tests/quote-area.test.ts)", () => {
-  assert.deepEqual(stepsFor({ service: "newhome" }), ["service", "area", "address", "date", "contact", "message"]);
-  for (const svc of ["aircon", "grout", "coating"] as const) {
+  assert.deepEqual(stepsFor({ service: "newhome" }), ["service", "kirby", "area", "address", "date", "contact", "message"]);
+  assert.deepEqual(stepsFor({ service: "aircon" }), ["service", "aircon", "address", "date", "contact", "message"]);
+  for (const svc of ["grout", "coating"] as const) {
     assert.deepEqual(stepsFor({ service: svc }), ["service", "address", "date", "contact", "message"]);
   }
 });
@@ -87,4 +93,56 @@ test("공개 목록 칩과 이름 가리기", () => {
   assert.equal(boardServiceLabel("clean", "입주청소"), "입주청소");
   assert.equal(boardServiceLabel("grout", null), "줄눈");
   assert.equal(maskName("김철수"), "김○○");
+});
+
+test("에어컨청소(4i): 종류 · 대수를 하나 이상 골라야 하고, 대수 1–50, 기타는 이름 필요", () => {
+  const base = { extras: [] as string[] };
+  assert.equal(isStepComplete("aircon", base), false);
+  assert.equal(isStepComplete("aircon", { ...base, airconUnits: [] }), false);
+  assert.equal(isStepComplete("aircon", { ...base, airconUnits: [{ type: "벽걸이에어컨", count: 2 }] }), true);
+  assert.equal(isStepComplete("aircon", { ...base, airconUnits: [{ type: "벽걸이에어컨", count: 0 }] }), false);
+  assert.equal(isStepComplete("aircon", { ...base, airconUnits: [{ type: "벽걸이에어컨", count: 51 }] }), false);
+  assert.equal(isStepComplete("aircon", { ...base, airconUnits: [{ type: "기타에어컨", count: 1 }] }), false);
+  assert.equal(isStepComplete("aircon", { ...base, airconUnits: [{ type: "기타에어컨", count: 1, other: " " }] }), false);
+  assert.equal(isStepComplete("aircon", { ...base, airconUnits: [{ type: "기타에어컨", count: 1, other: "창문형" }] }), true);
+});
+
+test("에어컨 · 새집증후군 글자: 선택한 내용 · 알림 · 목록 줄", () => {
+  const u = [{ type: "벽걸이에어컨", count: 2 }, { type: "스탠드에어컨", count: 1 }];
+  assert.equal(airconSummary(u), "벽걸이에어컨 2 · 스탠드에어컨 1");
+  assert.equal(airconSummary(null), "");
+  assert.equal(airconUnitText({ type: "기타에어컨", count: 3, other: "천장형" }), "기타에어컨(천장형) 3");
+  assert.equal(airconPushText(u), "벽걸이에어컨 2 · 스탠드에어컨 1");
+  assert.equal(airconPushText([...u, { type: "시스템에어컨 4웨이", count: 1 }, { type: "시스템에어컨 원형", count: 1 }]), "벽걸이에어컨 2 · 스탠드에어컨 1 외 2");
+  assert.equal(serviceAreaLine("aircon", null, null, u), "에어컨청소 · 벽걸이에어컨 2 · 스탠드에어컨 1");
+  assert.equal(serviceAreaLine("aircon", null, null, null), "에어컨청소");
+  assert.equal(AIRCON_TYPES.length, 6);
+});
+
+test("길을 바꾸면 에어컨 답과 컬비 답을 지운다", () => {
+  const air = { service: "aircon" as const, extras: [] as string[], airconUnits: [{ type: "벽걸이에어컨", count: 1 }] };
+  assert.equal(pruneAnswers(air).airconUnits?.length, 1);
+  assert.equal(pruneAnswers({ ...air, service: "grout" }).airconUnits, undefined);
+  assert.deepEqual(pruneAnswers({ service: "newhome", extras: ["컬비청소", "줄눈"] }).extras, ["컬비청소"]);
+  assert.deepEqual(pruneAnswers({ service: "grout", extras: ["컬비청소"] }).extras, []);
+  assert.deepEqual(pruneAnswers({ service: "clean", cleanType: "이사청소", extras: ["컬비청소", "줄눈"] }).extras, ["컬비청소", "줄눈"]);
+});
+
+test("서버 검증(4i): 에어컨 종류 · 대수 모양과 새집증후군 컬비", async () => {
+  const { quotePayloadSchema } = await import("../src/lib/quote-schema");
+  const common = { sido: "서울", sigungu: "중구", addressDetail: "가", preferredDate: "내일", customerName: "가", phone: "010-1234-5678", consent: true };
+  const ok = quotePayloadSchema.safeParse({ ...common, service: "aircon", extras: [], airconUnits: [{ type: "벽걸이에어컨", count: 2, other: "무시" }, { type: "기타에어컨", count: 1, other: "창문형" }] });
+  assert.ok(ok.success);
+  assert.deepEqual(ok.data.airconUnits, [{ type: "벽걸이에어컨", count: 2 }, { type: "기타에어컨", count: 1, other: "창문형" }]);
+  assert.equal(quotePayloadSchema.safeParse({ ...common, service: "aircon", extras: [] }).success, false, "종류가 없으면 거부");
+  assert.equal(quotePayloadSchema.safeParse({ ...common, service: "aircon", extras: [], airconUnits: [{ type: "기타에어컨", count: 1 }] }).success, false);
+  assert.equal(quotePayloadSchema.safeParse({ ...common, service: "aircon", extras: [], airconUnits: [{ type: "벽걸이에어컨", count: 51 }] }).success, false);
+  assert.equal(quotePayloadSchema.safeParse({ ...common, service: "aircon", extras: [], airconUnits: [{ type: "벽걸이에어컨", count: 1 }, { type: "벽걸이에어컨", count: 2 }] }).success, false, "같은 종류 두 번");
+  const g = quotePayloadSchema.safeParse({ ...common, service: "grout", extras: ["줄눈"], airconUnits: [{ type: "벽걸이에어컨", count: 1 }] });
+  assert.ok(g.success);
+  assert.equal(g.data.airconUnits, undefined);
+  assert.deepEqual(g.data.extras, []);
+  const n = quotePayloadSchema.safeParse({ ...common, service: "newhome", area: "30평", extras: ["컬비청소", "줄눈"] });
+  assert.ok(n.success);
+  assert.deepEqual(n.data.extras, ["컬비청소"]);
 });

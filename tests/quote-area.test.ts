@@ -13,15 +13,17 @@ import { buildNotifyEmail } from "../src/lib/sync/mail";
 import type { SyncRow } from "../src/lib/sync/core";
 
 const NO_AREA = ["aircon", "grout", "coating"] as const;
+/** 평수 앞에 서비스 전용 질문이 하나 더 있는 서비스(Phase 4i, 2026-12-09) */
+const EXTRA_STEP: Record<string, string[]> = { aircon: ["aircon"] };
 const TAIL = ["address", "date", "contact", "message"];
 
 test("다섯 서비스의 길: 에어컨청소 · 줄눈 · 탄성코트는 평수 없이 주소로, 청소 · 새집증후군은 그대로", () => {
   assert.deepEqual([...NO_AREA_SERVICES], [...NO_AREA]);
   for (const svc of NO_AREA) {
-    assert.deepEqual(stepsFor({ service: svc }), ["service", ...TAIL], svc);
+    assert.deepEqual(stepsFor({ service: svc }), ["service", ...(EXTRA_STEP[svc] ?? []), ...TAIL], svc);
     assert.equal(asksArea(svc), false);
   }
-  assert.deepEqual(stepsFor({ service: "newhome" }), ["service", "area", ...TAIL]);
+  assert.deepEqual(stepsFor({ service: "newhome" }), ["service", "kirby", "area", ...TAIL]);
   assert.deepEqual(stepsFor({ service: "clean", cleanType: "이사청소" }), [
     "service", "cleanType", "building", "rooms", "structure", "extras", "area", ...TAIL,
   ]);
@@ -59,10 +61,12 @@ const house = { service: "clean", cleanType: "이사청소", buildingType: "아�
 
 test("서버 검증: 세 서비스는 평수 없이 통과하고, 평수가 와도 버린다", () => {
   for (const svc of NO_AREA) {
-    const none = quotePayloadSchema.safeParse({ ...base, service: svc });
+    // 에어컨청소는 종류 · 대수가 있어야 통과한다(Phase 4i)
+    const extra = svc === "aircon" ? { airconUnits: [{ type: "벽걸이에어컨", count: 1 }] } : {};
+    const none = quotePayloadSchema.safeParse({ ...base, ...extra, service: svc });
     assert.equal(none.success, true, svc);
     assert.equal(none.data?.area, undefined);
-    const sent = quotePayloadSchema.safeParse({ ...base, service: svc, area: "34평" });
+    const sent = quotePayloadSchema.safeParse({ ...base, ...extra, service: svc, area: "34평" });
     assert.equal(sent.success, true, svc);
     assert.equal(sent.data?.area, undefined, `${svc}: 보내 와도 저장하지 않는다`);
   }
@@ -176,7 +180,7 @@ test("견적 상세 '답한 내용': 평수 줄만 빠지고 다른 줄 번호�
 });
 
 test("휴대폰 알림: 평수가 없으면 '서비스 · 시/구'만", () => {
-  const msg = (service: string) => quotePushMessage({ id: "x", service, cleanType: null, sido: "서울", sigungu: "중구", area: null }).body;
+  const msg = (service: string) => quotePushMessage({ id: "x", service, cleanType: null, sido: "서울", sigungu: "중구", area: null, airconUnits: null }).body;
   assert.equal(msg("aircon"), "에어컨청소 · 서울 중구");
   assert.equal(msg("grout"), "줄눈 · 서울 중구");
   assert.equal(msg("coating"), "탄성코트 · 서울 중구");
@@ -198,6 +202,9 @@ const syncRow: SyncRow = {
   balconies: null,
   structure: null,
   extra_services: [],
+  aircon_units: null,
+  mail_claimed_at: null,
+  mail_skipped_at: null,
   area: null,
   sido: "서울",
   sigungu: "중구",

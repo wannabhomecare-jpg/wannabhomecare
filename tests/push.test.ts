@@ -48,7 +48,7 @@ test("알림 내용: 성함 · 연락처 · 상세 주소 · 요청사항 · 사
   for (const pii of ["가짜성함", "가○○", "010-9876-5432", "9876", "5432", "가짜동", "1203", "가짜 요청사항", "1234", "requests/x", "y.jpg", "2026-12-24", "아파트"]) {
     assert.ok(!all.includes(pii), `알림에 들어가면 안 됨: ${pii}`);
   }
-  assert.deepEqual(Object.keys(pushFieldsFromRow(fullRow)).sort(), ["area", "cleanType", "extras", "id", "service", "sido", "sigungu"]);
+  assert.deepEqual(Object.keys(pushFieldsFromRow(fullRow)).sort(), ["airconUnits", "area", "cleanType", "extras", "id", "service", "sido", "sigungu"]);
 });
 
 test("알림 내용: 제목 · 본문 · 주소 · 묶음 이름", () => {

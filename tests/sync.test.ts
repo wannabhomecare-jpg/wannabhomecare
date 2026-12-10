@@ -6,9 +6,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { readSyncConfig, formatFrom, isTestSender, parseEmails } from "../src/lib/sync/config";
-import { buildSheetRow, kstDateTime, requestNo, SHEET_HEADERS, kstShort } from "../src/lib/sync/row";
-import { buildNotifyEmail, MAIL_FOOTER, MAIL_NOTE } from "../src/lib/sync/mail";
+import { readSyncConfig, formatFrom, cleanAppPassword, mailEnvPresent, parseEmails, sendsToSelf } from "../src/lib/sync/config";
+import { buildSheetRow, detailLine, kstDateTime, LAST_COLUMN, requestNo, SHEET_HEADERS, kstShort } from "../src/lib/sync/row";
+import { buildNotifyEmail, mailErrorCode, MAIL_FOOTER, MAIL_NOTE, verifyMail, type MailTransport } from "../src/lib/sync/mail";
 import { channelState, syncOne, type SyncRow } from "../src/lib/sync/core";
 import { resetTokenCache } from "../src/lib/sync/sheets";
 import { GET as cronGET } from "../src/app/api/cron/sync/route";
@@ -33,6 +33,7 @@ const row: SyncRow = {
   balconies: 1,
   structure: "해당 사항 없음",
   extra_services: ["컬비청소", "줄눈"],
+  aircon_units: null,
   area: "32평",
   sido: "서울",
   sigungu: "중구",
@@ -46,6 +47,8 @@ const row: SyncRow = {
   visible_on_board: true,
   sheet_synced_at: null,
   notified_at: null,
+  mail_claimed_at: null,
+  mail_skipped_at: null,
   sync_attempts: 0,
   last_sync_error: null,
   push_sent_at: null,
@@ -61,16 +64,16 @@ const KEY_B64 = Buffer.from(
 const fullEnv = {
   GOOGLE_SERVICE_ACCOUNT_KEY_B64: KEY_B64,
   SHEETS_SPREADSHEET_ID: "sheet123",
-  RESEND_API_KEY: "test-resend-key",
-  MAIL_FROM: at("onboarding", "resend.dev"),
+  GMAIL_USER: at("team", "example.org"),
+  GMAIL_APP_PASSWORD: "abcd efgh ijkl mnop",
   NOTIFY_EMAILS: `${at("a", "example.com")}, ${at("b", "example.com")}`,
   NEXT_PUBLIC_SITE_URL: SITE,
 };
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: string };
 
-/** 가짜 시트 + Resend. existingIds 는 시트 B 열에 이미 있는 접수 번호 */
-function fakeFetch(opts: { existingIds?: string[]; tabExists?: boolean; sheetStatus?: number; mailStatus?: number } = {}) {
+/** 가짜 시트. existingIds 는 시트 B 열에 이미 있는 접수 번호 */
+function fakeFetch(opts: { existingIds?: string[]; tabExists?: boolean; sheetStatus?: number } = {}) {
   const calls: Call[] = [];
   const f = (async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = String(input);
@@ -79,7 +82,6 @@ function fakeFetch(opts: { existingIds?: string[]; tabExists?: boolean; sheetSta
     calls.push({ url, method, headers, body: String(init.body ?? "") });
     const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json" } });
     if (url.startsWith("https://oauth2.googleapis.com/token")) return json({ access_token: "gtoken", expires_in: 3600 });
-    if (url.startsWith("https://api.resend.com/emails")) return json({ id: "mail-1" }, opts.mailStatus ?? 200);
     if (url.startsWith("https://sheets.googleapis.com")) {
       if (opts.sheetStatus) return json({ error: {} }, opts.sheetStatus);
       if (url.includes("?fields=")) {
@@ -97,6 +99,26 @@ function fakeFetch(opts: { existingIds?: string[]; tabExists?: boolean; sheetSta
   return { f, calls };
 }
 
+type Sent = { from: string; to: string[]; subject: string; html: string; text: string };
+/** 가짜 SMTP: 보낸 것을 모으고, fail 이 있으면 그 오류로 실패한다 */
+function fakeTransport(fail?: { code?: string; responseCode?: number }) {
+  const sent: Sent[] = [];
+  let verified = 0;
+  const transport: MailTransport = {
+    async sendMail(m) {
+      if (fail) throw Object.assign(new Error("smtp"), fail);
+      sent.push(m);
+      return {};
+    },
+    async verify() {
+      verified++;
+      if (fail) throw Object.assign(new Error("smtp"), fail);
+      return true;
+    },
+  };
+  return { transport, sent, verifiedCount: () => verified };
+}
+
 test("시트 한 줄: 한국 시간 · 접수 번호 · 상태 · 사이트 이름 · 전화번호 글자 그대로 · 사진 개수 · 관리자 링크", () => {
   const r = buildSheetRow(row, SITE);
   assert.equal(r.length, SHEET_HEADERS.length);
@@ -105,7 +127,9 @@ test("시트 한 줄: 한국 시간 · 접수 번호 · 상태 · 사이트 이�
   assert.equal(r[1], "3F2A9C1E");
   assert.equal(r[2], "견적접수");
   assert.equal(r[3], "청소");
-  assert.equal(r[5], "기타: 상가주택");
+  assert.equal(r[SHEET_HEADERS.indexOf("건물 형태")], "기타: 상가주택");
+  assert.equal(r[SHEET_HEADERS.indexOf("에어컨 종류 · 대수")], "");
+  assert.equal(SHEET_HEADERS.indexOf("에어컨 종류 · 대수"), SHEET_HEADERS.indexOf("서비스") + 1);
   assert.equal(r[SHEET_HEADERS.indexOf("성함")], "홍길동");
   assert.equal(r[SHEET_HEADERS.indexOf("연락처")], "010-0123-4567");
   assert.equal(r[SHEET_HEADERS.indexOf("사진")], "2장");
@@ -140,20 +164,104 @@ test("메일: 제목 모양, 표·버튼·안내, 나머지 주소 없음, HTML 
   assert.ok(!/<img|<script|track|pixel/i.test(m.html), "이미지·추적 없음");
 });
 
-test("syncOne 에 나머지 주소가 있어도 메일 요청 본문에는 없다", async () => {
+test("메일에 함께 알아보는 견적 · 에어컨 종류와 대수가 같은 글자로 들어간다", () => {
+  const { address_detail: _a, ...safe } = row;
+  void _a;
+  const m = buildNotifyEmail(safe, SITE);
+  assert.ok(m.text.includes("함께: 컬비청소, 줄눈"));
+  const air = { ...row, service: "aircon", clean_type: null, extra_services: [], area: null, aircon_units: [{ type: "벽걸이에어컨", count: 2 }, { type: "기타에어컨", count: 1, other: "창문형" }] };
+  const { address_detail: _b, ...safeAir } = air;
+  void _b;
+  const m2 = buildNotifyEmail(safeAir, SITE);
+  assert.ok(m2.text.includes("에어컨 벽걸이에어컨 2 · 기타에어컨(창문형) 1"));
+  assert.ok(buildSheetRow(air, SITE)[SHEET_HEADERS.indexOf("에어컨 종류 · 대수")] === "벽걸이에어컨 2 · 기타에어컨(창문형) 1");
+  assert.ok(detailLine(air).includes("에어컨 벽걸이에어컨 2"));
+});
+
+test("syncOne 에 나머지 주소가 있어도 메일 본문에는 없다", async () => {
   resetTokenCache();
-  const { f, calls } = fakeFetch();
-  await syncOne(row, readSyncConfig(fullEnv), { fetch: f });
-  const mail = calls.find((c) => c.url.includes("api.resend.com"));
-  assert.ok(mail);
-  assert.ok(!mail.body.includes(ADDRESS_DETAIL));
+  const { f } = fakeFetch();
+  const t = fakeTransport();
+  await syncOne(row, readSyncConfig(fullEnv), { fetch: f, transport: t.transport });
+  assert.equal(t.sent.length, 1);
+  assert.ok(!t.sent[0].html.includes(ADDRESS_DETAIL) && !t.sent[0].text.includes(ADDRESS_DETAIL));
+});
+
+test("메일 두 번 안 감: 잡기에 실패하면 보내지 않고, 이미 보냈거나 건너뛴 줄도 보내지 않는다", async () => {
+  const cfg = readSyncConfig({ ...fullEnv, SHEETS_SPREADSHEET_ID: "" });
+  // 같은 줄을 두 곳이 동시에 처리: 먼저 잡은 쪽만 보낸다(원자적 잡기 흉내)
+  let claimed = false;
+  const claim = async () => (claimed ? false : ((claimed = true), true));
+  const t = fakeTransport();
+  const [a, b] = await Promise.all([
+    syncOne(row, cfg, { transport: t.transport, claimMail: claim }),
+    syncOne(row, cfg, { transport: t.transport, claimMail: claim }),
+  ]);
+  assert.equal(t.sent.length, 1);
+  assert.deepEqual([a.mail, b.mail].sort(), ["busy", "done"]);
+  // 이미 보낸 줄 · 건너뛴 줄은 잡기도 하지 않는다
+  let tries = 0;
+  const count = async () => (tries++, true);
+  const t2 = fakeTransport();
+  assert.equal((await syncOne({ ...row, notified_at: "x" }, cfg, { transport: t2.transport, claimMail: count })).mail, "already");
+  assert.equal((await syncOne({ ...row, mail_skipped_at: "x" }, cfg, { transport: t2.transport, claimMail: count })).mail, "skipped");
+  assert.equal(tries, 0);
+  assert.equal(t2.sent.length, 0);
+  assert.equal(channelState({ ...row, mail_skipped_at: "x" }, "mail", true), "skipped");
+});
+
+test("메일 인증 실패: 오류 종류만 남기고 띠를 켜라고 알리며, 잡은 표시는 풀어 바로 다시 시도할 수 있다", async () => {
+  const cfg = readSyncConfig({ ...fullEnv, SHEETS_SPREADSHEET_ID: "" });
+  const t = fakeTransport({ code: "EAUTH", responseCode: 535 });
+  const out = await syncOne(row, cfg, { transport: t.transport, claimMail: async () => true });
+  assert.equal(out.mail, "failed");
+  assert.equal(out.mailAuthBroken, true);
+  assert.equal(out.patch.last_sync_error, "mail_auth");
+  assert.equal(out.patch.mail_claimed_at, null);
+  assert.equal(out.patch.notified_at, undefined);
+  // 그 밖의 오류는 인증 문제가 아니다
+  const t2 = fakeTransport({ responseCode: 421 });
+  const out2 = await syncOne(row, cfg, { transport: t2.transport });
+  assert.equal(out2.mailAuthBroken, null);
+  assert.equal(out2.patch.last_sync_error, "mail_smtp_421");
+  // 성공하면 띠를 끈다
+  const ok = await syncOne(row, cfg, { transport: fakeTransport().transport });
+  assert.equal(ok.mailAuthBroken, false);
+  // 메일을 보내지 않으면 알리지 않는다
+  assert.equal((await syncOne(row, readSyncConfig({}), {})).mailAuthBroken, null);
+  assert.equal(mailErrorCode({ code: "EAUTH" }), "auth");
+  assert.equal(mailErrorCode({ code: "ETIMEDOUT" }), "network");
+});
+
+test("메일 설정: 앱 비밀번호 띄어쓰기 제거 · 보내는 계정=받는 주소면 켜지 않음 · 이름이 하나도 없으면 '안 씀'", () => {
+  assert.equal(cleanAppPassword(" abcd efgh ijkl mnop "), "abcdefghijklmnop");
+  const c = readSyncConfig(fullEnv);
+  assert.equal(c.mail?.pass, "abcdefghijklmnop");
+  assert.equal(c.mail?.user, at("team", "example.org"));
+  assert.equal(c.mail?.from, `워너비홈케어 홈페이지 <${at("team", "example.org")}>`);
+  assert.deepEqual(c.mail?.to, [at("a", "example.com"), at("b", "example.com")]);
+  assert.ok(sendsToSelf(at("Team", "Example.org"), [at("team", "example.org")]));
+  const same = readSyncConfig({ ...fullEnv, NOTIFY_EMAILS: `${at("x", "example.com")},${at("TEAM", "example.org")}` });
+  assert.equal(same.mail, null);
+  assert.ok(same.missing.mail.some((m) => m.includes("보내는 계정과 같음")));
+  assert.deepEqual(mailEnvPresent({}), []);
+  assert.deepEqual(mailEnvPresent({ GMAIL_USER: "x" }), ["GMAIL_USER"]);
+});
+
+test("SMTP 로그인 확인(verify): 메일은 보내지 않는다", async () => {
+  const cfg = readSyncConfig(fullEnv).mail!;
+  const t = fakeTransport();
+  await verifyMail(cfg, t.transport);
+  assert.equal(t.verifiedCount(), 1);
+  assert.equal(t.sent.length, 0);
+  await assert.rejects(() => verifyMail(cfg, fakeTransport({ code: "EAUTH", responseCode: 535 }).transport), /auth/);
 });
 
 test("설정이 없으면 그 기능만 건너뛴다(설정 전)", async () => {
   const none = readSyncConfig({});
   assert.equal(none.sheets, null);
   assert.equal(none.mail, null);
-  assert.deepEqual(none.missing.mail, ["RESEND_API_KEY", "MAIL_FROM", "NOTIFY_EMAILS"]);
+  assert.deepEqual(none.missing.mail, ["GMAIL_USER", "GMAIL_APP_PASSWORD", "NOTIFY_EMAILS"]);
   const { f, calls } = fakeFetch();
   const out = await syncOne(row, none, { fetch: f });
   assert.equal(out.sheet, "skipped");
@@ -166,17 +274,18 @@ test("설정이 없으면 그 기능만 건너뛴다(설정 전)", async () => {
   resetTokenCache();
   const mailOnly = readSyncConfig({ ...fullEnv, SHEETS_SPREADSHEET_ID: "" });
   const r2 = fakeFetch();
-  const out2 = await syncOne(row, mailOnly, { fetch: r2.f });
+  const out2 = await syncOne(row, mailOnly, { fetch: r2.f, transport: fakeTransport().transport });
   assert.equal(out2.sheet, "skipped");
   assert.equal(out2.mail, "done");
   assert.ok(r2.calls.every((c) => !c.url.includes("googleapis")));
 });
 
-test("시트·Resend 요청의 모양", async () => {
+test("시트 요청과 메일 보내기의 모양", async () => {
   resetTokenCache();
   const { f, calls } = fakeFetch();
   const now = new Date("2026-11-30T05:08:00Z");
-  const out = await syncOne(row, readSyncConfig(fullEnv), { fetch: f, now: () => now });
+  const tr = fakeTransport();
+  const out = await syncOne(row, readSyncConfig(fullEnv), { fetch: f, now: () => now, transport: tr.transport });
   assert.equal(out.sheet, "done");
   assert.equal(out.mail, "done");
   assert.deepEqual(out.patch, { sheet_synced_at: now.toISOString(), notified_at: now.toISOString(), last_sync_error: null });
@@ -193,25 +302,22 @@ test("시트·Resend 요청의 모양", async () => {
   assert.ok(append.url.startsWith("https://sheets.googleapis.com/v4/spreadsheets/sheet123/values/"));
   assert.ok(append.url.includes("valueInputOption=RAW"));
   assert.ok(append.url.includes("insertDataOption=INSERT_ROWS"));
-  assert.ok(decodeURIComponent(append.url).includes("'견적 문의'!A:X"));
+  assert.ok(decodeURIComponent(append.url).includes(`'견적 문의'!A:${LAST_COLUMN}`));
   assert.equal(append.headers.Authorization, "Bearer gtoken");
   const values = JSON.parse(append.body).values[0];
   assert.equal(values[SHEET_HEADERS.indexOf("연락처")], "010-0123-4567");
 
-  const mail = calls.find((c) => c.url === "https://api.resend.com/emails")!;
-  assert.equal(mail.method, "POST");
-  assert.equal(mail.headers.Authorization, "Bearer test-resend-key");
-  assert.equal(mail.headers["Idempotency-Key"], `quote-${row.id}`);
-  const body = JSON.parse(mail.body);
-  assert.equal(body.from, `워너비홈케어 홈페이지 <${at("onboarding", "resend.dev")}>`);
-  assert.deepEqual(body.to, [at("a", "example.com"), at("b", "example.com")]);
-  assert.ok(body.html && body.text && body.subject);
+  assert.equal(tr.sent.length, 1);
+  assert.equal(tr.sent[0].from, `워너비홈케어 홈페이지 <${at("team", "example.org")}>`);
+  assert.deepEqual(tr.sent[0].to, [at("a", "example.com"), at("b", "example.com")]);
+  assert.ok(tr.sent[0].html && tr.sent[0].text && tr.sent[0].subject);
+  assert.ok(!calls.some((c) => /resend/i.test(c.url)), "메일은 시트 요청과 따로(SMTP)");
 });
 
 test("'견적 문의' 탭이 없으면 만들고 머리글(1행 고정·굵게)을 넣는다", async () => {
   resetTokenCache();
   const { f, calls } = fakeFetch({ tabExists: false });
-  await syncOne(row, readSyncConfig({ ...fullEnv, RESEND_API_KEY: "" }), { fetch: f });
+  await syncOne(row, readSyncConfig({ ...fullEnv, GMAIL_APP_PASSWORD: "" }), { fetch: f });
   const batches = calls.filter((c) => c.url.includes(":batchUpdate")).map((c) => JSON.parse(c.body));
   assert.equal(batches[0].requests[0].addSheet.properties.title, "견적 문의");
   assert.equal(batches[0].requests[0].addSheet.properties.gridProperties.frozenRowCount, 1);
@@ -223,14 +329,14 @@ test("'견적 문의' 탭이 없으면 만들고 머리글(1행 고정·굵게)�
 test("중복 방지: 시트에 같은 접수 번호가 있으면 넣지 않는다", async () => {
   resetTokenCache();
   const { f, calls } = fakeFetch({ existingIds: ["AAAAAAAA", "3F2A9C1E"] });
-  const out = await syncOne(row, readSyncConfig({ ...fullEnv, RESEND_API_KEY: "" }), { fetch: f });
+  const out = await syncOne(row, readSyncConfig({ ...fullEnv, GMAIL_APP_PASSWORD: "" }), { fetch: f });
   assert.equal(out.sheet, "done");
   assert.ok(!calls.some((c) => c.url.includes(":append")), "append 를 부르지 않는다");
 });
 
 test("이미 된 것은 다시 보내지 않는다", async () => {
   const { f, calls } = fakeFetch();
-  const out = await syncOne({ ...row, sheet_synced_at: "x", notified_at: "y" }, readSyncConfig(fullEnv), { fetch: f });
+  const out = await syncOne({ ...row, sheet_synced_at: "x", notified_at: "y" }, readSyncConfig(fullEnv), { fetch: f, transport: fakeTransport().transport });
   assert.equal(out.sheet, "already");
   assert.equal(out.mail, "already");
   assert.equal(calls.length, 0);
@@ -238,29 +344,25 @@ test("이미 된 것은 다시 보내지 않는다", async () => {
 
 test("실패: 시도 수 +1 과 오류 종류만 남긴다(개인정보 없음), 화면에는 '실패'", async () => {
   resetTokenCache();
-  const { f } = fakeFetch({ sheetStatus: 403, mailStatus: 422 });
-  const out = await syncOne({ ...row, sync_attempts: 2 }, readSyncConfig(fullEnv), { fetch: f });
+  const { f } = fakeFetch({ sheetStatus: 403 });
+  const out = await syncOne({ ...row, sync_attempts: 2 }, readSyncConfig(fullEnv), { fetch: f, transport: fakeTransport({ responseCode: 550 }).transport });
   assert.equal(out.sheet, "failed");
   assert.equal(out.mail, "failed");
   assert.equal(out.patch.sync_attempts, 3);
-  assert.equal(out.patch.last_sync_error, "sheet_not_shared; mail_http_422");
+  assert.equal(out.patch.last_sync_error, "sheet_not_shared; mail_smtp_550");
   assert.ok(out.patch.last_sync_error!.length <= 200);
   const after = { ...row, ...out.patch } as SyncRow;
   assert.equal(channelState(after, "sheet", true), "failed");
   assert.equal(channelState(after, "mail", true), "failed");
   // 메일만 실패
-  const mailFail = { ...row, sheet_synced_at: "x", sync_attempts: 1, last_sync_error: "mail_http_500" };
+  const mailFail = { ...row, sheet_synced_at: "x", sync_attempts: 1, last_sync_error: "mail_smtp_500" };
   assert.equal(channelState(mailFail, "sheet", true), "done");
   assert.equal(channelState(mailFail, "mail", true), "failed");
 });
 
 test("설정 값 읽기", () => {
   assert.deepEqual(parseEmails(`${at("a", "x.com")}, bad, ${at("b", "y.co.kr")} ,`), [at("a", "x.com"), at("b", "y.co.kr")]);
-  const named = `워너비홈케어 홈페이지 <${at("noreply", "example.com")}>`;
-  assert.equal(formatFrom(named), named);
-  assert.equal(formatFrom(at("noreply", "example.com")), named);
-  assert.ok(isTestSender(at("onboarding", "resend.dev")));
-  assert.ok(!isTestSender(named));
+  assert.equal(formatFrom(at("noreply", "example.com")), `워너비홈케어 홈페이지 <${at("noreply", "example.com")}>`);
   assert.equal(readSyncConfig({ ...fullEnv, GOOGLE_SERVICE_ACCOUNT_KEY_B64: "bm90IGpzb24=" }).sheets, null);
 });
 

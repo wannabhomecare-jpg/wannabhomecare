@@ -4,15 +4,41 @@
  */
 import { createSupabaseAdminClient } from "../supabase/admin";
 import { isTestPhone, TEST_QUOTE_PHONE } from "../quote";
-import { readSyncConfig, isTestSender } from "./config";
+import { mailEnvPresent, readSyncConfig } from "./config";
 import { MAX_ATTEMPTS, syncOne, type SyncOutcome, type SyncRow } from "./core";
 import { errorCode } from "./errors";
-import { buildNotifyEmail, sendMail } from "./mail";
+import { buildNotifyEmail, createGmailTransport, sendMail } from "./mail";
+import { markMailAuth, mailBroken } from "./mail-health";
 import { buildSheetRow, requestNo, statusLabel } from "./row";
-import { SheetsClient } from "./sheets";
+import { SHEET_TEST_TAB, SheetsClient } from "./sheets";
 
 const SYNC_COLUMNS =
-  "id, created_at, status, service, clean_type, building_type, building_other, business_type, business_other, rooms, bathrooms, balconies, structure, extra_services, area, sido, sigungu, address_detail, preferred_date, customer_name, phone, message, image_paths, consent_at, visible_on_board, sheet_synced_at, notified_at, sync_attempts, last_sync_error";
+  "id, created_at, status, service, clean_type, building_type, building_other, business_type, business_other, rooms, bathrooms, balconies, structure, extra_services, aircon_units, area, sido, sigungu, address_detail, preferred_date, customer_name, phone, message, image_paths, consent_at, visible_on_board, sheet_synced_at, notified_at, sync_attempts, last_sync_error, mail_claimed_at, mail_skipped_at";
+
+/** '보내는 중' 표시가 이 시간보다 오래되면(보내다 멈춘 것) 다시 잡을 수 있다 */
+export const MAIL_CLAIM_STALE_MS = 10 * 60_000;
+
+/**
+ * 메일을 보내기 전에 DB 에서 그 줄을 '보내는 중'으로 한 번에(원자적으로) 잡는다.
+ * 이미 보냈거나(notified_at) 건너뛰기로 했거나(mail_skipped_at) 다른 곳이 잡고 있으면 false.
+ */
+export async function claimMailRow(id: string, now = new Date()): Promise<boolean> {
+  const supabase = createSupabaseAdminClient();
+  const stale = new Date(now.getTime() - MAIL_CLAIM_STALE_MS).toISOString();
+  const { data, error } = await supabase
+    .from("quote_requests")
+    .update({ mail_claimed_at: now.toISOString() })
+    .eq("id", id)
+    .is("notified_at", null)
+    .is("mail_skipped_at", null)
+    .or(`mail_claimed_at.is.null,mail_claimed_at.lt.${stale}`)
+    .select("id");
+  if (error) {
+    console.warn("[sync] mail claim failed:", error.code);
+    return false;
+  }
+  return (data?.length ?? 0) === 1;
+}
 
 /** 방금 들어온 건은 접수 직후 처리(after)와 겹치지 않게 2분 뒤부터 다시 시도 대상 */
 const PENDING_GRACE_MS = 2 * 60_000;
@@ -32,7 +58,8 @@ export async function syncRequest(id: string, opts: { force?: boolean } = {}): P
   // 시험 번호(010-0000-0000)는 시트 · 메일로 보내지 않는다(Phase 4h). [다시 보내기]로도 보내지 않는다
   if (isTestPhone(row.phone)) return null;
   if (!opts.force && row.sync_attempts >= MAX_ATTEMPTS) return null;
-  const out = await syncOne(row, cfg);
+  const out = await syncOne(row, cfg, { claimMail: () => claimMailRow(id) });
+  if (out.mailAuthBroken !== null) await markMailAuth(out.mailAuthBroken);
   if (Object.keys(out.patch).length) {
     const { error: upErr } = await supabase.from("quote_requests").update(out.patch).eq("id", id);
     if (upErr) console.warn("[sync] save state failed:", upErr.code);
@@ -47,7 +74,10 @@ export async function syncPending(now = new Date()): Promise<{ processed: number
   const cfg = readSyncConfig();
   if (!cfg.sheets && !cfg.mail) return { processed: 0 };
   const supabase = createSupabaseAdminClient();
-  const ors = [cfg.sheets ? "sheet_synced_at.is.null" : null, cfg.mail ? "notified_at.is.null" : null].filter(Boolean);
+  const ors = [
+    cfg.sheets ? "sheet_synced_at.is.null" : null,
+    cfg.mail ? "and(notified_at.is.null,mail_skipped_at.is.null)" : null,
+  ].filter(Boolean);
   const { data, error } = await supabase
     .from("quote_requests")
     .select("id")
@@ -104,6 +134,7 @@ export async function sendTest(): Promise<TestResult> {
     balconies: null,
     structure: null,
     extra_services: [],
+    aircon_units: null,
     area: "시험",
     sido: "서울",
     sigungu: "중구",
@@ -125,13 +156,14 @@ export async function sendTest(): Promise<TestResult> {
 
   if (cfg.sheets) {
     try {
-      const client = new SheetsClient(cfg.sheets);
+      // 시험은 실제 '견적 문의' 탭이 아니라 따로 만든 '시험' 탭에 쓰고 지운다
+      const client = new SheetsClient(cfg.sheets, fetch, SHEET_TEST_TAB);
       const tabId = await client.ensureTab();
       const values = buildSheetRow(sample, cfg.siteUrl);
       values[1] = no;
       const { row } = await client.appendUnique(no, values);
       const removed = await client.deleteRowIf(tabId, row, no);
-      result.sheet = { state: "done", detail: removed ? "시험 줄을 넣고 지웠습니다" : "시험 줄을 넣었지만 지우지 못했습니다. 시트에서 '시험' 줄을 지워 주세요" };
+      result.sheet = { state: "done", detail: removed ? "시험 탭에 줄을 넣고 지웠습니다" : "시험 탭에 넣은 줄을 지우지 못했습니다. 시트의 '시험' 탭에서 지워 주세요" };
     } catch (e) {
       result.sheet = { state: "failed", detail: errorCode(e) };
     }
@@ -140,10 +172,13 @@ export async function sendTest(): Promise<TestResult> {
     try {
       const { address_detail: _omit, ...safe } = sample;
       void _omit;
-      await sendMail(cfg.mail, buildNotifyEmail(safe, cfg.siteUrl, { test: true }), null);
-      result.mail = { state: "done", detail: `${cfg.mail.to.length}명에게 보냈습니다` };
+      await sendMail(cfg.mail, buildNotifyEmail(safe, cfg.siteUrl, { test: true }), createGmailTransport(cfg.mail));
+      await markMailAuth(false);
+      result.mail = { state: "done", detail: `${cfg.mail.to.length}곳에 보냈습니다. 스팸함도 확인해 주세요` };
     } catch (e) {
-      result.mail = { state: "failed", detail: errorCode(e) };
+      const code = errorCode(e);
+      if (code === "auth") await markMailAuth(true);
+      result.mail = { state: "failed", detail: code === "auth" ? "로그인 실패(앱 비밀번호)" : code };
     }
   }
   return result;
@@ -153,9 +188,11 @@ export type SyncOverview = {
   sheets: { configured: boolean; title: string | null; error: string | null; lastSuccess: string | null; missing: string[] };
   mail: {
     configured: boolean;
-    from: string | null;
+    /** 'off' = 메일 이름이 하나도 없음(메일 안 씀) · 'partial' = 일부만 있음 · 'self' = 보내는 계정과 받는 주소가 같음 · 'on' */
+    mode: "off" | "partial" | "self" | "on";
+    /** 인증 실패로 연결이 끊긴 상태 */
+    broken: boolean;
     recipients: number;
-    domainVerified: boolean;
     lastSuccess: string | null;
     missing: string[];
   };
@@ -185,7 +222,15 @@ export async function getSyncOverview(): Promise<SyncOverview> {
       sheetError = errorCode(e);
     }
   }
-  const rawFrom = process.env.MAIL_FROM?.trim() || null;
+  const present = mailEnvPresent();
+  const mode = cfg.mail
+    ? "on"
+    : present.length === 0
+      ? "off"
+      : cfg.missing.mail.some((m) => m.includes("보내는 계정과 같음"))
+        ? "self"
+        : "partial";
+  const broken = cfg.mail ? await mailBroken() : false;
   return {
     sheets: {
       configured: !!cfg.sheets,
@@ -196,9 +241,9 @@ export async function getSyncOverview(): Promise<SyncOverview> {
     },
     mail: {
       configured: !!cfg.mail,
-      from: rawFrom,
+      mode,
+      broken,
       recipients: cfg.mail?.to.length ?? 0,
-      domainVerified: !!rawFrom && !isTestSender(rawFrom),
       lastSuccess: lastMail.data?.[0]?.notified_at ?? null,
       missing: cfg.missing.mail,
     },

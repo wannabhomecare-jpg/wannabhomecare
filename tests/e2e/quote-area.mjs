@@ -79,6 +79,13 @@ async function draftArea(page) {
   return page.evaluate(() => JSON.parse(sessionStorage.getItem("wb-quote-draft") || "null")?.answers?.area);
 }
 
+/** 에어컨청소(Phase 4i): 종류 · 대수 질문에서 벽걸이에어컨 1대를 고르고 다음으로 */
+async function airconStep(page) {
+  await ask(page, "에어컨 종류와 대수");
+  await q(page).getByRole("checkbox", { name: "벽걸이에어컨", exact: true }).click();
+  await next(page);
+}
+
 /** 주소 → 날짜 → 연락처 → 요청사항. 지나간 질문 제목을 돌려준다 */
 async function tail(page, name, { submit }) {
   const seen = [await title(page)];
@@ -133,16 +140,18 @@ try {
     await ask(page, "어떤 서비스가 필요하세요?");
     assert.equal((await progress(page)).max, 6, "고르기 전 첫 화면은 그대로 6단계");
     await pick(page, "에어컨청소");
+    await airconStep(page);
     await ask(page, "작업할 주소");
     const p = await progress(page);
-    assert.deepEqual([p.now, p.max], [2, 5]);
-    assert.ok(p.text.startsWith("2단계") && p.text.endsWith("주소"), p.text);
+    assert.deepEqual([p.now, p.max], [3, 6]);
+    assert.ok(p.text.startsWith("3단계") && p.text.endsWith("주소"), p.text);
     const aside = page.getByRole("complementary", { name: "선택한 내용" });
     assert.ok(!(await aside.innerText()).includes("평수"), "선택한 내용에 평수가 없어야 한다");
     const seen = await tail(page, names.aircon, { submit: true });
     assert.deepEqual(seen.map((t) => t.split(" ")[0]), ["작업할", "원하시는", "견적과", "참고할"]);
     const payload = payloadOf(actions);
     assert.equal(payload.service, "aircon");
+    assert.deepEqual(payload.airconUnits, [{ type: "벽걸이에어컨", count: 1 }]);
     assert.equal("area" in payload, false, "보낸 값에 평수가 없어야 한다");
     const row = await savedRow(names.aircon);
     ids.aircon = row.id;
@@ -178,6 +187,7 @@ try {
     for (let i = 0; i < 6; i++) await prev(page);
     await ask(page, "어떤 서비스가 필요하세요?");
     await pick(page, "에어컨청소");
+    await airconStep(page);
     await ask(page, "작업할 주소");
     await page.waitForFunction(() => JSON.parse(sessionStorage.getItem("wb-quote-draft") || "null")?.answers?.service === "aircon");
     assert.equal(await draftArea(page), undefined, "바꾼 뒤 평수 답이 남아 있다");
@@ -216,9 +226,11 @@ try {
       const { ctx, page } = await open(390);
       await page.goto(`${BASE}/?r=a4#quote`, { waitUntil: "load" });
       await pick(page, "새집증후군");
+      await ask(page, "컬비청소도 함께 알아보시나요");
+      await pick(page, "아니오");
       await ask(page, "공급 평수");
       const p = await progress(page);
-      assert.deepEqual([p.now, p.max], [2, 6]);
+      assert.deepEqual([p.now, p.max], [3, 7]);
       out.push(`새집증후군 '${p.text}' / ${p.max}단계`);
       await ctx.close();
     }
@@ -245,10 +257,10 @@ try {
     const out = [];
     const { ctx, page } = await open(1280);
     for (const [slug, label, nextTitle] of [
-      ["aircon", "에어컨청소", "작업할 주소"],
+      ["aircon", "에어컨청소", "에어컨 종류와 대수"],
       ["grout", "줄눈", "작업할 주소"],
       ["coating", "탄성코트", "작업할 주소"],
-      ["newhome", "새집증후군", "공급 평수"],
+      ["newhome", "새집증후군", "컬비청소도 함께"],
       ["kirby", "청소", "청소의 형태"],
     ]) {
       await page.goto(`${BASE}/${slug}`, { waitUntil: "load" });
@@ -285,9 +297,9 @@ try {
 
     await page.goto(`${BASE}/admin/requests`, { waitUntil: "load" });
     const cell = (await page.locator(`tr[data-request-row='${ids.aircon}'] td:nth-child(5)`).innerText()).trim();
-    const card = (await page.locator(`li[data-request-row='${ids.aircon}'] p.mt-2`).textContent()).trim();
-    assert.equal(cell, "에어컨청소");
-    assert.equal(card, "에어컨청소");
+    const card = (await page.locator(`li[data-request-row='${ids.aircon}'] p.text-sm`).first().textContent()).trim();
+    assert.equal(cell, "에어컨청소 · 벽걸이에어컨 1");
+    assert.equal(card, "에어컨청소 · 벽걸이에어컨 1");
 
     await page.goto(`${BASE}/admin`, { waitUntil: "load" });
     const dash = page.locator(`[data-first-contact] [data-request-row='${ids.aircon}']`);
@@ -303,7 +315,7 @@ try {
     await dts.first().waitFor({ timeout: 10000 }).catch(() => {});
     const keys = (await dts.allInnerTexts()).map((s) => s.trim());
     const head = keys.length ? "" : ` · 화면 ${(await page.locator("main").innerText()).replace(/\s+/g, " ").slice(0, 160)}`;
-    assert.deepEqual(keys, ["1. 서비스", "10. 주소", "11. 원하는 날짜", "12. 성함", "12. 휴대폰", "13. 요청사항"], `답한 내용 ${JSON.stringify(keys)}${head}`);
+    assert.deepEqual(keys, ["1. 서비스", "2. 에어컨 종류 · 대수", "10. 주소", "11. 원하는 날짜", "12. 성함", "12. 휴대폰", "13. 요청사항"], `답한 내용 ${JSON.stringify(keys)}${head}`);
     const preview = (await page.locator("[data-sms-preview]").textContent()).trim();
     const want = `안녕하세요, ${names.aircon}님. 에어컨청소 견적 문의를 확인했습니다. 서울 중구 · 날짜 미정`;
     assert.equal(preview, want);
@@ -321,8 +333,8 @@ try {
       await ask(page, "어떤 서비스가 필요하세요?");
       assert.equal(await noteOf(page).count(), 0, "고르기 전에는 옆 안내가 없다");
       await pick(page, "에어컨청소");
-      await ask(page, "작업할 주소");
-      assert.equal(await read(page), "이어서 날짜, 연락처를 차례로 여쭤봅니다.");
+      await ask(page, "에어컨 종류와 대수");
+      assert.equal(await read(page), "이어서 주소, 날짜, 연락처를 차례로 여쭤봅니다.");
       out.push(`에어컨청소 '${await read(page)}'`);
       await ctx.close();
     }

@@ -114,7 +114,7 @@ export async function SourceStatsCard({ range }: { range: StatRange }) {
           </p>
         ) : (
           <ol className="mt-4 space-y-2">
-            {[...funnel.steps.map((s) => ({ key: s.step, label: s.label, count: s.count, note: s.cleanOnly ? "청소 견적만" : "" })), { key: "submit", label: "견적 접수", count: funnel.submitted, note: "" }].map(
+            {[...funnel.steps.map((s) => ({ key: s.step, label: s.label, count: s.count, note: s.cleanOnly ? "일부 서비스만" : "" })), { key: "submit", label: "견적 접수", count: funnel.submitted, note: "" }].map(
               (s) => (
                 <li key={s.key} className="grid grid-cols-[8.5rem_1fr_3.5rem] items-center gap-2 text-sm" data-funnel-step={s.key}>
                   <span className="truncate font-semibold text-slate-800">

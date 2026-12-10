@@ -57,14 +57,22 @@ export async function getAccessToken(sa: ServiceAccount, fetchImpl: Fetch = fetc
 }
 
 /** 탭 이름이 들어간 A1 범위 */
-export const range = (a1: string) => `'${SHEET_TAB.replace(/'/g, "''")}'!${a1}`;
+export const rangeIn = (tab: string, a1: string) => `'${tab.replace(/'/g, "''")}'!${a1}`;
+export const range = (a1: string) => rangeIn(SHEET_TAB, a1);
+/** [시험 보내기]가 쓰는 탭. 실제 '견적 문의' 탭에는 시험 줄을 두지 않는다(Phase 4i) */
+export const SHEET_TEST_TAB = "시험";
 
 export class SheetsClient {
   private token: string | null = null;
   constructor(
     private cfg: SheetsConfig,
     private fetchImpl: Fetch = fetch,
+    private tab: string = SHEET_TAB,
   ) {}
+
+  private range(a1: string) {
+    return rangeIn(this.tab, a1);
+  }
 
   private async call<T>(path: string, init: RequestInit = {}): Promise<T> {
     this.token ??= await getAccessToken(this.cfg.account, this.fetchImpl);
@@ -88,7 +96,7 @@ export class SheetsClient {
     const j = await this.call<{ properties?: { title?: string }; sheets?: { properties?: { sheetId?: number; title?: string } }[] }>(
       `?fields=${encodeURIComponent("properties.title,sheets.properties(sheetId,title)")}`,
     );
-    const tab = (j.sheets ?? []).find((s) => s.properties?.title === SHEET_TAB);
+    const tab = (j.sheets ?? []).find((s) => s.properties?.title === this.tab);
     return { title: j.properties?.title ?? "", tabId: tab?.properties?.sheetId ?? null };
   }
 
@@ -96,14 +104,14 @@ export class SheetsClient {
   async ensureTab(): Promise<number> {
     const { tabId } = await this.info();
     if (tabId != null) {
-      const head = await this.values(range("A1:A1"));
+      const head = await this.values(this.range("A1:A1"));
       if (!head.length) await this.writeHeader(tabId);
       return tabId;
     }
     const r = await this.call<{ replies?: { addSheet?: { properties?: { sheetId?: number } } }[] }>(":batchUpdate", {
       method: "POST",
       body: JSON.stringify({
-        requests: [{ addSheet: { properties: { title: SHEET_TAB, gridProperties: { frozenRowCount: 1 } } } }],
+        requests: [{ addSheet: { properties: { title: this.tab, gridProperties: { frozenRowCount: 1 } } } }],
       }),
     });
     const id = r.replies?.[0]?.addSheet?.properties?.sheetId;
@@ -113,9 +121,9 @@ export class SheetsClient {
   }
 
   private async writeHeader(tabId: number) {
-    await this.call(`/values/${encodeURIComponent(range(`A1:${LAST_COLUMN}1`))}?valueInputOption=RAW`, {
+    await this.call(`/values/${encodeURIComponent(this.range(`A1:${LAST_COLUMN}1`))}?valueInputOption=RAW`, {
       method: "PUT",
-      body: JSON.stringify({ range: range(`A1:${LAST_COLUMN}1`), majorDimension: "ROWS", values: [[...SHEET_HEADERS]] }),
+      body: JSON.stringify({ range: this.range(`A1:${LAST_COLUMN}1`), majorDimension: "ROWS", values: [[...SHEET_HEADERS]] }),
     });
     await this.call(":batchUpdate", {
       method: "POST",
@@ -146,7 +154,7 @@ export class SheetsClient {
 
   /** 접수 번호 열에서 그 번호가 있는 행 번호(1부터). 없으면 null */
   async findRow(no: string): Promise<number | null> {
-    const col = await this.values(range(`${ID_COLUMN}:${ID_COLUMN}`));
+    const col = await this.values(this.range(`${ID_COLUMN}:${ID_COLUMN}`));
     const i = col.findIndex((r, idx) => idx > 0 && r[0] === no);
     return i < 0 ? null : i + 1;
   }
@@ -157,7 +165,7 @@ export class SheetsClient {
     const existing = await this.findRow(no);
     if (existing) return { row: existing, inserted: false };
     const j = await this.call<{ updates?: { updatedRange?: string } }>(
-      `/values/${encodeURIComponent(range(`A:${LAST_COLUMN}`))}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+      `/values/${encodeURIComponent(this.range(`A:${LAST_COLUMN}`))}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
       { method: "POST", body: JSON.stringify({ majorDimension: "ROWS", values: [row] }) },
     );
     const m = j.updates?.updatedRange?.match(/![A-Z]+(\d+)/);
@@ -168,9 +176,9 @@ export class SheetsClient {
   async updateStatus(no: string, label: string): Promise<boolean> {
     const n = await this.findRow(no);
     if (!n) return false;
-    await this.call(`/values/${encodeURIComponent(range(`${STATUS_COLUMN}${n}`))}?valueInputOption=RAW`, {
+    await this.call(`/values/${encodeURIComponent(this.range(`${STATUS_COLUMN}${n}`))}?valueInputOption=RAW`, {
       method: "PUT",
-      body: JSON.stringify({ range: range(`${STATUS_COLUMN}${n}`), majorDimension: "ROWS", values: [[label]] }),
+      body: JSON.stringify({ range: this.range(`${STATUS_COLUMN}${n}`), majorDimension: "ROWS", values: [[label]] }),
     });
     return true;
   }
@@ -178,7 +186,7 @@ export class SheetsClient {
   /** 시험 줄 지우기 — 그 행의 접수 번호가 맞을 때만 그 한 줄만 지운다 */
   async deleteRowIf(tabId: number, rowNumber: number, no: string): Promise<boolean> {
     if (rowNumber < 2) return false;
-    const cell = await this.values(range(`${ID_COLUMN}${rowNumber}`));
+    const cell = await this.values(this.range(`${ID_COLUMN}${rowNumber}`));
     if (cell[0]?.[0] !== no) return false;
     await this.call(":batchUpdate", {
       method: "POST",

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { BellOff } from "@/components/icons";
 import { InstagramGlyph } from "@/components/icons/BrandLogos";
+import { MAIL_BROKEN_TEXT } from "@/lib/sync/mail-health-text";
 import type { AdminBannerState } from "@/lib/admin-banner-state";
 
 const BAR = "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-live px-4 py-3 text-white shadow-sm";
@@ -13,7 +14,7 @@ const BUTTON = "inline-flex min-h-11 shrink-0 items-center rounded-lg bg-white p
  * 그 설정 화면에 이미 있으면 [~ 설정으로] 단추는 두지 않는다.
  */
 export function AdminBanners({ state, pathname }: { state: AdminBannerState; pathname: string }) {
-  if (!state.push && !state.instagram) return null;
+  if (!state.push && !state.instagram && !state.mail) return null;
   return (
     <div className="mb-6 space-y-3" data-admin-banners>
       {state.push && (
@@ -25,6 +26,11 @@ export function AdminBanners({ state, pathname }: { state: AdminBannerState; pat
               알림 설정으로
             </Link>
           )}
+        </section>
+      )}
+      {state.mail && (
+        <section data-mail-banner className={BAR} aria-label="메일 연결">
+          <p className="min-w-0 flex-1 text-sm font-bold">{MAIL_BROKEN_TEXT}</p>
         </section>
       )}
       {state.instagram && (

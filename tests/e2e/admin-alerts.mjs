@@ -267,7 +267,8 @@ try {
           const rowsN = await page.locator("a[href^='/admin/requests/']").count();
           if (rowsN > 0) assert.ok(n > 0, "목록에 휴대폰 표시가 있어야 한다");
           const states = new Set(await page.locator("[data-push-badge]").evaluateAll((els) => els.map((e) => e.getAttribute("data-push-badge"))));
-          for (const s of states) assert.equal(s, "unconfigured", "격리 서버는 '설정 전'");
+          // 실제 견적 줄(같은 DB)은 12/08 부터 휴대폰 알림이 실제로 나가 'sent' 일 수 있다. 격리 서버의 시험 줄은 '설정 전'이다
+          for (const s of states) assert.ok(s === "unconfigured" || s === "sent", `격리 서버는 '설정 전'(실제 줄은 'sent'): ${s}`);
           return `목록 표시 ${n}개(격리 서버는 '휴대폰 설정 전')`;
         });
         await page.goto(`${BASE}/admin/alerts`);

@@ -1,7 +1,8 @@
 /**
- * 새 견적 문의 알림 메일 — Resend `POST /emails`.
+ * 새 견적 문의 알림 메일 — 팀 구글 계정(Gmail)의 SMTP(smtp.gmail.com, 앱 비밀번호)로 보낸다(Phase 4i).
  * 본문은 HTML + 글자판. 이미지·추적 없음. 나머지 주소(address_detail)와 사진 주소는 넣지 않는다.
  */
+import nodemailer from "nodemailer";
 import { MAIL_COLORS as C } from "../theme-tokens";
 import type { MailConfig } from "./config";
 import { SyncError } from "./errors";
@@ -9,7 +10,34 @@ import { adminLink, detailLine, kstShort, photoCount, requestNo, serviceLabel, t
 
 export type MailMessage = { subject: string; html: string; text: string };
 
-export const RESEND_API = "https://api.resend.com";
+export const SMTP_HOST = "smtp.gmail.com";
+export const SMTP_PORT = 465;
+
+/** 보내는 길(시험에서 가짜로 바꾼다) */
+export type MailTransport = {
+  sendMail(m: { from: string; to: string[]; subject: string; html: string; text: string }): Promise<unknown>;
+  verify(): Promise<unknown>;
+};
+
+export function createGmailTransport(cfg: Pick<MailConfig, "user" | "pass">): MailTransport {
+  return nodemailer.createTransport({
+    host: SMTP_HOST,
+    port: SMTP_PORT,
+    secure: true,
+    auth: { user: cfg.user, pass: cfg.pass },
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
+  });
+}
+
+/** 보내기 오류를 종류로만(계정 · 비밀번호 · 본문 값은 남기지 않는다). 인증 실패는 'auth' */
+export function mailErrorCode(e: unknown): string {
+  const x = e as { code?: string; responseCode?: number } | null;
+  if (x?.code === "EAUTH" || x?.responseCode === 535 || x?.responseCode === 534) return "auth";
+  if (typeof x?.responseCode === "number") return `smtp_${x.responseCode}`;
+  return "network";
+}
 
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -80,24 +108,20 @@ export function buildNotifyEmail(r: MailSource, siteUrl: string, opts: { test?: 
 export async function sendMail(
   cfg: MailConfig,
   msg: MailMessage,
-  idempotencyKey: string | null,
-  fetchImpl: typeof fetch = fetch,
-): Promise<{ id: string }> {
-  let res: Response;
+  transport: MailTransport = createGmailTransport(cfg),
+): Promise<void> {
   try {
-    res = await fetchImpl(`${RESEND_API}/emails`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${cfg.apiKey}`,
-        "Content-Type": "application/json",
-        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
-      },
-      body: JSON.stringify({ from: cfg.from, to: cfg.to, subject: msg.subject, html: msg.html, text: msg.text }),
-    });
-  } catch {
-    throw new SyncError("network");
+    await transport.sendMail({ from: cfg.from, to: cfg.to, subject: msg.subject, html: msg.html, text: msg.text });
+  } catch (e) {
+    throw new SyncError(mailErrorCode(e));
   }
-  if (!res.ok) throw new SyncError(`http_${res.status}`);
-  const j = (await res.json().catch(() => ({}))) as { id?: string };
-  return { id: j.id ?? "" };
+}
+
+/** 로그인만 확인한다(메일은 보내지 않는다) */
+export async function verifyMail(cfg: MailConfig, transport: MailTransport = createGmailTransport(cfg)): Promise<void> {
+  try {
+    await transport.verify();
+  } catch (e) {
+    throw new SyncError(mailErrorCode(e));
+  }
 }

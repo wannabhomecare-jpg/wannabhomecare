@@ -3,10 +3,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { META_PIXEL_ITEMS, META_PIXEL_SECTION, OVERSEAS_REFUSAL, OVERSEAS_TRANSFERS } from "../src/content/privacy";
 
-test("국외 이전: Supabase · Vercel · Google · Resend · Meta 다섯 곳, 항목이 모두 채워짐", () => {
+test("국외 이전: Supabase · Vercel · Google · Meta 네 곳, 항목이 모두 채워짐", () => {
   assert.deepEqual(
     OVERSEAS_TRANSFERS.map((t) => t.company.split(" ")[0]),
-    ["Supabase", "Vercel", "Google", "Resend,", "Meta"],
+    ["Supabase", "Vercel", "Google", "Meta"],
   );
   for (const t of OVERSEAS_TRANSFERS) {
     for (const k of ["items", "country", "when", "purpose", "retention"] as const) assert.ok(t[k].length > 3, `${t.company} ${k}`);
@@ -15,9 +15,11 @@ test("국외 이전: Supabase · Vercel · Google · Resend · Meta 다섯 곳, 
   assert.match(OVERSEAS_REFUSAL, /전화/);
 });
 
-test("국외 이전: 메일(Resend)에는 나머지 주소와 사진을 보내지 않는다고 적음", () => {
-  const resend = OVERSEAS_TRANSFERS.find((t) => t.company.startsWith("Resend"))!;
-  assert.match(resend.items, /나머지 주소와 사진은 보내지 않습니다/);
+test("국외 이전: 메일(Gmail)에는 나머지 주소와 사진을 보내지 않는다고 적음, 이전 메일 회사 이름은 없음", () => {
+  const google = OVERSEAS_TRANSFERS.find((t) => t.company.startsWith("Google"))!;
+  assert.match(google.items, /메일\(Gmail\):.*나머지 주소와 사진은 보내지 않습니다/);
+  assert.ok(!OVERSEAS_TRANSFERS.some((t) => /resend/i.test(JSON.stringify(t))));
+  assert.ok(!/resend/i.test(readFileSync("src/app/privacy/page.tsx", "utf8")));
 });
 
 test("방침 확인(2026-12-04): 초안 표시 없음, 1절에 '자동으로 남는 정보' 한 줄", async () => {
@@ -26,7 +28,7 @@ test("방침 확인(2026-12-04): 초안 표시 없음, 1절에 '자동으로 남
   assert.equal(PRIVACY_ITEMS.auto, "접속 기록(서버 운영사 보관)");
   const page = readFileSync("src/app/privacy/page.tsx", "utf8");
   assert.match(page, /자동으로 남는 정보: \{PRIVACY_ITEMS\.auto\}/);
-  assert.match(page, /const EFFECTIVE_DATE = "2026-12-07"/);
+  assert.match(page, /const EFFECTIVE_DATE = "2026-12-10"/);
 });
 
 test("견적 폼 동의 안내: 방침과 같은 문장(같은 상수)으로 항목 · 쓰는 곳 · 보관 기간 · 거부 방법을 체크 칸 위에", () => {
