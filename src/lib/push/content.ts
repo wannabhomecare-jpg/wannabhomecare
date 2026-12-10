@@ -1,10 +1,10 @@
 /**
  * 휴대폰 알림 내용(Phase 4c) — 순수 함수.
  *
- * 알림에는 서비스 · 시/도 시/군/구 · 평수만 쓴다. 성함 · 연락처 · 나머지 주소 · 요청사항은 인자로 받지도 않는다.
+ * 알림에는 서비스 · 시/도 시/군/구 · 평수 · 함께 알아보는 견적 이름(최대 2개, 나머지는 '외 N')만 쓴다. 성함 · 연락처 · 나머지 주소 · 요청사항은 인자로 받지도 않는다.
  * (잠금 화면에 뜨는 글자라, 휴대폰을 옆에 둔 다른 사람이 봐도 되는 것만)
  */
-import { boardServiceLabel } from "@/lib/quote";
+import { boardServiceLabel, togetherNames } from "@/lib/quote";
 
 /** 알림을 만들 때 받는 값 — 이것뿐이다 */
 export type QuotePushFields = {
@@ -14,6 +14,8 @@ export type QuotePushFields = {
   sido: string;
   sigungu: string;
   area: string | null;
+  /** 함께 알아보는 견적 이름(없으면 빈 목록 · 생략) */
+  extras?: readonly string[] | null;
 };
 
 export type PushMessage = {
@@ -42,12 +44,14 @@ export function areaLabel(raw: string | null | undefined): string | null {
   return `${m[1]}${unit}`;
 }
 
-/** 새 견적 알림. 받는 값은 QuotePushFields 의 여섯 칸뿐이다(그 밖의 칸은 읽지 않는다) */
+/** 새 견적 알림. 받는 값은 QuotePushFields 의 일곱 칸뿐이다(그 밖의 칸은 읽지 않는다) */
 export function quotePushMessage(fields: QuotePushFields, badge?: number): PushMessage {
   const { id, service, cleanType, sido, sigungu, area } = fields;
   const parts = [boardServiceLabel(service, cleanType), `${sido} ${sigungu}`.trim()];
   const a = areaLabel(area);
   if (a) parts.push(a);
+  const together = togetherNames(fields.extras);
+  if (together) parts.push(`함께 ${together}`);
   return {
     title: "새 견적 문의",
     body: parts.filter(Boolean).join(" · "),
@@ -82,7 +86,7 @@ export function pushTopic(tag: string): string {
 }
 
 /**
- * 견적 행에서 알림에 쓰는 여섯 칸만 고른다. 성함 · 연락처 · 상세 주소 · 요청사항 · 사진은 여기서 버려진다.
+ * 견적 행에서 알림에 쓰는 칸만 고른다. 성함 · 연락처 · 상세 주소 · 요청사항 · 사진은 여기서 버려진다.
  * (행 전체를 받아도 이 함수를 거치면 알림 글자에 들어갈 수 없다)
  */
 export function pushFieldsFromRow(row: {
@@ -92,8 +96,17 @@ export function pushFieldsFromRow(row: {
   sido: string;
   sigungu: string;
   area: string | null;
+  extra_services?: string[] | null;
 }): QuotePushFields {
-  return { id: row.id, service: row.service, cleanType: row.clean_type, sido: row.sido, sigungu: row.sigungu, area: row.area };
+  return {
+    id: row.id,
+    service: row.service,
+    cleanType: row.clean_type,
+    sido: row.sido,
+    sigungu: row.sigungu,
+    area: row.area,
+    extras: row.extra_services ?? [],
+  };
 }
 
 /** 알림 설정(site_content "alerts") — 아침 요약은 기본으로 켠다 */

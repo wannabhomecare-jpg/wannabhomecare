@@ -85,7 +85,7 @@ export async function notifyNewQuote(id: string, deps: DeliverDeps = {}): Promis
   const db = await admin();
   const { data: row } = await db
     .from("quote_requests")
-    .select("id, service, clean_type, sido, sigungu, area, push_sent_at, phone")
+    .select("id, service, clean_type, sido, sigungu, area, extra_services, push_sent_at, phone")
     .eq("id", id)
     .maybeSingle();
   if (!row || row.push_sent_at) return { ok: false, why: "done" };

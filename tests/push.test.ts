@@ -20,7 +20,7 @@ import { endpointService, parseSubscription } from "../src/lib/push/endpoint";
 import { deliver, digestWindow } from "../src/lib/push/notify";
 import { outcomeOf, sendToDevices } from "../src/lib/push/send";
 import { canAdd, DEVICE_FULL_MESSAGE, MAX_DEVICES, memoryStore, planResults } from "../src/lib/push/store";
-import { boardServiceLabel } from "../src/lib/quote";
+import { boardServiceLabel, messagePreview } from "../src/lib/quote";
 
 const ID = "3f2b8a1c-9d4e-4f6a-8b7c-1d2e3f4a5b6c";
 
@@ -48,7 +48,7 @@ test("알림 내용: 성함 · 연락처 · 상세 주소 · 요청사항 · 사
   for (const pii of ["가짜성함", "가○○", "010-9876-5432", "9876", "5432", "가짜동", "1203", "가짜 요청사항", "1234", "requests/x", "y.jpg", "2026-12-24", "아파트"]) {
     assert.ok(!all.includes(pii), `알림에 들어가면 안 됨: ${pii}`);
   }
-  assert.deepEqual(Object.keys(pushFieldsFromRow(fullRow)).sort(), ["area", "cleanType", "id", "service", "sido", "sigungu"]);
+  assert.deepEqual(Object.keys(pushFieldsFromRow(fullRow)).sort(), ["area", "cleanType", "extras", "id", "service", "sido", "sigungu"]);
 });
 
 test("알림 내용: 제목 · 본문 · 주소 · 묶음 이름", () => {
@@ -356,4 +356,30 @@ test("견적 목록의 휴대폰 표시", () => {
   assert.equal(pushStatus({ push_sent_at: null }, false, 0), "unconfigured");
   assert.equal(pushStatus({ push_sent_at: null }, true, 0), "no-devices");
   assert.equal(pushStatus({ push_sent_at: null }, true, 2), "not-sent");
+});
+
+test("알림 내용(4i): 함께 알아보는 견적 이름은 최대 2개, 나머지는 '외 N'", () => {
+  const base = { id: ID, service: "clean", cleanType: "입주청소", sido: "서울", sigungu: "강남구", area: "34평" };
+  assert.equal(quotePushMessage(base).body, "입주청소 · 서울 강남구 · 34평");
+  assert.equal(quotePushMessage({ ...base, extras: [] }).body, "입주청소 · 서울 강남구 · 34평");
+  assert.equal(quotePushMessage({ ...base, extras: ["에어컨청소"] }).body, "입주청소 · 서울 강남구 · 34평 · 함께 에어컨청소");
+  assert.equal(quotePushMessage({ ...base, extras: ["컬비청소", "줄눈", "탄성코트"] }).body, "입주청소 · 서울 강남구 · 34평 · 함께 컬비청소, 줄눈 외 1");
+  const long = quotePushMessage({ ...base, sigungu: "성남시 분당구", extras: ["컬비청소", "에어컨청소", "줄눈", "탄성코트", "새집증후군"] });
+  assert.ok(long.body.length <= 60, `본문 길이 ${long.body.length}`);
+  assert.ok(long.body.endsWith("함께 컬비청소, 에어컨청소 외 3"));
+  // 개인정보는 여전히 없다
+  const row = pushFieldsFromRow({ ...fullRow, extra_services: ["줄눈"] });
+  const all = JSON.stringify(quotePushMessage(row));
+  for (const pii of ["가짜성함", "010-9876", "가짜동", "가짜 요청사항"]) assert.ok(!all.includes(pii));
+  assert.ok(all.includes("함께 줄눈"));
+});
+
+test("목록 요약(4i): 요청사항 앞 30자", () => {
+  assert.equal(messagePreview(null), "");
+  assert.equal(messagePreview("  "), "");
+  assert.equal(messagePreview("짧은 글"), "짧은 글");
+  const s = "가".repeat(31);
+  assert.equal(messagePreview(s), "가".repeat(30) + "…");
+  assert.equal(messagePreview("가".repeat(30)), "가".repeat(30));
+  assert.equal(messagePreview("줄\n바꿈   공백"), "줄 바꿈 공백");
 });

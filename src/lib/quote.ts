@@ -237,3 +237,21 @@ export function maskName(name: string): string {
   if (!t) return "고객";
   return `${Array.from(t)[0]}○○`;
 }
+
+/**
+ * '함께 알아보는 견적' 이름 줄(관리자 목록 · 휴대폰 알림). 이름은 최대 max 개, 나머지는 '외 N'.
+ * 없으면 빈 글자.
+ */
+export function togetherNames(extras: readonly string[] | null | undefined, max = 2): string {
+  const list = (extras ?? []).filter(Boolean);
+  if (list.length === 0) return "";
+  const head = list.slice(0, max).join(", ");
+  return list.length > max ? `${head} 외 ${list.length - max}` : head;
+}
+
+/** 요청사항 앞 n글자(넘으면 …). 비었으면 빈 글자 */
+export function messagePreview(message: string | null | undefined, n = 30): string {
+  const t = (message ?? "").replace(/\s+/g, " ").trim();
+  const chars = Array.from(t);
+  return chars.length > n ? `${chars.slice(0, n).join("")}…` : t;
+}

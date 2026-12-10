@@ -21,6 +21,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { BoardVisibilityToggle } from "@/components/admin/BoardVisibilityToggle";
 import { formatDateYMD } from "@/lib/time";
 import { isTestPhone, serviceAreaLine, TEST_QUOTE_PHONE } from "@/lib/quote";
+import { DetailLink, RequestSummary } from "@/components/admin/RequestSummary";
 import { TestBadge } from "@/components/admin/TestBadge";
 import { STATUS_ORDER, type RequestStatus } from "@/types/database";
 
@@ -58,7 +59,7 @@ export default async function AdminRequestsPage({
   const supabase = createSupabaseAdminClient();
   let query = supabase
     .from("quote_requests")
-    .select("id, customer_name, phone, sido, sigungu, service, clean_type, area, preferred_date, status, visible_on_board, created_at, sheet_synced_at, notified_at, sync_attempts, last_sync_error, push_sent_at")
+    .select("id, customer_name, phone, sido, sigungu, service, clean_type, area, preferred_date, status, visible_on_board, extra_services, image_paths, message, created_at, sheet_synced_at, notified_at, sync_attempts, last_sync_error, push_sent_at")
     .order("created_at", { ascending: order === "oldest" })
     .limit(PER_PAGE);
   query = testOnly ? query.eq("phone", TEST_QUOTE_PHONE) : query.neq("phone", TEST_QUOTE_PHONE);
@@ -112,12 +113,13 @@ export default async function AdminRequestsPage({
               <th className="px-4 py-3">상태</th>
               <th className="px-4 py-3">보드</th>
               <th className="px-4 py-3">시트 · 메일</th>
+              <th className="px-4 py-3"><span className="sr-only">자세히</span></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
             {items.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-slate-600">
+                <td colSpan={9} className="px-4 py-10 text-center text-slate-600">
                   {testOnly ? "시험 접수가 없습니다." : "해당 조건의 신청이 없습니다."}
                 </td>
               </tr>
@@ -147,7 +149,10 @@ export default async function AdminRequestsPage({
                   </td>
                   <td className="px-4 py-3 text-slate-700">{r.phone}</td>
                   <td className="px-4 py-3 text-slate-700">{r.sido} {r.sigungu}</td>
-                  <td className="px-4 py-3 text-slate-700">{serviceAreaLine(r.service, r.clean_type, r.area)}</td>
+                  <td className="px-4 py-3 text-slate-700">
+                    {serviceAreaLine(r.service, r.clean_type, r.area)}
+                    <RequestSummary extras={r.extra_services} photos={r.image_paths?.length ?? 0} message={r.message} />
+                  </td>
                   <td className="px-4 py-3">
                     <StatusBadge status={r.status as RequestStatus} />
                   </td>
@@ -156,6 +161,9 @@ export default async function AdminRequestsPage({
                   </td>
                   <td className="px-4 py-3">
                     <SyncCell r={r} sheets={!!cfg.sheets} mail={!!cfg.mail} push={push} />
+                  </td>
+                  <td className="px-2 py-3 text-right">
+                    <DetailLink id={r.id} />
                   </td>
                 </tr>
               ))
@@ -187,7 +195,13 @@ export default async function AdminRequestsPage({
                 {formatDateYMD(r.created_at)} · {r.phone}
                 {` · ${r.sido} ${r.sigungu}`}
               </p>
-              <p className="mt-2 text-sm text-slate-700">{serviceAreaLine(r.service, r.clean_type, r.area)}</p>
+              <div className="mt-2 flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm text-slate-700">{serviceAreaLine(r.service, r.clean_type, r.area)}</p>
+                  <RequestSummary extras={r.extra_services} photos={r.image_paths?.length ?? 0} message={r.message} />
+                </div>
+                <DetailLink id={r.id} />
+              </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 {r.status === "pending" ? <ElapsedBadge createdAt={r.created_at} now={now} /> : <span />}
                 <ContactButtons
