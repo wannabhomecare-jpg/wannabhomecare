@@ -16,7 +16,6 @@ export const ADMIN_PAGES = [
   "/admin/requests?test=1",
   "DETAIL",
   "/admin/live-board",
-  "/admin/live-board/demo",
   "/admin/alerts",
   "/admin/replies",
   "/admin/hero",

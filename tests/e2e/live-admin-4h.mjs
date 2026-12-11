@@ -80,13 +80,14 @@ try {
     const real = site + manual;
     const head = `실제 접수 ${real}건(홈페이지 ${site} · 직접 넣은 ${manual})`;
     assert.ok(counts.startsWith(head), `'${counts}' · 기대 '${head}'`);
-    assert.ok(counts.endsWith("실시간 티커 가동 중"), counts);
-    // 메인을 새로 열었을 때 처음 보이는 8줄: 실제 줄만 실제로 세고 나머지는 티커 줄(2026-12-09 — 티커 줄을 실제로 세던 것을 고침)
+    // 메인이 지금 보이는 줄(최신순 최대 8): 홈페이지 접수 + 직접 넣은 실제 문의만. 만든 줄(티커)은 없다
     const shown = Math.min(real, 8);
     const shownLine = page.locator("[data-board-counts]");
-    assert.equal(await shownLine.getAttribute("data-board-counts"), `${shown}/${8 - shown}`, "처음 보이는 8줄의 실제 · 티커 수");
+    const [ss, sm] = (await shownLine.getAttribute("data-board-counts")).split("/").map(Number);
+    assert.equal(ss + sm, shown, `보이는 줄 ${ss}+${sm} · 기대 ${shown}`);
     const shownText = (await shownLine.innerText()).replace(/\s+/g, " ").trim();
-    assert.ok(shownText.startsWith(`지금 실제 ${shown}건 · 티커 ${8 - shown}줄`), shownText);
+    assert.ok(shown === 0 ? shownText.startsWith("지금 보이는 줄이 없습니다") : shownText.startsWith(`지금 보이는 줄 ${shown}개(홈페이지 접수 ${ss} · 직접 넣은 ${sm})`), shownText);
+    assert.equal(await page.locator("[data-board-demo-link]").count(), 0, "시연 화면 링크가 남음");
     await page.locator("[data-manual-guide]").getByText(GUIDE, { exact: true }).waitFor();
     assert.equal(await page.locator("[data-manual-row]").count(), manual, "직접 넣기 줄 수");
     const fields = await page.locator("[data-manual-form]").evaluate((f) => [...f.querySelectorAll("input, select, textarea")].length);

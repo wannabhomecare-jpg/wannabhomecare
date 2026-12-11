@@ -1,190 +1,60 @@
-import { DEMO_POOL } from "@/data/live-board-demo";
-import { cyrb53, kstDateKey } from "./live-board-rand";
-import type { QuoteBoardItem, RequestStatus } from "@/types/database";
+import type { QuoteBoardItem } from "@/types/database";
 
-export type BoardRow = QuoteBoardItem & {
-  demo: boolean;
-  time_variant: "relative" | "absolute" | "board";
-};
+/**
+ * 메인 첫 화면의 '최근 견적 접수 현황' — 실제 접수만 보인다(Phase 4j).
+ * 보이는 줄 = 공개 목록에 노출중인 실제 견적 + 관리자가 직접 넣은 실제 문의, 최신순 최대 8줄.
+ * 만든 줄(이름 · 지역 · 서비스 · 상태 · 시각)은 어디에도 없다. 줄이 하나도 없으면 목록 상자를 숨긴다.
+ */
+export type BoardRow = QuoteBoardItem;
 
 const MIN = 60_000;
-const HOUR = 60 * MIN;
-const DAY = 24 * HOUR;
 
-export const MIN_REAL_ROWS = 5;
+/** 보이는 줄 수 */
 export const BOARD_ROWS = 8;
-export const REAL_FLOW_EXTRA = 2;
-export const NEW_WINDOW_MS = 10 * MIN;
-export const LIVE_WINDOW_MS = DAY;
-export const ROW_INTERVAL_MS = 1_500;
-export const STATUS_INTERVAL_MS = 1_800;
-export const NEW_BADGE_MS = 3_500;
-export const REFRESH_MS = 15_000;
-export const FLOW_INTERVAL_MS = 1_000;
-export const FLOW_SLIDE_MS = 450;
-export const SHOWCASE_ROW_INTERVAL_MS = 1_500;
+/** NEW 표시: 접수한 지 1시간 안인 줄만 */
+export const NEW_WINDOW_MS = 60 * MIN;
+/** 새 접수가 있는지 다시 읽는 간격 */
+export const REFRESH_MS = 60_000;
 
-const OFFSETS = [
-  { weight: 15, min: 10_000, max: 50_000 },
-  { weight: 35, min: MIN, max: 15 * MIN },
-  { weight: 30, min: 15 * MIN, max: 2 * HOUR },
-  { weight: 20, min: 2 * HOUR, max: 8 * HOUR },
-];
+/** 머리말 — '지금도 신청이 들어오고 있다'는 뜻의 문장은 쓰지 않는다 */
+export const BOARD_HEAD = "최근 견적 접수 현황";
 
-function pickOffset(h1: number, h2: number) {
-  const total = OFFSETS.reduce((a, b) => a + b.weight, 0);
-  let pick = h1 % total;
-  let bucket = OFFSETS[OFFSETS.length - 1];
-  for (const b of OFFSETS) {
-    if (pick < b.weight) {
-      bucket = b;
-      break;
-    }
-    pick -= b.weight;
-  }
-  return bucket.min + (h2 % (bucket.max - bucket.min));
-}
-
-function initialTickerStatus(offsetMs: number): RequestStatus {
-  if (offsetMs < 10 * MIN) return "pending";
-  if (offsetMs < 45 * MIN) return "quote";
-  if (offsetMs < 3 * HOUR) return "active";
-  return "done";
-}
-
-/** 실시간 티커용 가상 접수 행 생성 (실제 접수와 동일한 형태로 표시) */
-export function buildDemoRows(now: Date): BoardRow[] {
-  const seed = kstDateKey(now);
-  return DEMO_POOL.map((row) => {
-    const offset = pickOffset(cyrb53(`${seed}|${row.id}|o`), cyrb53(`${seed}|${row.id}|w`));
-    const created = new Date(now.getTime() - offset).toISOString();
-    return {
-      id: `ticker-${row.id}`,
-      masked_name: row.masked_name,
-      region: row.region,
-      service_label: row.service_label,
-      status: initialTickerStatus(offset),
-      created_at: created,
-      demo: false,
-      time_variant: "relative",
-    } satisfies BoardRow;
-  }).sort((a, b) => b.created_at.localeCompare(a.created_at));
-}
-
-export function realRows(items: QuoteBoardItem[]): BoardRow[] {
-  return items.map((it) => ({ ...it, demo: false, time_variant: "board" as const }));
-}
-
-export function realFlowOn(realCount: number, rows = BOARD_ROWS): boolean {
-  return realCount >= rows + REAL_FLOW_EXTRA;
-}
-
-export const FILLER_STATUS: readonly RequestStatus[] = ["pending", "quote", "active", "pending", "quote", "done", "active", "done"];
-
-export function buildFillerRows(now: Date, count: number): BoardRow[] {
-  const n = Math.max(0, Math.min(count, BOARD_ROWS));
-  return buildDemoCycle(now).slice(0, n);
-}
-
-export function buildDemoCycle(now: Date): BoardRow[] {
-  return buildDemoRows(now);
-}
-
-export function demoWindow(cycle: readonly BoardRow[], offset: number, count: number): BoardRow[] {
-  const n = cycle.length;
-  const c = Math.min(Math.max(0, Math.floor(count)), n);
-  if (c === 0) return [];
-  const start = ((Math.floor(offset) % n) + n) % n;
-  return Array.from({ length: c }, (_, i) => cycle[(start + i) % n]);
-}
-
-export function flowStopped(s: { hovered: boolean; reducedMotion: boolean; onScreen: boolean; tabHidden: boolean; demoSlots: number }): boolean {
-  return s.hovered || s.reducedMotion || !s.onScreen || s.tabHidden || s.demoSlots <= 0;
-}
-
-export function newestReal(items: QuoteBoardItem[]): QuoteBoardItem[] {
+/** 같은 id 는 한 번만 · 접수 시각 최신순 · 최대 rows 줄 */
+export function newestRows(items: QuoteBoardItem[], rows = BOARD_ROWS): BoardRow[] {
   const seen = new Set<string>();
   return [...items]
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))
-    .filter((it) => (seen.has(it.id) ? false : (seen.add(it.id), true)));
+    .filter((it) => Number.isFinite(Date.parse(it.created_at)))
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+    .filter((it) => (seen.has(it.id) ? false : (seen.add(it.id), true)))
+    .slice(0, rows);
 }
 
-export type BoardPlan =
-  | {
-      mode: "list";
-      rows: BoardRow[];
-      live: boolean;
-      demo: boolean;
-      preview: boolean;
-      demoCycle: BoardRow[];
-      reals: BoardRow[];
-    }
-  | { mode: "start" };
+export type BoardPlan = { mode: "list"; rows: BoardRow[] } | { mode: "start" };
 
-export function planBoard(opts: {
-  stage: "preview" | "production";
-  enabled: boolean;
-  real: QuoteBoardItem[];
-  now: Date;
-}): BoardPlan {
-  const { enabled, real, now } = opts;
-  if (!enabled) return { mode: "start" };
-
-  const reals = realRows(newestReal(real));
-  const synthetic = buildDemoRows(now);
-  const combined = [...reals, ...synthetic];
-
-  return {
-    mode: "list",
-    rows: combined,
-    live: true,
-    demo: false,
-    preview: false,
-    demoCycle: synthetic,
-    reals,
-  };
+/**
+ * 목록을 켜 두었으면 목록 부품을 놓는다(실제 줄은 0 ~ 8개). 줄이 하나도 없으면 부품이 상자 대신 견적 시작 카드를 그린다(빈 상자 · 채우기 줄 없음) —
+ * 부품은 그대로 붙어 있어서 60초마다 새 접수를 읽고, 생기면 목록으로 바뀐다. 목록을 껐으면 견적 시작 카드만.
+ */
+export function planBoard(opts: { enabled: boolean; real: QuoteBoardItem[] }): BoardPlan {
+  if (!opts.enabled) return { mode: "start" };
+  return { mode: "list", rows: newestRows(opts.real) };
 }
 
-export function boardCountsLine(o: { site: number; manual: number }): string {
-  const n = o.site + o.manual;
-  return `실제 접수 ${n}건(홈페이지 ${o.site} · 직접 넣은 ${o.manual}) · 실시간 티커 가동 중`;
-}
-
-export function mergeRealRows(visible: BoardRow[], added: QuoteBoardItem[], rows = BOARD_ROWS): BoardRow[] {
-  const known = new Map(visible.map((r) => [r.id, r] as const));
-  for (const it of added) {
-    if (!known.has(it.id)) {
-      known.set(it.id, { ...it, demo: false, time_variant: "board" });
-    }
-  }
-  return [...known.values()].slice(0, rows);
-}
-
-export const BOARD_HEAD = {
-  live: "지금도 견적 신청이 들어오고 있습니다",
-  recent: "최근 견적 접수 현황",
-} as const;
-
-export const BOARD_NOTE = "";
-
-export function hasRecent(rows: (Pick<BoardRow, "created_at"> & { demo?: boolean })[], now: Date): boolean {
-  return rows.some((r) => {
-    if (!r.created_at) return false;
-    const d = now.getTime() - new Date(r.created_at).getTime();
-    return d >= 0 && d <= LIVE_WINDOW_MS;
-  });
-}
-
+/** 접수한 지 1시간 안인가(NEW 표시). 미래 시각은 아니다 */
 export function isFresh(createdAt: string, now: Date): boolean {
-  if (!createdAt) return false;
-  const d = now.getTime() - new Date(createdAt).getTime();
+  const t = Date.parse(createdAt);
+  if (!Number.isFinite(t)) return false;
+  const d = now.getTime() - t;
   return d >= 0 && d <= NEW_WINDOW_MS;
 }
 
-/** 상태 단계 순차 진행: 견적접수 -> 상담진행 -> 작업중 -> 완료 */
-export function advanceDemoStatus(s: RequestStatus): RequestStatus {
-  if (s === "pending") return "quote";
-  if (s === "quote") return "active";
-  if (s === "active") return "done";
-  return s;
+/** 관리자 화면의 한 줄 안내: 최근 60일 실제 접수 수와 출처 */
+export function boardCountsLine(o: { site: number; manual: number }): string {
+  return `실제 접수 ${o.site + o.manual}건(홈페이지 ${o.site} · 직접 넣은 ${o.manual})`;
+}
+
+/** 관리자 미리보기의 안내: 지금 메인에 보이는 줄 수와 출처 */
+export function shownCountsLine(o: { site: number; manual: number }): string {
+  const n = o.site + o.manual;
+  return n === 0 ? "지금 보이는 줄이 없습니다" : `지금 보이는 줄 ${n}개(홈페이지 접수 ${o.site} · 직접 넣은 ${o.manual})`;
 }

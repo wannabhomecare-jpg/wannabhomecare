@@ -98,12 +98,12 @@ export function formatScrollTime(
   const yesterdayStart = todayStart - DAY;
 
   if (variant === "board") {
-    // 공개 목록의 실제 줄(Phase 4h): 24시간 안이면 '25분 전' · '3시간 전', 그보다 오래되면 '12월 5일'(한국 날짜)
+    // 공개 목록의 실제 줄(Phase 4j): 실제 접수 시각 기준 — 1분 안 '방금' · 'N분 전' · 'N시간 전'(24시간 안) · '어제' · 'N일 전'(한국 날짜 기준)
     if (diff < MIN) return "방금";
     if (diff < HOUR) return `${Math.floor(diff / MIN)}분 전`;
     if (diff < DAY) return `${Math.floor(diff / HOUR)}시간 전`;
-    const p = kstParts(d.getTime());
-    return `${p.month}월 ${p.day}일`;
+    const days = Math.round((todayStart - kstStartOfDay(d.getTime())) / DAY);
+    return days <= 1 ? "어제" : `${days}일 전`;
   }
 
   if (variant === "absolute") {

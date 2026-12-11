@@ -10,7 +10,8 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { boardServiceLabel, isTestPhone } from "@/lib/quote";
 import { TestBadge } from "@/components/admin/TestBadge";
 import { formatDateYMD } from "@/lib/time";
-import { BOARD_ROWS, planBoard, ROW_INTERVAL_MS } from "@/lib/live-board";
+import { BOARD_ROWS, newestRows, shownCountsLine } from "@/lib/live-board";
+import { LiveStatusTableClient } from "@/components/landing/v2/LiveStatusTableClient";
 import { LiveBoardToggle } from "./LiveBoardToggle";
 import { ManualEntries } from "./ManualEntries";
 import type { RequestStatus } from "@/types/database";
@@ -34,11 +35,11 @@ export default async function AdminLiveBoardPage() {
   ]);
   const boardItems = mergeBoardItems([sources.site, sources.manual], { now, limit: 40 });
   const manualRows: ManualEntryRow[] = manualRes.data ?? [];
-  // 메인을 새로 열었을 때 처음 보이는 8줄을 센다. 티커 줄(화면용으로 만든 줄)도 demo=false 라서 demo 표시로는 실제 줄과 나뉘지 않는다 —
-  // 실제 줄은 plan.reals(실제 접수만 담긴 목록)로 세고, 나머지를 티커 줄로 센다
-  const plan = planBoard({ stage: "production", enabled: true, real: boardItems, now });
-  const shownReal = plan.mode === "list" ? Math.min(plan.reals.length, BOARD_ROWS) : 0;
-  const shownTicker = plan.mode === "list" ? Math.min(plan.rows.length, BOARD_ROWS) - shownReal : 0;
+  // 메인이 지금 보이는 줄: 최신순 8줄(홈페이지 접수 + 직접 넣은 실제 문의). 만든 줄은 없다
+  const shown = newestRows(boardItems);
+  const siteIds = new Set(sources.site.map((r) => r.id));
+  const shownSite = shown.filter((r) => siteIds.has(r.id)).length;
+  const shownManual = shown.length - shownSite;
   const { data } = await supabase
     .from("quote_requests")
     .select("id, masked_name, sido, sigungu, service, clean_type, status, visible_on_board, created_at, phone")
@@ -52,34 +53,38 @@ export default async function AdminLiveBoardPage() {
     <>
       <header>
         <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">실시간 현황판</h1>
-        <p className="mt-1 text-sm text-slate-600">메인 첫 화면 오른쪽의 견적 접수 목록을 켜고 끕니다.</p>
+        <p className="mt-1 text-sm text-slate-600">메인 첫 화면 오른쪽의 최근 견적 접수 목록을 봅니다.</p>
       </header>
 
       <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <LiveBoardToggle initial={settings.enabled} />
         <ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-slate-700">
-          <li>목록에는 실제 접수와 티커 줄(화면용으로 만든 줄)이 함께 움직입니다.</li>
+          <li>목록에는 실제로 들어온 견적만 보입니다. 접수 시각 그대로 “방금”, “분 전”, “시간 전”, “어제”, “일 전”으로 보입니다.</li>
           <li>목록에는 가린 이름과 시/구, 서비스, 상태, 접수 시각만 보입니다.</li>
+          <li>보이는 줄이 하나도 없으면 목록 대신 “견적 시작 카드”가 보입니다.</li>
         </ul>
-        <p className="mt-4 text-sm">
-          <Link href="/admin/live-board/demo" className="font-bold text-brand-700 underline max-md:inline-flex max-md:min-h-11 max-md:items-center" data-board-demo-link>
-            시연 화면 보기
-          </Link>
-          <span className="text-slate-600"> — 실제 견적이 이어서 들어올 때의 모습(관리자만 봅니다)</span>
-        </p>
       </section>
 
       <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="board-counts-title">
-        <h2 id="board-counts-title" className="sr-only">
-          목록 구성
+        <h2 id="board-counts-title" className="text-base font-extrabold text-slate-900">
+          공개 목록 미리보기
         </h2>
-        <p className="text-sm font-bold text-slate-900" data-board-counts={`${shownReal}/${shownTicker}`}>
-          지금 실제 {shownReal}건 · 티커 {shownTicker}줄
-          {plan.mode === "start" && <span className="ml-1 font-normal text-slate-600">(목록 대신 &apos;견적 시작 카드&apos;)</span>}
+        <p className="mt-1 text-sm font-bold text-slate-900" data-board-counts={`${shownSite}/${shownManual}`}>
+          {shownCountsLine({ site: shownSite, manual: shownManual })}
+          {!settings.enabled && <span className="ml-1 font-normal text-slate-600">(목록을 꺼 두어 메인에는 견적 시작 카드가 보입니다)</span>}
         </p>
         <p className="mt-1 text-xs text-slate-600">
-          티커 줄은 실제 접수가 아니라 화면용으로 만든 줄이고, {ROW_INTERVAL_MS / 1000}초마다 맨 위로 들어옵니다. 위 숫자는 메인을 새로 열었을 때 처음 보이는 {BOARD_ROWS}줄입니다. (노출로 표시한 실제 요청 {visibleCount}건)
+          메인 첫 화면에 보이는 줄입니다(최신순 최대 {BOARD_ROWS}줄, 노출중인 견적 {visibleCount}건). 새 접수는 1분마다 맨 위에 붙습니다.
         </p>
+        {shown.length > 0 ? (
+          <div className="mx-auto mt-4 h-[36rem] w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:h-[26rem]" data-board-preview>
+            <LiveStatusTableClient initial={shown} serverNow={now.getTime()} poll={false} />
+          </div>
+        ) : (
+          <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-700" data-board-preview-empty>
+            지금 보이는 줄이 없습니다. 아래 “요청별 노출”에서 켜거나 “실제 접수 직접 넣기”로 넣으면 보입니다.
+          </p>
+        )}
       </section>
 
       {/* 실제 접수 직접 넣기(Phase 4h 3단계): 전화 · 카카오톡 등으로 실제로 받은 문의를 한 줄씩 */}

@@ -6,9 +6,8 @@ import { KakaoBubble } from "@/components/icons/BrandLogos";
 import { kakaoAria } from "@/lib/contact";
 import { ContactAction } from "@/components/common/ContactAction";
 import { BUSINESS } from "@/lib/business";
-import { IS_PREVIEW, SITE_STAGE } from "@/lib/env";
+import { IS_PREVIEW } from "@/lib/env";
 import { getRecentBoardItems } from "@/lib/board";
-import { e2eProduction } from "@/lib/content-ns";
 import { BOARD_ROWS, planBoard } from "@/lib/live-board";
 import { getHeroSlides, getLiveBoardSettings, getServices } from "@/lib/site-content";
 
@@ -19,13 +18,12 @@ export async function HeroV2() {
   const [slides, settings, real, services] = await Promise.all([
     getHeroSlides(),
     getLiveBoardSettings(),
-    getRecentBoardItems(40),
+    getRecentBoardItems(BOARD_ROWS),
     getServices(),
   ]);
 
-  const stage = e2eProduction() ? "production" : SITE_STAGE;
   const now = new Date();
-  const plan = planBoard({ stage, enabled: settings.enabled, real, now });
+  const plan = planBoard({ enabled: settings.enabled, real });
   const phone = BUSINESS.contact.phone;
   const kakao = BUSINESS.contact.kakao;
 
@@ -50,12 +48,8 @@ export async function HeroV2() {
             {plan.mode === "list" ? (
               <LiveStatusTableClient
                 initial={plan.rows}
-                preview={plan.preview}
-                live={plan.live}
-                rows={BOARD_ROWS}
-                demoCycle={plan.demoCycle}
-                allReals={plan.reals}
                 serverNow={now.getTime()}
+                empty={<QuoteStartCard services={services.filter((s) => s.inQuoteFirst)} />}
               />
             ) : (
               <QuoteStartCard services={services.filter((s) => s.inQuoteFirst)} />

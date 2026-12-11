@@ -58,6 +58,9 @@ try {
   const ask = (t) => q.locator("h3").filter({ hasText: t }).waitFor({ timeout: 15000 });
   await ask("어떤 서비스가 필요하세요?");
   await q.getByRole("radio", { name: "에어컨청소", exact: false }).first().click();
+  await ask("에어컨 종류와 대수");
+  await q.getByRole("checkbox", { name: "벽걸이에어컨", exact: true }).click();
+  await q.getByRole("button", { name: "다음" }).click();
   await ask("작업할 주소");
   await q.getByRole("button", { name: "서울", exact: true }).click();
   await q.getByRole("button", { name: "중구", exact: true }).click();

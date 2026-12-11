@@ -7,21 +7,21 @@
  * 확인
  *  1. 관리자 › 실시간 현황판: 안내 문장 · 줄 수 안내 · 칸 7개뿐(전화번호 · 이름 · 메모 칸 없음) · 묶어 넣거나 대신 채우는 단추 없음 ·
  *     틀린 값(성 두 글자 · 미래 시각 · 60일 넘음 · 빈 칸)은 안내만 하고 저장하지 않음
- *  2. 12줄을 한 줄씩 넣기 → 줄 수 안내 '실제 접수 12건(홈페이지 0 · 직접 넣은 12) · 실시간 티커 가동 중'
- *  3. 메인 1440 · 390(동작 줄이기): 직접 넣은 실제 줄이 최신순으로 8줄 · 티커 줄 0 · 시각 '분 전 · 시간 전 · 월 일' · 맨 위 NEW · LIVE · 3초 동안 그대로
+ *  2. 12줄을 한 줄씩 넣기 → 줄 수 안내 '실제 접수 12건(홈페이지 0 · 직접 넣은 12)'
+ *  3. 메인 1440 · 390(동작 줄이기): 직접 넣은 실제 줄이 최신순으로 8줄 · 만든 줄 0 · 시각 '방금 · 분 전 · 시간 전 · 어제 · 일 전' · 1시간 안인 줄만 NEW · 머리말 '최근 견적 접수 현황'(LIVE 없음) · 3초 동안 그대로
  *  4. 공개 목록 값(/api/board): 6개 열 · 가린 이름 · 받은 경로 없음
  *  5. 고치기(상태) → 공개 목록에 반영
- *  6. 9줄 지우기 → 3줄 → 줄 수 안내 3건 · 메인에 실제 3줄이 맨 위, 그 아래 티커 5줄 · LIVE
- *  7. 실제 같은 번호(010-0000-0001)로 접수 → 열어 둔 메인에 15초 안에 맨 위 NEW · LIVE
- * (2026-12-09: 목록은 '실제 줄 + 티커 줄'이고 실제 줄만으로 흐르는 모드는 없다. 실제 줄과 티커 줄은 줄 id 로 나눈다 — 티커 줄 id 는 'ticker-' 로 시작)
- *  8. 화면 오류 0
+ *  6. 9줄 지우기 → 3줄 → 줄 수 안내 3건 · 메인에 실제 3줄만(채우기 줄 없음)
+ *  7. 실제 같은 번호(010-0000-0001)로 접수 → 열어 둔 메인에 60초 안에 맨 위 NEW(머리말은 그대로)
+ *  8. 그 접수: 휴대폰 390 에서 맨 위 · 시각 글자 맞음 · NEW · 가로 넘침 0
+ *  9. 화면 오류 0
  * 실행: node --env-file=.env.local tests/e2e/run-isolated.mjs --only=board-manual
  */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { adminClient, assertWriteTarget, E2E_PHONE, manualState, newTestQuoteCount, testQuoteIds } from "./lib/isolation.mjs";
 import { login, open as openAdmin } from "./lib/repeat.mjs";
-import { readBoard } from "./lib/board-flow.mjs";
+import { readBoard, REAL_TIME } from "./lib/board-flow.mjs";
 
 const BASE = (process.env.BASE_URL || "http://localhost:3200").replace(/\/$/, "");
 await assertWriteTarget(BASE);
@@ -36,7 +36,6 @@ const before = await manualState(sb);
 const startedAt = new Date().toISOString();
 const NAME = `시험직접${Date.now().toString().slice(-5)}`;
 const GUIDE = "전화 · 카카오톡 등으로 실제로 받은 문의만 넣어 주세요. 홈페이지 목록에 실제 접수로 보입니다.";
-const REAL_TIME = /^(방금|\d+분 전|\d+시간 전|\d{1,2}월 \d{1,2}일)$/;
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const XFF = { "x-forwarded-for": "198.51.100.43" };
 const MIN = 60_000;
@@ -67,7 +66,7 @@ async function until(fn, ms = 60000, step = 500) {
 /** 한국 시각 'YYYY-MM-DDTHH:mm'(ago 밀리초 전) */
 const kstLocal = (ago) => new Date(Date.now() - ago + 9 * HOUR).toISOString().slice(0, 16);
 
-// 넣을 12줄(한 줄씩): 하나는 3분 전(NEW · LIVE), 나머지는 몇 시간 ~ 30일 전
+// 넣을 12줄(한 줄씩): 하나는 3분 전 · 하나는 40분 전(둘 다 NEW), 나머지는 몇 시간 ~ 30일 전
 const ENTRIES = [
   { service: "aircon", sido: "서울", sigungu: "중구", surname: "김", ago: 3 * MIN, status: "pending", channel: "phone" },
   { service: "clean", cleanType: "이사청소", sido: "서울", sigungu: "강동구", surname: "이", ago: 40 * MIN, status: "quote", channel: "kakao" },
@@ -102,6 +101,7 @@ async function newPage(width, motion = "no-preference") {
 }
 
 const created = [];
+let quoteId = null;
 let admin = null;
 const form = () => admin.page.locator("[data-manual-form]");
 const message = () => admin.page.locator("[data-manual-message]").innerText();
@@ -123,10 +123,7 @@ async function fill(e, { save = true } = {}) {
 const testRows = async () =>
   (await sb.from("board_manual_entries").select("id, surname, status, channel, received_at").eq("is_test", true).gte("created_at", startedAt).order("received_at", { ascending: false })).data ?? [];
 
-/**
- * 메인 목록(동작 줄이기 — 티커가 멈춘 서버가 그린 그대로의 줄). ISR 이라 저장 뒤 첫 요청은 예전 화면일 수 있다 — 바라는 모양이 될 때까지 다시 연다.
- * 실제 줄과 티커 줄은 줄 id 로 나눈다(티커 줄 id 는 'ticker-' 로 시작)
- */
+/** 메인 목록. ISR 이라 저장 뒤 첫 요청은 예전 화면일 수 있다 — 바라는 모양이 될 때까지 다시 연다. */
 async function homeUntil(width, want, tag) {
   return until(async () => {
     const { ctx, page } = await newPage(width, "reduce");
@@ -135,7 +132,7 @@ async function homeUntil(width, want, tag) {
     const b = await readBoard(page);
     if (want(b)) return { ok: true, ctx, page, b };
     await ctx.close();
-    return { ok: false, rows: b.rows.length, tickers: b.rows.filter((r) => r.ticker).length };
+    return { ok: false, rows: b.rows.length };
   }, 90000, 1500);
 }
 
@@ -148,7 +145,7 @@ try {
     const page = admin.page;
     await page.locator("[data-manual-guide]").getByText(GUIDE, { exact: true }).waitFor();
     const counts = await page.locator("[data-board-real-counts]").innerText();
-    assert.match(counts, /^실제 접수 0건\(홈페이지 0 · 직접 넣은 0\) · 실시간 티커 가동 중$/, counts);
+    assert.match(counts, /^실제 접수 0건\(홈페이지 0 · 직접 넣은 0\)$/, counts);
     // 칸: 서비스 · 지역(단추) · 성 · 받은 시각 · 상태 · 받은 경로(+ 청소면 청소 형태). 전화번호 · 이름 · 메모 칸 없음
     const fields = await form().evaluate((f) => [...f.querySelectorAll("input, select, textarea")].map((el) => `${el.tagName.toLowerCase()}:${el.type}`));
     assert.deepEqual(fields, ["select:select-one", "input:text", "input:datetime-local", "select:select-one", "select:select-one"], JSON.stringify(fields));
@@ -176,7 +173,7 @@ try {
     return `안내 문장 · '${counts}' · 칸 ${fields.length}개(+청소 형태) · 단추 '넣기'뿐 · 성 두 글자 · 미래 · 61일 전 · 빈 칸 → 안내 · 저장 0줄`;
   });
 
-  await check("2. 12줄을 한 줄씩 넣기 → 줄 수 안내 '…직접 넣은 12) · 실시간 티커 가동 중'", async () => {
+  await check("2. 12줄을 한 줄씩 넣기 → 줄 수 안내 '실제 접수 12건(…직접 넣은 12)'", async () => {
     const page = admin.page;
     await openAdmin(page, `${BASE}/admin/live-board`);
     for (const [i, e] of ENTRIES.entries()) {
@@ -188,7 +185,7 @@ try {
     assert.equal(saved.length, 12);
     created.push(...saved.map((r) => r.id));
     const counts = await page.locator("[data-board-real-counts]").innerText();
-    assert.equal(counts, "실제 접수 12건(홈페이지 0 · 직접 넣은 12) · 실시간 티커 가동 중");
+    assert.equal(counts, "실제 접수 12건(홈페이지 0 · 직접 넣은 12)");
     // 받은 경로는 관리자 목록에만
     const list = await page.locator("[data-manual-list]").innerText();
     assert.ok(list.includes("카카오톡") && list.includes("네이버"), "관리자 목록에 받은 경로가 없음");
@@ -196,8 +193,8 @@ try {
   });
 
   for (const width of [1440, 390]) {
-    await check(`3. 메인 ${width}(동작 줄이기): 직접 넣은 실제 줄이 최신순으로 8줄 · 티커 줄 0 · 시각 그대로 · 맨 위 NEW · LIVE · 3초 동안 그대로`, async () => {
-      const r = await homeUntil(width, (b) => b.rows.length === 8 && b.rows.every((x) => !x.ticker), `real${width}`);
+    await check(`3. 메인 ${width}(동작 줄이기): 직접 넣은 실제 줄이 최신순으로 8줄 · 만든 줄 0 · 시각 그대로 · 1시간 안인 줄만 NEW · 머리말 · 3초 동안 그대로`, async () => {
+      const r = await homeUntil(width, (b) => b.rows.length === 8, `real${width}`);
       const { ctx, page, b } = r;
       try {
         // 직접 넣은 줄(시험 표시)이 최신순(받은 시각 순)으로 맨 위부터
@@ -207,9 +204,20 @@ try {
           "직접 넣은 최신 8줄 순서가 아님",
         );
         for (const x of b.rows) assert.match(x.time, REAL_TIME, `시각 글자 '${x.time}': ${x.text}`);
-        assert.ok(b.rows[0].news >= 1 && /김○○/.test(b.rows[0].text), `맨 위 '${b.rows[0].text}'`);
-        assert.equal(b.head, "live");
-        assert.ok(b.headText.includes("LIVE") && b.headText.includes("지금도 견적 신청이 들어오고 있습니다"), b.headText);
+        assert.ok(/김○○/.test(b.rows[0].text), `맨 위 '${b.rows[0].text}'`);
+        // NEW 는 접수 1시간 안인 줄만(3분 전 · 40분 전 둘)
+        assert.deepEqual(
+          b.rows.map((x) => x.news >= 1),
+          [true, true, false, false, false, false, false, false],
+          `NEW 자리 ${JSON.stringify(b.rows.map((x) => [x.time, x.news]))}`,
+        );
+        assert.match(b.rows[0].time, /^(방금|\d{1,2}분 전)$/);
+        assert.match(b.rows[1].time, /^4\d분 전$/);
+        assert.equal(b.rows[2].time, "2시간 전");
+        assert.equal(b.head, "recent");
+        assert.equal(b.headText, "최근 견적 접수 현황");
+        assert.ok(!/LIVE|지금도/.test(b.headText), b.headText);
+        assert.equal(b.label, "최근 견적 접수 목록");
         // 동작 줄이기: 3초 뒤에도 줄 · 순서 그대로
         await sleep(3000);
         const b2 = await readBoard(page);
@@ -218,7 +226,7 @@ try {
           b.rows.map((x) => x.id),
           "동작 줄이기인데 움직임",
         );
-        return `실제 8줄(최신순) · 맨 위 '${b.rows[0].text}' · '${b.headText}' · 3초 동안 그대로`;
+        return `실제 8줄(최신순) · 맨 위 '${b.rows[0].text}' · 시각 ${b.rows.map((x) => x.time).join(" / ")} · '${b.headText}' · 3초 동안 그대로`;
       } finally {
         await ctx.close();
       }
@@ -228,14 +236,16 @@ try {
   await check("4. 공개 목록 값(/api/board): 6개 열 · 가린 이름 · 받은 경로 없음", async () => {
     const items = await (await fetch(`${BASE}/api/board?t=${Date.now()}`, { cache: "no-store" })).json();
     const mine = items.filter((it) => created.includes(it.id));
-    assert.equal(mine.length, 12);
+    assert.equal(items.length, 8, "공개 목록은 최신 8줄");
+    assert.equal(mine.length, 8, "직접 넣은 줄 중 최신 8줄");
+    assert.deepEqual(mine.map((x) => x.id), created.slice(0, 8), "최신순");
     for (const it of mine) {
       assert.deepEqual(Object.keys(it).sort(), ["created_at", "id", "masked_name", "region", "service_label", "status"]);
       assert.match(it.masked_name, /^[가-힣]○○$/);
     }
     const text = JSON.stringify(items);
     for (const w of ["phone", "kakao", "naver", "other", "카카오톡", "네이버", "channel", "surname", "is_test"]) assert.ok(!text.includes(w), `공개 값에 ${w}`);
-    return `12줄 · 열 6개 · 예: '${mine[0].masked_name} ${mine[0].region} ${mine[0].service_label}'`;
+    return `8줄 · 열 6개 · 예: '${mine[0].masked_name} ${mine[0].region} ${mine[0].service_label}'`;
   });
 
   await check("5. 고치기(상태 견적접수 → 작업완료) → 공개 목록에 반영", async () => {
@@ -257,7 +267,7 @@ try {
     return `${it.x.masked_name} 상태 pending → done(공개 목록)`;
   });
 
-  await check("6. 9줄 지우기 → 3줄 → 줄 수 안내 3건 · 메인에 실제 3줄이 맨 위, 그 아래 티커 5줄 · LIVE", async () => {
+  await check("6. 9줄 지우기 → 3줄 → 줄 수 안내 3건 · 메인에 실제 3줄만(채우기 줄 없음)", async () => {
     const page = admin.page;
     const ids = (await testRows()).slice(3).map((r) => r.id);
     assert.equal(ids.length, 9);
@@ -267,22 +277,20 @@ try {
     }
     assert.equal((await testRows()).length, 3);
     const counts = await page.locator("[data-board-real-counts]").innerText();
-    assert.equal(counts, "실제 접수 3건(홈페이지 0 · 직접 넣은 3) · 실시간 티커 가동 중");
+    assert.equal(counts, "실제 접수 3건(홈페이지 0 · 직접 넣은 3)");
     const out = [];
     for (const width of [1440, 390]) {
-      const r = await homeUntil(width, (b) => b.rows.filter((x) => !x.ticker).length === 3 && b.rows.filter((x) => x.ticker).length === 5, `mix${width}`);
+      const r = await homeUntil(width, (b) => b.rows.length === 3, `three${width}`);
       const b = r.b;
       await r.ctx.close();
-      assert.ok(b.rows.slice(0, 3).every((x) => !x.ticker), "실제 줄이 맨 위가 아님");
-      assert.ok(b.rows.slice(3).every((x) => x.ticker), "실제 줄 아래가 티커 줄이 아님");
-      assert.equal(b.head, "live");
-      assert.ok(b.headText.includes("LIVE"), b.headText);
-      out.push(`${width}: 실제 3 + 티커 ${b.rows.filter((x) => x.ticker).length} · '${b.headText}'`);
+      assert.ok(b.rows.every((x) => REAL_TIME.test(x.time)), "시각 글자");
+      assert.equal(b.head, "recent");
+      out.push(`${width}: 실제 ${b.rows.length}줄만 · '${b.headText}'`);
     }
     return `지운 9줄 · '${counts}' · ${out.join(" / ")}`;
   });
 
-  await check("7. 실제 같은 번호(010-0000-0001)로 접수 → 열어 둔 메인(1440)에 15초 안에 맨 위 NEW · LIVE", async () => {
+  await check("7. 실제 같은 번호(010-0000-0001)로 접수 → 열어 둔 메인(1440)에 60초 안에 맨 위 NEW", async () => {
     const watcher = await newPage(1440, "reduce");
     await watcher.page.goto(`${BASE}/?bm=watch${Date.now()}`, { waitUntil: "load" });
     await watcher.page.locator("[data-board-list]").first().waitFor();
@@ -292,6 +300,9 @@ try {
     const ask = (t) => q.locator("h3").filter({ hasText: t }).waitFor({ timeout: 15000 });
     await ask("어떤 서비스가 필요하세요?");
     await q.getByRole("radio", { name: "에어컨청소", exact: false }).first().click();
+    await ask("에어컨 종류와 대수");
+    await q.getByRole("checkbox", { name: "벽걸이에어컨", exact: true }).click();
+    await q.getByRole("button", { name: "다음" }).click();
     await ask("작업할 주소");
     await q.getByRole("button", { name: "서울", exact: true }).click();
     await q.getByRole("button", { name: "중구", exact: true }).click();
@@ -317,15 +328,31 @@ try {
     const first = await until(async () => {
       const b = await readBoard(watcher.page);
       const top = b.rows[0];
-      return top?.id === row.id && top.news >= 1 && b.head === "live" ? { ok: true, b } : { ok: false, top: top?.text };
-    }, 20000, 250);
+      return top?.id === row.id && top.news >= 1 ? { ok: true, b } : { ok: false, top: top?.text };
+    }, 75000, 1000);
     const took = Math.round((Date.now() - t0) / 100) / 10;
     await watcher.ctx.close();
-    assert.ok(took <= 16, `${took}초`);
-    return `${took}초 · 맨 위 '${first.b.rows[0].text}' · LIVE`;
+    assert.ok(took <= 66, `${took}초`);
+    assert.match(first.b.rows[0].time, /^(방금|\d{1,2}분 전)$/);
+    quoteId = row.id;
+    return `${took}초 · 맨 위 '${first.b.rows[0].text}'`;
   });
 
-  await check("8. 화면 오류 0", async () => {
+  await check("8. 그 접수: 휴대폰 390 에서 맨 위 · 시각 글자 맞음 · NEW · 가로 넘침 0", async () => {
+    const r = await homeUntil(390, (b) => b.rows[0]?.id === quoteId, "m390");
+    const { ctx, page, b } = r;
+    try {
+      assert.match(b.rows[0].time, /^(방금|\d{1,2}분 전)$/, `시각 '${b.rows[0].time}'`);
+      assert.ok(b.rows[0].news >= 1, "NEW 없음");
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      assert.ok(over <= 0, `가로 넘침 ${over}px`);
+      return `맨 위 '${b.rows[0].text}' · 넘침 ${over}px`;
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  await check("9. 화면 오류 0", async () => {
     assert.deepEqual(errors, []);
     return "0";
   });

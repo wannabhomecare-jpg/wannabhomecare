@@ -180,12 +180,12 @@ try {
     return `기본 목록 0 · 시험 접수 보기에 '시험' · 상세 안내 · 노출 잠김 · 대시보드 오늘 ${shown}(시험 번호까지 세면 ${withTest})`;
   });
 
-  await check("3. 실제 같은 시험 번호(010-0000-0001)로 접수 → 알림 1 · 들어온 곳 숫자 1 · 격리 목록 맨 위에 NEW · LIVE(15초 안)", async () => {
+  await check("3. 실제 같은 시험 번호(010-0000-0001)로 접수 → 알림 1 · 들어온 곳 숫자 1 · 격리 목록 맨 위에 NEW(60초 안)", async () => {
     const alerts0 = await alertCount();
     const stats0 = await submitStats();
     const watcher = await visitor();
     await watcher.page.goto(`${BASE}/?watch=${stamp}`, { waitUntil: "load" });
-    await watcher.page.locator("[data-board-list]").first().waitFor();
+    await watcher.page.locator('aside[aria-label="견적 접수 현황"]').waitFor();
     const { ctx, page } = await visitor();
     await submit(page, REAL_NAME, E2E_PHONE);
     const leads = await leadsOf(page);
@@ -196,18 +196,18 @@ try {
     await until(async () => (await alertCount()) === alerts0 + 1, 10000);
     await until(async () => (await submitStats()) === stats0 + 1, 10000);
     assert.equal(realRow.visible_on_board, false, "격리 서버의 접수는 실제 공개 목록에 보이지 않게 저장");
-    // 이미 열려 있던 메인: 15초마다 다시 읽어 맨 위에 NEW 와 LIVE
+    // 이미 열려 있던 메인: 60초마다 다시 읽어 맨 위에 NEW
     const row = watcher.page.locator(`[data-row-id="${realRow.id}"]`).first();
-    await row.waitFor({ timeout: 20000 });
+    await row.waitFor({ timeout: 75000 });
     const seenIn = Math.round((Date.now() - t0) / 100) / 10;
     // NEW 는 휴대폰 · PC 자리에 하나씩 있고 화면 폭에 맞는 하나만 보인다
     assert.ok((await row.locator("[data-board-new]:visible").count()) === 1, "보이는 NEW 가 하나가 아님");
-    await watcher.page.locator('[data-board-head="live"]').first().waitFor({ timeout: 5000 });
+    await watcher.page.locator('[data-board-head="recent"]').first().waitFor({ timeout: 5000 });
     const firstId = await watcher.page.locator("[data-board-list] [data-row-id]").first().getAttribute("data-row-id");
     assert.equal(firstId, realRow.id, "맨 위가 아님");
     await ctx.close();
     await watcher.ctx.close();
-    return `알림 ${alerts0} → ${alerts0 + 1} · 견적 접수 숫자 ${stats0} → ${stats0 + 1} · 열려 있던 메인에 ${seenIn}초 만에 맨 위 · NEW · LIVE`;
+    return `알림 ${alerts0} → ${alerts0 + 1} · 견적 접수 숫자 ${stats0} → ${stats0 + 1} · 열려 있던 메인에 ${seenIn}초 만에 맨 위 · NEW`;
   });
 
   await check("4. 메타 주소 요청 0 · 화면 오류 0", async () => {

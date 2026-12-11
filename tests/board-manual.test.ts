@@ -16,7 +16,7 @@ import {
   mergeBoardItems,
   type ManualEntryInput,
 } from "../src/lib/board-manual";
-import { boardCountsLine, buildDemoRows, planBoard } from "../src/lib/live-board";
+import { boardCountsLine, planBoard } from "../src/lib/live-board";
 import { formatScrollTime } from "../src/lib/time";
 import type { QuoteBoardItem } from "../src/types/database";
 
@@ -126,46 +126,44 @@ test("두 출처 합치기: 최신순 · 같은 id 한 번 · 60일 밖은 뺌 �
   assert.equal(mergeBoardItems([many, []], { now: NOW })[0].id, "x0");
 });
 
-test("목록 구성: 실제 0 · 3 · 7 · 8 · 9 · 10 · 25줄 — 실제 줄이 맨 위, 아래는 티커 줄 전체", () => {
-  const ticker = buildDemoRows(NOW);
-  for (const n of [0, 3, 7, 8, 9, 10, 25]) {
-    // 하나만 24시간 안, 나머지는 2일 넘게 지난 실제 줄(r0 이 가장 최신 → 최신순이 곧 이 순서)
-    const real = Array.from({ length: n }, (_, i) => item(`r${i}`, i === 0 ? 30 * MIN : (2 + i) * DAY));
-    const on = planBoard({ stage: "production", enabled: true, real, now: NOW });
-    assert.equal(on.mode, "list", `${n} 목록(실제가 적어도 견적 시작 카드 없음)`);
+test("목록 구성: 실제 0 · 3 · 7 · 8 · 9 · 25줄 — 실제 줄만 최신순 최대 8줄(만든 줄 없음)", () => {
+  for (const n of [0, 3, 7, 8, 9, 25]) {
+    const real = Array.from({ length: n }, (_, i) => item(`r${i}`, (i + 1) * 20 * MIN));
+    const on = planBoard({ enabled: true, real });
+    assert.equal(on.mode, "list", `${n} 목록 부품(줄이 0이면 부품이 견적 시작 카드를 그린다)`);
     if (on.mode !== "list") continue;
     assert.deepEqual(
-      on.rows.slice(0, n).map((r) => r.id),
-      real.map((r) => r.id),
-      `${n} 실제 줄이 맨 위 · 최신순`,
+      on.rows.map((r) => r.id),
+      real.slice(0, 8).map((r) => r.id),
+      `${n} 실제 줄만 · 최신순 · 최대 8줄`,
     );
-    assert.deepEqual(on.rows.slice(n), ticker, `${n} 그 아래는 그날의 티커 줄 전체`);
-    assert.equal(on.reals.length, n, "실제 줄 전체가 목록 부품으로 간다");
-    assert.ok(on.reals.every((r) => !r.demo && r.time_variant === "board"));
-    assert.ok(on.rows.every((r) => !r.demo), `${n} 모든 줄 demo=false`);
-    assert.equal(on.live, true, "LIVE 는 늘 켠다");
   }
-  // 티커 줄을 DB 에 넣지 않는다 — 티커 줄 id 는 'ticker-' 로 시작하고 시각이 있다
-  const p = planBoard({ stage: "production", enabled: true, real: [item("r0", HOUR)], now: NOW });
-  assert.ok(p.mode === "list" && p.rows.slice(1).every((r) => r.id.startsWith("ticker-") && r.created_at !== ""));
+  assert.equal(planBoard({ enabled: false, real: [item("r0", HOUR)] }).mode, "start", "목록을 끄면 견적 시작 카드");
 });
 
-test("관리자 줄 수 안내: 실제 접수 건수(홈페이지 · 직접 넣은)와 '실시간 티커 가동 중' — 줄 수와 상관없이 같은 모양", () => {
-  assert.equal(boardCountsLine({ site: 2, manual: 5 }), "실제 접수 7건(홈페이지 2 · 직접 넣은 5) · 실시간 티커 가동 중");
-  assert.equal(boardCountsLine({ site: 0, manual: 0 }), "실제 접수 0건(홈페이지 0 · 직접 넣은 0) · 실시간 티커 가동 중");
-  assert.equal(boardCountsLine({ site: 3, manual: 5 }), "실제 접수 8건(홈페이지 3 · 직접 넣은 5) · 실시간 티커 가동 중");
-  assert.equal(boardCountsLine({ site: 0, manual: 10 }), "실제 접수 10건(홈페이지 0 · 직접 넣은 10) · 실시간 티커 가동 중");
-  assert.equal(boardCountsLine({ site: 20, manual: 5 }), "실제 접수 25건(홈페이지 20 · 직접 넣은 5) · 실시간 티커 가동 중");
+test("관리자 줄 수 안내: 실제 접수 건수(홈페이지 · 직접 넣은)", () => {
+  assert.equal(boardCountsLine({ site: 2, manual: 5 }), "실제 접수 7건(홈페이지 2 · 직접 넣은 5)");
+  assert.equal(boardCountsLine({ site: 0, manual: 0 }), "실제 접수 0건(홈페이지 0 · 직접 넣은 0)");
+  assert.equal(boardCountsLine({ site: 20, manual: 5 }), "실제 접수 25건(홈페이지 20 · 직접 넣은 5)");
 });
 
-test("실제 줄 시각: 24시간 안 '25분 전' · '3시간 전', 그보다 오래되면 '12월 5일'", () => {
+test("실제 줄 시각: 방금 · 'N분 전' · 'N시간 전' · '어제' · 'N일 전'(실제 접수 시각 기준)", () => {
   const at = (ms: number) => formatScrollTime(new Date(NOW.getTime() - ms), NOW, "board");
   assert.equal(at(20_000), "방금");
+  assert.equal(at(59_000), "방금");
+  assert.equal(at(MIN), "1분 전");
   assert.equal(at(25 * MIN), "25분 전");
   assert.equal(at(3 * HOUR), "3시간 전");
   assert.equal(at(23 * HOUR + 59 * MIN), "23시간 전");
-  assert.equal(at(2 * DAY), "12월 5일");
-  assert.equal(formatScrollTime("2026-12-04T16:00:00.000Z", NOW, "board"), "12월 5일", "한국 날짜(12/5 01:00)");
+  // NOW 는 한국 12/7 14:00 — 24시간 넘게 지났고 한국 날짜가 어제(12/6)면 '어제', 그 앞은 'N일 전'
+  assert.equal(at(24 * HOUR + MIN), "어제", "12/6 13:59");
+  assert.equal(at(38 * HOUR), "어제", "12/6 00:00");
+  assert.equal(at(39 * HOUR), "2일 전", "12/5 23:00");
+  assert.equal(at(2 * DAY), "2일 전");
+  assert.equal(at(10 * DAY), "10일 전");
+  assert.equal(at(59 * DAY), "59일 전");
+  assert.equal(formatScrollTime("2026-12-04T16:00:00.000Z", NOW, "board"), "2일 전", "한국 날짜(12/5 01:00) → 12/7 과 2일 차이");
+  assert.equal(at(-30_000), "방금", "기기 시계 차이로 조금 앞선 시각도 방금");
 });
 
 test("마이그레이션: 표는 서버 키로만 · 공개 뷰는 6개 열(받은 경로 · 시험 줄 없음) · 이름 · 연락처 · 메모 열 없음", () => {

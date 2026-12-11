@@ -197,7 +197,7 @@ if (!PW || !service) {
       return `메뉴 ${expected} → 되돌림 ${before.join(",")}`;
     });
 
-    await check("실시간 목록 끄기 → 메인에 견적 시작 카드 → 다시 켜기", async () => {
+    await check("실시간 목록 끄기 → 메인에 견적 시작 카드 → 다시 켜기(만든 줄 없음)", async () => {
       await page.goto(`${BASE}/admin/live-board`, { waitUntil: "networkidle" });
       step("왼쪽 메뉴 '고객 관리 › 실시간 현황판'");
       if (SHOTS) await shot(page, "admin-live-board");
@@ -230,14 +230,15 @@ if (!PW || !service) {
       await sw.click();
       step("다시 눌러 켜기");
       await until(async () => (await readKey("live_board"))?.enabled === true);
-      // 2026-12-09: 목록을 켜면 실제 접수 수와 상관없이 늘 목록(실제 줄 + 티커 줄)이 보인다. 견적 시작 카드는 목록을 끌 때만
-      // (src/lib/live-board.ts planBoard). 격리 서버의 목록은 E2E_PHONE 시험 접수만 읽는다(src/lib/board.ts)
+      // Phase 4j: 켜면 실제 줄만 보인다(만든 줄 없음). 격리 서버의 목록은 E2E_PHONE 시험 접수 · 시험 직접 넣기 줄만 읽는다(src/lib/board.ts).
+      // 보일 줄이 하나도 없으면 목록 상자 대신 견적 시작 카드(빈 상자 · 채우기 줄 없음)
       const n = await until(async () => {
-        const c = (await home()).rows;
-        return c > 0 ? c : false;
+        const h = await home();
+        return h.rows > 0 || h.start > 0 ? h : false;
       });
-      assert.equal(n, 8, `목록 ${n}줄`);
-      return `끔 → 목록 0줄 · 견적 시작 카드 · 켬 → ${n}줄`;
+      assert.ok(n.rows <= 8, `목록 ${n.rows}줄`);
+      assert.ok(n.rows > 0 || n.start > 0, "줄도 시작 카드도 없음(빈 상자)");
+      return `끔 → 목록 0줄 · 견적 시작 카드 · 켬 → ${n.rows}줄(보일 실제 줄이 없으면 견적 시작 카드 ${n.start})`;
     });
 
     await check(

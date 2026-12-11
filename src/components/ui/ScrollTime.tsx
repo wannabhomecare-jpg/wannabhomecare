@@ -37,6 +37,11 @@ function subscribe(onChange: () => void) {
 const getSnapshot = () => minuteNow;
 const getServerSnapshot = () => Date.now();
 
+/** 1분마다 바뀌는 '지금 시각'(ms). 서버 첫 화면에서는 렌더 시각 */
+export function useMinuteNow(): number {
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+}
+
 export function ScrollTime({ date, variant }: { date: string | Date; variant: "relative" | "absolute" | "board" }) {
   const now = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const dt = typeof date === "string" ? date : date.toISOString();

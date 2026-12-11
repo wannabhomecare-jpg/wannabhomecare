@@ -1,32 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { ScrollTime } from "@/components/ui/ScrollTime";
-import {
-  advanceDemoStatus,
-  BOARD_HEAD,
-  isFresh,
-  NEW_BADGE_MS,
-  newestReal,
-  realRows,
-  REFRESH_MS,
-  ROW_INTERVAL_MS,
-  STATUS_INTERVAL_MS,
-  type BoardRow,
-} from "@/lib/live-board";
+import { ScrollTime, useMinuteNow } from "@/components/ui/ScrollTime";
+import { BOARD_HEAD, BOARD_ROWS, isFresh, newestRows, REFRESH_MS, type BoardRow } from "@/lib/live-board";
 import type { QuoteBoardItem } from "@/types/database";
 
 type Props = {
+  /** 서버가 읽은 실제 줄(최신순, 최대 8) */
   initial: BoardRow[];
-  preview: boolean;
-  live: boolean;
-  rows?: number;
-  demoCycle?: BoardRow[];
-  allReals?: BoardRow[];
-  showcase?: boolean;
   /** 서버가 이 목록을 그린 시각(ms). 붙기 전(하이드레이션 첫 화면)의 NEW 를 서버 HTML 과 같게 정하는 데 쓴다 */
   serverNow?: number;
+  /** false 면 새 접수를 다시 읽지 않는다(관리자 미리보기) */
+  poll?: boolean;
+  /** 줄이 하나도 없을 때 대신 보일 것(빈 상자를 두지 않는다). 없으면 아무것도 그리지 않는다 */
+  empty?: ReactNode;
 };
 
 const noopSubscribe = () => () => {};
@@ -37,18 +25,6 @@ function useHydrated() {
     () => true,
     () => false,
   );
-}
-
-function usePrefersReducedMotion() {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setReduced(mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, []);
-  return reduced;
 }
 
 function useTabHidden() {
@@ -74,40 +50,21 @@ function useOnScreen(ref: React.RefObject<HTMLElement | null>) {
   return on;
 }
 
-const ROW = "flex h-16 shrink-0 items-center border-t border-slate-100 lg:h-auto lg:min-h-[44px] lg:flex-1 lg:basis-0";
-
-function Row({
-  item,
-  now,
-  justAdded,
-  statusChanged,
-  first,
-}: {
-  item: BoardRow;
-  now: Date;
-  justAdded: boolean;
-  statusChanged: boolean;
-  first?: boolean;
-}) {
-  const showNew = justAdded || isFresh(item.created_at, now);
+function Row({ item, now, first, fill, justAdded }: { item: BoardRow; now: Date; first: boolean; fill: boolean; justAdded: boolean }) {
+  const showNew = isFresh(item.created_at, now);
   const newPill = (extra: string) => (
-    <span
-      className={`live-new-pill inline-flex items-center rounded-full bg-live px-1.5 py-px text-[10px] font-black tracking-wider text-white ${extra}`}
-      data-board-new
-    >
+    <span className={`inline-flex items-center rounded-full bg-live px-1.5 py-px text-[10px] font-black tracking-wider text-white ${extra}`} data-board-new>
       NEW
     </span>
   );
-  const when = <ScrollTime date={item.created_at} variant={item.time_variant} />;
+  const when = <ScrollTime date={item.created_at} variant="board" />;
 
   return (
     <div
       role="listitem"
       data-row-id={item.id}
-      data-demo="false"
       data-just-added={justAdded ? "true" : "false"}
-      data-status-changed={statusChanged ? "true" : "false"}
-      className={`${ROW} ${first ? "border-t-0" : ""}`}
+      className={`flex h-16 shrink-0 items-center border-t border-slate-100 lg:min-h-[44px] ${fill ? "lg:h-auto lg:flex-1 lg:basis-0" : "lg:h-14"} ${first ? "border-t-0" : ""}`}
     >
       <div className="grid w-full grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 px-4 py-2 lg:grid-cols-[6rem_4.5rem_2.75rem_1fr_auto] lg:gap-x-2 lg:py-1.5">
         <span className="inline-flex w-fit items-center gap-1.5">
@@ -136,77 +93,21 @@ function Row({
   );
 }
 
-export function LiveStatusTableClient({ initial, live: initialLive, rows = 8, demoCycle, allReals, serverNow }: Props) {
-  const initialPool = demoCycle && demoCycle.length > 0 ? demoCycle : initial;
-  const pool = useRef<BoardRow[]>(initialPool);
-  const cursor = useRef(rows % Math.max(initialPool.length, 1));
+/**
+ * 최근 견적 접수 현황(Phase 4j) — 실제 접수만. 만든 줄 · 1초 타이머 · 상태 자동 넘김 없음.
+ * - 시간 글자는 1분마다 다시 계산한다(ScrollTime). NEW 는 접수 1시간 안인 줄만.
+ * - 60초마다 새 실제 접수를 읽어 맨 위에 붙인다(탭이 숨겨졌거나 화면 밖이면 읽지 않는다).
+ */
+export function LiveStatusTableClient({ initial, serverNow, poll = true, empty }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
-
-  const [visible, setVisible] = useState<BoardRow[]>(() => initial.slice(0, rows));
-  const knownReal = useRef<Set<string>>(new Set((allReals ?? []).map((r) => r.id)));
-  const [justAddedId, setJustAddedId] = useState<string | null>(null);
-  const [changedRowId, setChangedRowId] = useState<string | null>(null);
-  const [hovered, setHovered] = useState(false);
-  const [live, setLive] = useState(initialLive);
-
-  const reduced = usePrefersReducedMotion();
+  const [rows, setRows] = useState<BoardRow[]>(() => initial.slice(0, BOARD_ROWS));
+  const known = useRef<Set<string>>(new Set(initial.map((r) => r.id)));
+  const [addedIds, setAddedIds] = useState<Set<string>>(new Set());
   const tabHidden = useTabHidden();
   const onScreen = useOnScreen(rootRef);
-  const paused = hovered || reduced || tabHidden || !onScreen;
 
-  // 1. 주기적으로 새 견적 접수가 맨 위로 들어오는 티커 동작
   useEffect(() => {
-    if (paused || pool.current.length === 0) return;
-    const t = setInterval(() => {
-      const idx = cursor.current % pool.current.length;
-      const candidate = pool.current[idx];
-      cursor.current = idx + 1;
-
-      const fresh: BoardRow = {
-        ...candidate,
-        id: `${candidate.id}-${Date.now()}`,
-        created_at: new Date().toISOString(),
-        status: "pending",
-        demo: false,
-        time_variant: "relative",
-      };
-
-      setJustAddedId(fresh.id);
-      setVisible((prev) => [fresh, ...prev].slice(0, rows));
-      setTimeout(() => {
-        setJustAddedId((cur) => (cur === fresh.id ? null : cur));
-      }, NEW_BADGE_MS);
-    }, ROW_INTERVAL_MS);
-
-    return () => clearInterval(t);
-  }, [paused, rows]);
-
-  // 2. 화면에 보이는 항목들의 진행 상태를 순차적으로 업데이트
-  useEffect(() => {
-    if (paused) return;
-    const t = setInterval(() => {
-      let picked: string | null = null;
-      setVisible((prev) => {
-        const candidates = prev.filter((r) => r.status !== "done");
-        if (candidates.length === 0) return prev;
-        const pick = candidates[Math.floor(Math.random() * candidates.length)];
-        picked = pick.id;
-        return prev.map((r) => (r.id === pick.id ? { ...r, status: advanceDemoStatus(r.status) } : r));
-      });
-      if (picked) {
-        setChangedRowId(picked);
-        setTimeout(() => {
-          setChangedRowId((cur) => (cur === picked ? null : cur));
-        }, 900);
-      }
-    }, STATUS_INTERVAL_MS);
-
-    return () => clearInterval(t);
-  }, [paused]);
-
-  // 3. 실제 DB 접수가 들어오면 최상단에 반영
-  useEffect(() => {
-    if (tabHidden || !onScreen) return;
+    if (!poll || tabHidden || !onScreen) return;
     let alive = true;
     const read = async () => {
       try {
@@ -214,61 +115,48 @@ export function LiveStatusTableClient({ initial, live: initialLive, rows = 8, de
         if (!res.ok || !alive) return;
         const items = (await res.json()) as QuoteBoardItem[];
         if (!alive || !Array.isArray(items)) return;
-
-        const freshReals = realRows(newestReal(items));
-        const newlyArrived = freshReals.filter((r) => !knownReal.current.has(r.id));
-        if (newlyArrived.length > 0) {
-          knownReal.current = new Set(freshReals.map((r) => r.id));
-          setJustAddedId(newlyArrived[0].id);
-          setVisible((prev) => [...newlyArrived, ...prev].slice(0, rows));
-          setTimeout(() => {
-            setJustAddedId((cur) => (cur === newlyArrived[0].id ? null : cur));
-          }, NEW_BADGE_MS);
+        const next = newestRows(items);
+        const arrived = next.filter((r) => !known.current.has(r.id)).map((r) => r.id);
+        known.current = new Set(next.map((r) => r.id));
+        setRows(next);
+        if (arrived.length > 0) {
+          setAddedIds(new Set(arrived));
+          setTimeout(() => setAddedIds(new Set()), 2_300);
         }
-        setLive(true);
       } catch {
-        // 다음 주기에 재시도
+        // 다음 주기에 다시 읽는다
       }
     };
-
     const t = setInterval(read, REFRESH_MS);
     return () => {
       alive = false;
       clearInterval(t);
     };
-  }, [rows, tabHidden, onScreen]);
+  }, [poll, tabHidden, onScreen]);
 
-  // NEW 는 시각(now)으로 정한다. 서버 HTML 은 서버가 그린 시각으로 만들어졌으므로, 붙기 전(하이드레이션 첫 화면)에는 같은 시각(serverNow)으로 그려야 어긋나지 않는다.
-  // 브라우저 시각을 쓰면 캐시된 HTML 이 묵었을 때 NEW 가 있던 줄(10분 경계 근처)이 달라져 React 가 목록을 다시 그린다(하이드레이션 오류 418). 붙은 뒤에는 지금 시각이다
+  // NEW · 시간 글자는 1분마다 다시 계산한다. 붙기 전(하이드레이션 첫 화면)에는 서버가 그린 시각(serverNow)으로 그려 서버 HTML 과 같게 한다(오류 418 방지)
+  const minuteNow = useMinuteNow();
   const hydrated = useHydrated();
-  const now = hydrated || serverNow === undefined ? new Date() : new Date(serverNow);
+  const now = new Date(hydrated || serverNow === undefined ? minuteNow : serverNow);
+
+  // 줄이 하나도 없으면 상자를 숨기고 대신 놓을 것(견적 시작 카드)만 — 새 접수를 읽는 일은 계속한다
+  if (rows.length === 0) {
+    return (
+      <div ref={rootRef} className="h-full" data-board-empty>
+        {empty ?? null}
+      </div>
+    );
+  }
 
   return (
-    <div
-      ref={rootRef}
-      className="flex h-full flex-col overflow-hidden bg-white"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-    >
-      <div
-        className="relative z-10 flex shrink-0 items-center gap-2.5 border-b border-slate-200 bg-brand-50 px-4 py-3 sm:px-5"
-        data-board-head={live ? "live" : "recent"}
-      >
-        <span aria-hidden className="live-dot text-live" />
-        <span className="live-blink text-sm font-black tracking-wider text-live">LIVE</span>
-        <span className="text-sm font-bold text-brand-900 sm:text-[15px]">{BOARD_HEAD.live}</span>
+    <div ref={rootRef} className="flex h-full flex-col overflow-hidden bg-white">
+      <div className="relative z-10 flex shrink-0 items-center gap-2.5 border-b border-slate-200 bg-brand-50 px-4 py-3 sm:px-5" data-board-head="recent">
+        <span className="text-sm font-bold text-brand-900 sm:text-[15px]">{BOARD_HEAD}</span>
       </div>
 
-      <div role="list" aria-label="실시간 견적 접수 목록" className="flex flex-1 flex-col" data-board-list>
-        {visible.map((item, i) => (
-          <Row
-            key={item.id}
-            item={item}
-            now={now}
-            justAdded={item.id === justAddedId}
-            statusChanged={item.id === changedRowId}
-            first={i === 0}
-          />
+      <div role="list" aria-label="최근 견적 접수 목록" className="flex flex-1 flex-col" data-board-list>
+        {rows.map((item, i) => (
+          <Row key={item.id} item={item} now={now} first={i === 0} fill={rows.length >= BOARD_ROWS} justAdded={addedIds.has(item.id)} />
         ))}
       </div>
     </div>
