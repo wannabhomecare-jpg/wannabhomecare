@@ -23,27 +23,7 @@
 - 무료 플랜 한도에 걸리면 멈추고 선택지를 적는다. 다른 프로젝트를 일시정지·삭제·변경해서 자리를 만들지 않는다.
 
 ## [금지]
-비밀값(토큰, secret 키, DB 비밀번호·연결 문자열, OAuth client secret, SMTP 비밀번호, CAPTCHA secret)의 출력·커밋·로그 기록. secret 키·access token 을 Vercel·GitHub 에 올리는 것(GitHub 에는 꼭 필요한 값만, 이 프로젝트 범위로). 다른 프로젝트·다른 Vercel/Supabase 프로젝트를 건드리는 것. 대량 삭제·히스토리 재작성·force push. 이메일 확인(Confirm email) 끄기. 테스트에서 메일 보내기. 개인정보는 `.env.local`·DB 에만, 커밋 금지. 유료 플랜 변경·도메인 구매. 저작권 있는 이미지·로고·문장의 무단 사용. 실시간 티커 현황을 읽거나 고치는 것(아래 절).
-
-## 실시간 티커 현황 — 사용자만 고친다 (2026-12-09)
-- 메인 첫 화면의 '실시간 접수 현황'(티커 목록)과 관리자 '실시간 현황판'(`/admin/live-board`)은 사용자가 손으로만 고친다. Claude 는 이 기능을 읽지도 고치지도 않는다. Claude 가 마지막으로 고친 판은 커밋 08c82af(2026-12-09 운영 배포)다.
-- 아래 파일 · 폴더는 열지 않는다(읽기 · 검색 · diff 포함). 고치거나 지우거나 옮기지도 않는다. 사용자가 나중에 이 기능에 더한 파일도 같다.
-  - 관리자 · API: `src/app/admin/live-board/` · `src/app/api/board/`(폴더 전체), `src/components/admin/BoardVisibilityToggle.tsx`
-  - 화면: `src/components/landing/v2/LiveStatusTableClient.tsx` · `LiveStatusTicker.tsx`
-  - 로직 · 데이터: `src/lib/board.ts` · `board-manual.ts` · `live-board.ts` · `live-board-rand.ts`, `src/data/live-board-demo.ts` · `liveStatusConfig.ts`, `supabase/migrations/20261207000003_board_manual_entries.sql`
-  - 시험: `tests/live-board.test.ts` · `board-manual.test.ts`, `tests/e2e/board-fill.mjs` · `board-manual.mjs` · `live-board.mjs` · `live-board-watch.mjs` · `lib/board-flow.mjs`
-  - 문서 사진: `docs/handover/img/05-manual-entry.webp` · `06-board-switch.webp`
-- 막는 장치(저장소에 커밋돼 있어 어디서 열어도 적용된다): `.claude/settings.json` 의 Read · Edit 금지 규칙(위 목록)과 훅 `.claude/hooks/guard-ticker.mjs`. 훅은 도구 입력이나 Bash 명령에 티커 경로 · 이름이 나오면 막는다. 티커를 빼지 않은 `git diff` · `git show` · `git log -p`, 티커 폴더를 품는 `grep -r` · `rg`, 티커 파일까지 바꾸는 명령(`npm run format`, `git stash` · `reset --hard` · `clean` 등)도 막는다.
-- 막히면 우회하지 않는다(다른 명령 · 경로 표기 · 복사본 · 빌드 결과물 금지). 목록이나 장치를 바꾸거나 끄는 것도 사용자가 부탁할 때만 한다.
-- DB 의 티커 값도 직접 조회하거나 바꾸지 않는다: `site_content` 의 `live_board`, `board_manual_entries` 표, `quote_request_board`, 견적 요청을 공개 목록에 보일지 정하는 값. 이것을 바꾸는 마이그레이션도 만들지 않는다.
-- 같이 쓰는 파일(`HeroV2.tsx` · `globals.css` · `site-content.ts` · `time.ts` · `database.ts` · 관리자 견적 화면 · 다른 e2e 시험)은 다른 일로 고칠 수 있다. 그 안의 티커 부분과, 티커가 쓰는 이름 · 동작은 그대로 둔다.
-- 저장소 검색은 Grep 도구로 한다(금지 규칙이 티커 파일을 빼 준다). diff 는 `git diff -- . $(node .claude/hooks/guard-ticker.mjs --git-exclude)` 처럼 티커를 빼고 본다.
-- 커밋에는 내가 바꾼 파일만 넣는다. 사용자가 바꾼 티커 파일은 사용자가 부탁할 때만 넣는다(경로를 적으면 훅이 막으니 `git add -u` 로 넣는다).
-- 티커만 보는 시험(위 e2e)은 돌리지 않는다. 격리 e2e 는 `--only` 로 `board-fill` · `board-manual` 을 빼고 돌린다. `npm run test:e2e` · `test:e2e:live` 는 티커 시험까지 돌리니 쓰지 않는다.
-- lint · typecheck · build · 단위 시험은 지금처럼 전체로 돌린다. 실패가 티커 파일에서 나도 티커는 고치지 않는다. 내 변경 때문이면 내 변경을 바꾼다. 원래 있던 실패면 무엇이 실패했는지만 리포트에 적고 다른 일은 계속한다.
-- 티커를 바꿔야 끝나는 요청이면 그 부분은 하지 않고 '사용자가 할 일'에 적는다. 사용자가 티커 작업을 직접 부탁하면 이 규칙을 먼저 알리고, 사용자가 풀어 줄 때만 한다.
-- 문서 속 티커 설명(`docs/handover/owner-guide.md` 의 '실시간 목록 보이기' 등)도 고치지 않는다. 핸드오버 사진을 다시 찍으면 위 사진 두 장은 되돌린다.
-- 다른 일을 하다 공개 목록에 성함 전체 · 연락처 · 상세 주소가 보이면 고치지 말고 바로 사용자에게 알린다.
+비밀값(토큰, secret 키, DB 비밀번호·연결 문자열, OAuth client secret, SMTP 비밀번호, CAPTCHA secret)의 출력·커밋·로그 기록. secret 키·access token 을 Vercel·GitHub 에 올리는 것(GitHub 에는 꼭 필요한 값만, 이 프로젝트 범위로). 다른 프로젝트·다른 Vercel/Supabase 프로젝트를 건드리는 것. 대량 삭제·히스토리 재작성·force push. 이메일 확인(Confirm email) 끄기. 테스트에서 메일 보내기. 개인정보는 `.env.local`·DB 에만, 커밋 금지. 유료 플랜 변경·도메인 구매. 저작권 있는 이미지·로고·문장의 무단 사용.
 
 ## 최종 답변(한국어)
 1) 지금 단계(완료 / 사용자 입력 대기) 2) 한 것 3) 검증 표(무엇을 · 결과) 4) 확인 주소 5) 가정·바꾼 점 6) 사용자가 할 일(정확한 클릭·명령 한 줄씩, 없으면 '없음') 7) 다음 단계 제안
