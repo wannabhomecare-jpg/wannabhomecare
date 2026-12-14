@@ -65,7 +65,7 @@ const libRequests = [];
 
 /** 시험 창: 시험 표시 · 메타 주소 막기 · 가짜 메타 코드(요청 뒤 DELAY_MS 넘게, release 가 풀릴 때까지 늦춤) */
 async function context(hold) {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, userAgent: UA, reducedMotion: "reduce" });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, userAgent: UA, reducedMotion: "reduce", extraHTTPHeaders: { "x-forwarded-for": "198.51.100.47" } });
   await ctx.addInitScript(() => {
     window.__E2E_PIXEL__ = true;
   });
@@ -96,6 +96,9 @@ async function submitQuote(page) {
   const ask = (t) => q.locator("h3").filter({ hasText: t }).waitFor({ timeout: 15000 });
   await ask("어떤 서비스가 필요하세요?");
   await q.getByRole("radio", { name: "에어컨청소", exact: false }).first().click();
+  await ask("에어컨 종류와 대수");
+  await q.getByRole("checkbox", { name: "벽걸이에어컨", exact: true }).click();
+  await q.getByRole("button", { name: "다음" }).click();
   await ask("작업할 주소");
   await q.getByRole("button", { name: "서울", exact: true }).click();
   await q.getByRole("button", { name: "중구", exact: true }).click();
