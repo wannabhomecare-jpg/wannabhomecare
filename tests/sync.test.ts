@@ -7,10 +7,10 @@ import test from "node:test";
 import { generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { readSyncConfig, formatFrom, cleanAppPassword, mailEnvPresent, parseEmails, sendsToSelf } from "../src/lib/sync/config";
-import { buildSheetRow, detailLine, kstDateTime, LAST_COLUMN, requestNo, SHEET_HEADERS, kstShort } from "../src/lib/sync/row";
+import { buildSheetRow, detailLine, kstDateTime, requestNo, SHEET_HEADERS, kstShort } from "../src/lib/sync/row";
 import { buildNotifyEmail, mailErrorCode, MAIL_FOOTER, MAIL_NOTE, verifyMail, type MailTransport } from "../src/lib/sync/mail";
 import { channelState, syncOne, type SyncRow } from "../src/lib/sync/core";
-import { resetTokenCache } from "../src/lib/sync/sheets";
+import { DATE_BAND_COLOR, DATE_BAND_FORMULA, dateBandFlags, resetTokenCache } from "../src/lib/sync/sheets";
 import { GET as cronGET } from "../src/app/api/cron/sync/route";
 
 /** 이메일 모양 글자를 파일에 두지 않으려고(저장소 검사) 조립한다 */
@@ -73,7 +73,7 @@ const fullEnv = {
 type Call = { url: string; method: string; headers: Record<string, string>; body: string };
 
 /** 가짜 시트. existingIds 는 시트 B 열에 이미 있는 접수 번호 */
-function fakeFetch(opts: { existingIds?: string[]; tabExists?: boolean; sheetStatus?: number } = {}) {
+function fakeFetch(opts: { existingIds?: string[]; tabExists?: boolean; sheetStatus?: number; hasBands?: boolean } = {}) {
   const calls: Call[] = [];
   const f = (async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = String(input);
@@ -85,7 +85,8 @@ function fakeFetch(opts: { existingIds?: string[]; tabExists?: boolean; sheetSta
     if (url.startsWith("https://sheets.googleapis.com")) {
       if (opts.sheetStatus) return json({ error: {} }, opts.sheetStatus);
       if (url.includes("?fields=")) {
-        return json({ properties: { title: "고객 시트" }, sheets: opts.tabExists === false ? [] : [{ properties: { sheetId: 7, title: "견적 문의" } }] });
+        const cf = opts.hasBands ? [{ booleanRule: { condition: { values: [{ userEnteredValue: DATE_BAND_FORMULA }] } } }] : [];
+        return json({ properties: { title: "고객 시트" }, sheets: opts.tabExists === false ? [] : [{ properties: { sheetId: 7, title: "견적 문의" }, conditionalFormats: cf }] });
       }
       if (url.includes(":batchUpdate")) return json({ replies: [{ addSheet: { properties: { sheetId: 9 } } }] });
       if (url.includes(":append")) return json({ updates: { updatedRange: "'견적 문의'!A5:X5" } });
@@ -297,14 +298,18 @@ test("시트 요청과 메일 보내기의 모양", async () => {
   assert.equal(claim.iss, at("bot", "proj.iam.gserviceaccount.com"));
   assert.equal(claim.scope, "https://www.googleapis.com/auth/spreadsheets");
 
-  const append = calls.find((c) => c.url.includes(":append"))!;
+  // 줄 넣기는 appendCells(언제나 A 열부터) — values.append 의 '표 짐작'을 쓰지 않는다
+  assert.ok(!calls.some((c) => c.url.includes(":append")), "values.append 를 쓰지 않는다");
+  const append = calls.find((c) => c.url.includes(":batchUpdate") && c.body.includes("appendCells"))!;
   assert.equal(append.method, "POST");
-  assert.ok(append.url.startsWith("https://sheets.googleapis.com/v4/spreadsheets/sheet123/values/"));
-  assert.ok(append.url.includes("valueInputOption=RAW"));
-  assert.ok(append.url.includes("insertDataOption=INSERT_ROWS"));
-  assert.ok(decodeURIComponent(append.url).includes(`'견적 문의'!A:${LAST_COLUMN}`));
+  assert.ok(append.url.startsWith("https://sheets.googleapis.com/v4/spreadsheets/sheet123:batchUpdate"));
   assert.equal(append.headers.Authorization, "Bearer gtoken");
-  const values = JSON.parse(append.body).values[0];
+  const ac = JSON.parse(append.body).requests[0].appendCells;
+  assert.equal(ac.sheetId, 7);
+  assert.equal(ac.fields, "userEnteredValue");
+  const values = ac.rows[0].values.map((v: { userEnteredValue: { stringValue: string } }) => v.userEnteredValue.stringValue);
+  assert.equal(values.length, SHEET_HEADERS.length);
+  assert.equal(values[0], "2026-11-30 14:07");
   assert.equal(values[SHEET_HEADERS.indexOf("연락처")], "010-0123-4567");
 
   assert.equal(tr.sent.length, 1);
@@ -324,6 +329,40 @@ test("'견적 문의' 탭이 없으면 만들고 머리글(1행 고정·굵게)�
   assert.ok(JSON.stringify(batches[1]).includes('"bold":true'));
   const header = calls.find((c) => c.method === "PUT")!;
   assert.deepEqual(JSON.parse(header.body).values[0], [...SHEET_HEADERS]);
+  // 새 탭에도 날짜별 색 규칙
+  assert.ok(batches.some((b) => b.requests[0].addConditionalFormatRule?.rule.ranges[0].sheetId === 9));
+});
+
+test("날짜별 색: 날짜 3개(하루 2건) — 흰 · 하늘 · 하늘 · 흰, 빈 줄은 건너뛰고 순서를 끊지 않는다", () => {
+  assert.deepEqual(dateBandFlags(["2026-12-01 10:00", "2026-12-02 09:00", "2026-12-02 15:00", "2026-12-03 11:00"]), [false, true, true, false]);
+  assert.deepEqual(dateBandFlags(["2026-12-01 10:00", "", "2026-12-01 18:00", "2026-12-02 09:00", "", "2026-12-03 11:00"]), [false, false, false, true, false, false]);
+  // 정렬로 날짜가 다시 나오면 바로 위와 다르니 색이 바뀐다
+  assert.deepEqual(dateBandFlags(["2026-12-02 09:00", "2026-12-01 10:00", "2026-12-02 15:00"]), [false, true, false]);
+  assert.deepEqual(dateBandFlags([]), []);
+  // 시트 수식: A 열 앞 10자(한국 날짜) · 빈 줄 제외 · 짝수 번째 날짜에 하늘색
+  assert.ok(DATE_BAND_FORMULA.startsWith('=AND($A2<>"",ISEVEN('));
+  assert.ok(DATE_BAND_FORMULA.includes("LEFT($A$2:$A2,10)"));
+  assert.ok(DATE_BAND_COLOR.red > 0.85 && DATE_BAND_COLOR.green > 0.9 && DATE_BAND_COLOR.blue > 0.95, "아주 연한 색");
+});
+
+test("날짜별 색 규칙: 없으면 한 번 더하고(2행부터 · 머리글 제외 · 값 안 바꿈), 있으면 다시 넣지 않는다", async () => {
+  resetTokenCache();
+  const a = fakeFetch();
+  await syncOne(row, readSyncConfig({ ...fullEnv, GMAIL_APP_PASSWORD: "" }), { fetch: a.f });
+  const rules = a.calls.filter((c) => c.body.includes("addConditionalFormatRule")).map((c) => JSON.parse(c.body).requests);
+  assert.equal(rules.length, 1);
+  assert.equal(rules[0].length, 1, "규칙 하나만 · 다른 요청 없음");
+  const rule = rules[0][0].addConditionalFormatRule.rule;
+  assert.deepEqual(rule.ranges, [{ sheetId: 7, startRowIndex: 1, startColumnIndex: 0, endColumnIndex: SHEET_HEADERS.length }]);
+  assert.equal(rule.booleanRule.condition.type, "CUSTOM_FORMULA");
+  assert.equal(rule.booleanRule.condition.values[0].userEnteredValue, DATE_BAND_FORMULA);
+  assert.deepEqual(Object.keys(rule.booleanRule.format), ["backgroundColor"]);
+
+  resetTokenCache();
+  const b = fakeFetch({ hasBands: true });
+  await syncOne(row, readSyncConfig({ ...fullEnv, GMAIL_APP_PASSWORD: "" }), { fetch: b.f });
+  assert.ok(!b.calls.some((c) => c.body.includes("addConditionalFormatRule")));
+  assert.ok(b.calls.some((c) => c.body.includes("appendCells")));
 });
 
 test("중복 방지: 시트에 같은 접수 번호가 있으면 넣지 않는다", async () => {
@@ -331,7 +370,7 @@ test("중복 방지: 시트에 같은 접수 번호가 있으면 넣지 않는�
   const { f, calls } = fakeFetch({ existingIds: ["AAAAAAAA", "3F2A9C1E"] });
   const out = await syncOne(row, readSyncConfig({ ...fullEnv, GMAIL_APP_PASSWORD: "" }), { fetch: f });
   assert.equal(out.sheet, "done");
-  assert.ok(!calls.some((c) => c.url.includes(":append")), "append 를 부르지 않는다");
+  assert.ok(!calls.some((c) => c.url.includes(":append") || c.body.includes("appendCells")), "줄을 넣지 않는다");
 });
 
 test("이미 된 것은 다시 보내지 않는다", async () => {

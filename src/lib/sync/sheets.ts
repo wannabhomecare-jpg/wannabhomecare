@@ -62,6 +62,50 @@ export const range = (a1: string) => rangeIn(SHEET_TAB, a1);
 /** [시험 보내기]가 쓰는 탭. 실제 '견적 문의' 탭에는 시험 줄을 두지 않는다(Phase 4i) */
 export const SHEET_TEST_TAB = "시험";
 
+/**
+ * 날짜별 색 구분(Phase 4i 4차). 2행부터 A–(마지막 열)까지, 조건부 서식 한 개.
+ * 접수 시각(A) 앞 10자(한국 날짜)가 바로 위 날짜(빈 줄은 건너뜀)와 다르면 색이 바뀐다.
+ * 첫 날짜 = 흰색(서식 없음), 다음 날짜 = 연한 하늘색, 그다음 = 흰색 …
+ * 값은 건드리지 않는다. 시트에서 정렬하면 그 순서로 다시 칠해진다.
+ */
+const DAYS = "FILTER(LEFT($A$2:$A2,10),$A$2:$A2<>\"\")";
+export const DATE_BAND_FORMULA = `=AND($A2<>"",ISEVEN(SUMPRODUCT(--(${DAYS}<>ARRAY_CONSTRAIN({"";${DAYS}},COUNTIF($A$2:$A2,"?*"),1)))))`;
+/** 시트 칸 배경(홈페이지 화면 색 아님): 아주 연한 하늘색 RGB 232 · 242 · 252, 검정 글자가 잘 보인다 */
+export const DATE_BAND_COLOR = { red: 232 / 255, green: 242 / 255, blue: 252 / 255 };
+
+export function dateBandRule(tabId: number) {
+  return {
+    addConditionalFormatRule: {
+      index: 0,
+      rule: {
+        ranges: [{ sheetId: tabId, startRowIndex: 1, startColumnIndex: 0, endColumnIndex: SHEET_HEADERS.length }],
+        booleanRule: {
+          condition: { type: "CUSTOM_FORMULA", values: [{ userEnteredValue: DATE_BAND_FORMULA }] },
+          format: { backgroundColor: DATE_BAND_COLOR },
+        },
+      },
+    },
+  };
+}
+
+/** 위 수식과 같은 규칙: 줄마다 하늘색이면 true. 빈 줄은 false 이고 순서를 끊지 않는다 */
+export function dateBandFlags(cells: string[]): boolean[] {
+  let prev: string | null = null;
+  let changes = 0;
+  return cells.map((c) => {
+    if (!c) return false;
+    const day = c.slice(0, 10);
+    if (day !== prev) changes++;
+    prev = day;
+    return changes % 2 === 0;
+  });
+}
+
+type TabInfo = {
+  properties?: { sheetId?: number; title?: string };
+  conditionalFormats?: { booleanRule?: { condition?: { values?: { userEnteredValue?: string }[] } } }[];
+};
+
 export class SheetsClient {
   private token: string | null = null;
   constructor(
@@ -91,21 +135,25 @@ export class SheetsClient {
     return (await res.json()) as T;
   }
 
-  /** 시트 이름과 '견적 문의' 탭 id(없으면 null) */
-  async info(): Promise<{ title: string; tabId: number | null }> {
-    const j = await this.call<{ properties?: { title?: string }; sheets?: { properties?: { sheetId?: number; title?: string } }[] }>(
-      `?fields=${encodeURIComponent("properties.title,sheets.properties(sheetId,title)")}`,
+  /** 시트 이름과 '견적 문의' 탭 id(없으면 null), 날짜별 색 규칙이 있는지 */
+  async info(): Promise<{ title: string; tabId: number | null; hasDateBands: boolean }> {
+    const j = await this.call<{ properties?: { title?: string }; sheets?: TabInfo[] }>(
+      `?fields=${encodeURIComponent("properties.title,sheets(properties(sheetId,title),conditionalFormats.booleanRule.condition.values)")}`,
     );
     const tab = (j.sheets ?? []).find((s) => s.properties?.title === this.tab);
-    return { title: j.properties?.title ?? "", tabId: tab?.properties?.sheetId ?? null };
+    const hasDateBands = (tab?.conditionalFormats ?? []).some((f) =>
+      f.booleanRule?.condition?.values?.some((v) => v.userEnteredValue === DATE_BAND_FORMULA),
+    );
+    return { title: j.properties?.title ?? "", tabId: tab?.properties?.sheetId ?? null, hasDateBands };
   }
 
-  /** '견적 문의' 탭이 없으면 만들고, 머리글(1행 고정·굵게)을 넣는다. 탭 id 를 돌려준다 */
+  /** '견적 문의' 탭이 없으면 만들고, 머리글(1행 고정·굵게)과 날짜별 색을 넣는다. 탭 id 를 돌려준다 */
   async ensureTab(): Promise<number> {
-    const { tabId } = await this.info();
+    const { tabId, hasDateBands } = await this.info();
     if (tabId != null) {
       const head = await this.values(this.range("A1:A1"));
       if (!head.length) await this.writeHeader(tabId);
+      if (!hasDateBands) await this.addDateBands(tabId);
       return tabId;
     }
     const r = await this.call<{ replies?: { addSheet?: { properties?: { sheetId?: number } } }[] }>(":batchUpdate", {
@@ -117,7 +165,13 @@ export class SheetsClient {
     const id = r.replies?.[0]?.addSheet?.properties?.sheetId;
     if (id == null) throw new SyncError("sheet_add_tab");
     await this.writeHeader(id);
+    await this.addDateBands(id);
     return id;
+  }
+
+  /** 날짜별 색 규칙 한 개를 맨 앞에 더한다(이미 있으면 ensureTab 이 부르지 않는다) */
+  async addDateBands(tabId: number) {
+    await this.call(":batchUpdate", { method: "POST", body: JSON.stringify({ requests: [dateBandRule(tabId)] }) });
   }
 
   private async writeHeader(tabId: number) {
@@ -159,17 +213,30 @@ export class SheetsClient {
     return i < 0 ? null : i + 1;
   }
 
-  /** 한 줄 넣기. 같은 접수 번호가 이미 있으면 넣지 않는다(중복 방지). 넣은(또는 있던) 행 번호를 돌려준다 */
+  /**
+   * 한 줄 넣기. 같은 접수 번호가 이미 있으면 넣지 않는다(중복 방지). 넣은(또는 있던) 행 번호를 돌려준다.
+   * appendCells: 탭의 마지막 줄 다음에, 언제나 A 열부터 넣는다. (values.append 는 '표'를 짐작해
+   * 빈 칸이 있는 줄 뒤에서 V 열부터 넣은 적이 있다 — Phase 4i 4차에서 바꿈.) 값은 모두 글자(RAW 와 같음).
+   */
   async appendUnique(no: string, row: string[]): Promise<{ row: number; inserted: boolean }> {
-    await this.ensureTab();
+    const tabId = await this.ensureTab();
     const existing = await this.findRow(no);
     if (existing) return { row: existing, inserted: false };
-    const j = await this.call<{ updates?: { updatedRange?: string } }>(
-      `/values/${encodeURIComponent(this.range(`A:${LAST_COLUMN}`))}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
-      { method: "POST", body: JSON.stringify({ majorDimension: "ROWS", values: [row] }) },
-    );
-    const m = j.updates?.updatedRange?.match(/![A-Z]+(\d+)/);
-    return { row: m ? Number(m[1]) : 0, inserted: true };
+    await this.call(":batchUpdate", {
+      method: "POST",
+      body: JSON.stringify({
+        requests: [
+          {
+            appendCells: {
+              sheetId: tabId,
+              rows: [{ values: row.map((v) => ({ userEnteredValue: { stringValue: v } })) }],
+              fields: "userEnteredValue",
+            },
+          },
+        ],
+      }),
+    });
+    return { row: (await this.findRow(no)) ?? 0, inserted: true };
   }
 
   /** 그 접수 번호 줄의 '상태' 칸만 바꾼다. 줄이 없으면 false */
