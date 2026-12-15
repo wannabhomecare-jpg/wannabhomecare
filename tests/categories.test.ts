@@ -36,7 +36,7 @@ function applyPhase2g(slug: string, raw: Json) {
   }
   // 2-2 연출 사진만 있을 때의 제목
   const whenStaged: Record<string, string> = {
-    grout: "줄눈 시공 전과 후, 한눈에 비교해 보세요",
+    grout: "줄눈시공 전과 후, 한눈에 비교해 보세요",
     coating: "탄성코트 시공 전과 후, 한눈에 비교해 보세요",
     newhome: "보이지 않는 유해물질, 시공 전과 후",
   };

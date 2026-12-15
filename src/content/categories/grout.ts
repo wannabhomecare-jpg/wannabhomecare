@@ -50,7 +50,7 @@ export const grout: CategoryContent = {
   },
   "principles": {
     "kicker": "WANNA.B STANDARD",
-    "title": "워너비홈케어 줄눈 시공 4원칙",
+    "title": "워너비홈케어 줄눈시공 4원칙",
     "numbered": true,
     "items": [
       {
@@ -101,8 +101,8 @@ export const grout: CategoryContent = {
   },
   "process": null,
   "beforeAfter": {
-    "title": "같은 자리, 줄눈 시공 전과 후",
-    "titleWhenStaged": "줄눈 시공 전과 후, 한눈에 비교해 보세요",
+    "title": "같은 자리, 줄눈시공 전과 후",
+    "titleWhenStaged": "줄눈시공 전과 후, 한눈에 비교해 보세요",
     "note": "실제 시공 사진입니다.",
     "tabs": [
       "바닥 줄눈",
