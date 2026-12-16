@@ -10,6 +10,10 @@
  * 실패해도 이미 옮겨 둔 게시물은 그대로 둔다(구역이 갑자기 사라지지 않는다).
  * 메타가 토큰 만료 · 권한 오류를 주면 상태를 needs_reconnect 로 바꾼다. 다음에 성공하면 connected 로 돌아온다.
  * 기록에는 오류 종류 이름과 메타 오류 코드만 남긴다.
+ *
+ * Phase 7b: 연결 줄을 읽은 뒤의 실패는 모두 last_error 에 남긴다(열쇠 'key' · 메타 오류 이름 · 그 밖의 예외 'run').
+ * 토큰 상태 확인만 실패하고 가져오기는 된 날은 'check' 를 남긴다. 연결 줄이 없거나 DB 를 읽지 못하면 남길 곳이 없어
+ * 부르는 쪽(Cron 기록 cron_runs)이 결과 낱말로 남긴다.
  */
 import { decryptToken, parseTokenKey } from "./crypto";
 import { fakeMetaOrigin, postImagePath, readMetaApp, type MetaApp } from "./config";
@@ -42,19 +46,41 @@ export type SyncDeps = {
 };
 
 export async function syncInstagram(deps: SyncDeps): Promise<SyncResult> {
-  const { store, files } = deps;
-  const now = deps.now ?? (() => new Date());
+  const { store } = deps;
   const log = deps.log ?? ((l: string) => console.warn(l));
   const conn = await store.readConnection();
   if (!conn) return { ok: false, why: "not-connected" };
+
+  /** 실패 흔적(last_error). 이것마저 실패하면 로그 한 줄만 */
+  const note = async (label: string) => {
+    try {
+      await store.updateConnection({ last_error: label });
+    } catch (e) {
+      log(`[instagram] note: ${e instanceof Error ? e.message.slice(0, 20) : "unknown"}`);
+    }
+  };
 
   let token: string;
   try {
     token = decryptToken(conn.token_ciphertext, parseTokenKey(deps.tokenKey ?? process.env.INSTAGRAM_TOKEN_KEY));
   } catch (e) {
     log(`[instagram] key: ${e instanceof Error ? e.name : "unknown"}`);
+    await note("key");
     return { ok: false, why: "unconfigured", error: "key" };
   }
+
+  try {
+    return await fetchAndStore(deps, conn, token, log);
+  } catch (e) {
+    log(`[instagram] run: ${e instanceof Error ? e.message.slice(0, 20) : "unknown"}`);
+    await note("run");
+    return { ok: false, why: "error", error: "run" };
+  }
+}
+
+async function fetchAndStore(deps: SyncDeps, conn: { ig_user_id: string }, token: string, log: (line: string) => void): Promise<SyncResult> {
+  const { store, files } = deps;
+  const now = deps.now ?? (() => new Date());
 
   const fail = async (e: unknown): Promise<SyncResult> => {
     const err = e instanceof MetaError ? e : new MetaError("other");
@@ -65,15 +91,20 @@ export async function syncInstagram(deps: SyncDeps): Promise<SyncResult> {
   };
 
   const app = deps.app === undefined ? readMetaApp() : deps.app;
+  let checkFailed = false;
   if (deps.checkToken && app) {
+    let st;
     try {
-      const st = await debugToken(app, token, deps.graph);
-      await store.updateConnection({ checked_at: now().toISOString(), token_expires_at: st.expiresAt?.toISOString() ?? null });
-      if (!st.valid) return fail(new MetaError("token", st.errorCode ?? 190));
+      st = await debugToken(app, token, deps.graph);
     } catch (e) {
       if (needsReconnect(e)) return fail(e);
-      // 상태 확인만 실패한 것(네트워크 등)은 가져오기를 막지 않는다
+      // 상태 확인만 실패한 것(네트워크 등)은 가져오기를 막지 않는다(가져오기가 되면 last_error 'check')
       log(`[instagram] check: ${e instanceof MetaError ? e.label : "other"}`);
+      checkFailed = true;
+    }
+    if (st) {
+      await store.updateConnection({ checked_at: now().toISOString(), token_expires_at: st.expiresAt?.toISOString() ?? null });
+      if (!st.valid) return fail(new MetaError("token", st.errorCode ?? 190));
     }
   }
 
@@ -131,7 +162,12 @@ export async function syncInstagram(deps: SyncDeps): Promise<SyncResult> {
     await store.deletePosts(gone.map((p) => p.id));
     await files.remove(gone.map((p) => p.image_path));
   }
-  await store.updateConnection({ synced_at: now().toISOString(), status: "connected", last_error: null });
-  deps.revalidate?.();
+  await store.updateConnection({ synced_at: now().toISOString(), status: "connected", last_error: checkFailed ? "check" : null });
+  try {
+    deps.revalidate?.();
+  } catch (e) {
+    // 메인을 새로 그리지 못해도 가져오기는 끝났다(다음 다시 그릴 때 보인다)
+    log(`[instagram] revalidate: ${e instanceof Error ? e.name : "unknown"}`);
+  }
   return { ok: true, count: chosen.length, added, removed: gone.length, skipped };
 }

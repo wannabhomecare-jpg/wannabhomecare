@@ -71,10 +71,9 @@ export async function runSync(opts: { checkToken?: boolean } = {}): Promise<Sync
   }
 }
 
-/** 하루 한 번(Cron): 토큰 상태 확인 + 가져오기. 연결 전이면 아무것도 하지 않는다 */
-export async function dailyInstagram(): Promise<string> {
-  const r = await runSync({ checkToken: true });
-  return r.ok ? `ok:${r.count}` : r.why;
+/** 하루 한 번(Cron): 토큰 상태 확인 + 가져오기. 연결 전이면 아무것도 하지 않는다. 결과는 Cron 기록(cron_runs)에 낱말로 남는다 */
+export async function dailyInstagram(): Promise<SyncResult> {
+  return runSync({ checkToken: true });
 }
 
 export type ManualResult = { ok: true; count: number; posts: AdminPost[] } | { ok: false; message: string };

@@ -422,6 +422,87 @@ test("가져오기: 열쇠가 없거나 다르면 'unconfigured'(상태는 그�
     error: "key",
   });
   assert.equal(m.state.conn?.status, "connected");
+  // Phase 7b: 흔적을 남긴다(예전에는 로그만 남아 DB 로는 알 수 없었다)
+  assert.equal(m.state.conn?.last_error, "key");
+});
+
+// ---------- Phase 7b: 실패 길마다 last_error ----------
+
+const base7b = (m: ReturnType<typeof memory>) => ({
+  store: m.store,
+  files: m.files,
+  tokenKey: KEY_B64,
+  log: quiet,
+  download: fakeImage,
+  convert: async (b: Buffer) => b,
+});
+
+test("가져오기(7b): 매일(checkToken) 성공하면 checked_at · synced_at 이 그 시각으로 바뀌고 last_error 는 비운다", async () => {
+  const m = memory({ last_error: "run" });
+  const at = new Date("2026-12-17T00:05:00.000Z");
+  const r = await syncInstagram({ ...base7b(m), app: APP, checkToken: true, graph: graphFor(() => media(9)), now: () => at });
+  assert.equal(r.ok, true);
+  assert.equal(m.state.conn?.checked_at, at.toISOString());
+  assert.equal(m.state.conn?.synced_at, at.toISOString());
+  assert.equal(m.state.conn?.last_error, null);
+});
+
+test("가져오기(7b): 저장 중 예외가 나면 'run' 을 남기고, 옮겨 둔 게시물 · 상태는 그대로", async () => {
+  const m = memory({});
+  await syncInstagram({ ...base7b(m), app: null, graph: graphFor(() => media(9)) });
+  const before = (await m.store.readPosts()).map((p) => p.id);
+  const broken = { ...m.store, upsertPosts: async () => { throw new Error("db:57014"); } };
+  const r = await syncInstagram({ ...base7b(m), store: broken, app: null, graph: graphFor(() => media(10)) });
+  assert.deepEqual(r, { ok: false, why: "error", error: "run" });
+  assert.equal(m.state.conn?.last_error, "run");
+  assert.equal(m.state.conn?.status, "connected");
+  assert.deepEqual((await m.store.readPosts()).map((p) => p.id), before);
+});
+
+test("가져오기(7b): 기록 쓰기마저 실패해도 예외를 던지지 않는다(결과 낱말은 돌려준다)", async () => {
+  const m = memory({});
+  const broken = {
+    ...m.store,
+    updateConnection: async () => {
+      throw new Error("db:08006");
+    },
+  };
+  const r = await syncInstagram({ ...base7b(m), store: broken, tokenKey: "" });
+  assert.deepEqual(r, { ok: false, why: "unconfigured", error: "key" });
+  const r2 = await syncInstagram({ ...base7b(m), store: broken, app: null, graph: graphFor(() => [], { mediaError: { status: 400, code: 4 } }) });
+  assert.deepEqual(r2, { ok: false, why: "error", error: "run" });
+});
+
+test("가져오기(7b): 토큰 상태 확인만 실패(네트워크)하면 가져오기는 하고 last_error 'check' — 다음에 확인되면 비운다", async () => {
+  const m = memory({});
+  const ok = graphFor(() => media(9));
+  const fetchImpl = (async (input: string | URL | Request) => {
+    const u = String(input instanceof Request ? input.url : input);
+    if (u.includes("/debug_token")) throw new TypeError("fail");
+    return ok.fetchImpl(input);
+  }) as typeof fetch;
+  const r = await syncInstagram({ ...base7b(m), app: APP, checkToken: true, graph: { env: LIVE, fetchImpl } });
+  assert.equal(r.ok, true);
+  assert.equal(m.state.conn?.last_error, "check");
+  assert.equal(m.state.conn?.checked_at, null);
+  assert.ok(m.state.conn?.synced_at);
+  await syncInstagram({ ...base7b(m), app: APP, checkToken: true, graph: ok });
+  assert.equal(m.state.conn?.last_error, null);
+  assert.ok(m.state.conn?.checked_at);
+});
+
+test("가져오기(7b): 메인 다시 그리기가 실패해도 가져오기는 성공으로 끝난다", async () => {
+  const m = memory({});
+  const r = await syncInstagram({
+    ...base7b(m),
+    app: null,
+    graph: graphFor(() => media(9)),
+    revalidate: () => {
+      throw new Error("static generation store missing");
+    },
+  });
+  assert.equal(r.ok, true);
+  assert.equal(m.state.conn?.last_error, null);
 });
 
 // ---------- 규칙 · 주소 ----------

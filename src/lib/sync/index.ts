@@ -70,7 +70,7 @@ export async function syncRequest(id: string, opts: { force?: boolean } = {}): P
   return out;
 }
 
-export async function syncPending(now = new Date()): Promise<{ processed: number }> {
+export async function syncPending(now = new Date()): Promise<{ processed: number; error?: string }> {
   const cfg = readSyncConfig();
   if (!cfg.sheets && !cfg.mail) return { processed: 0 };
   const supabase = createSupabaseAdminClient();
@@ -90,7 +90,8 @@ export async function syncPending(now = new Date()): Promise<{ processed: number
     .limit(PENDING_LIMIT);
   if (error) {
     console.warn("[sync] pending query failed:", error.code);
-    return { processed: 0 };
+    // Cron 기록(Phase 7b)에 남도록 실패를 돌려준다(오류 코드만)
+    return { processed: 0, error: `db:${String(error.code ?? "unknown").slice(0, 12)}` };
   }
   for (const r of data ?? []) await syncRequest(r.id);
   return { processed: data?.length ?? 0 };

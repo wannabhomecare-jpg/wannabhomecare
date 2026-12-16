@@ -42,7 +42,8 @@ export const REAL_EXACT = [
  * 실제 배포가 스스로 쓰는 상태 키 — 시험은 쓰지 않는다(격리 서버는 'e2e:' 만 쓴다).
  * 실제 주소의 Cron(아침 요약 · 인스타그램 다시 연결 알림, 한국 9시대)이 시험 도중 써도 '실제 키 비교'가 틀리지 않게 비교에서 뺀다.
  */
-export const PROD_STATE_KEYS = ["push_digest_state", "instagram_alert_state"];
+// Phase 7b: Cron 실행 기록(cron_runs)도 실제 Cron 이 쓴다
+export const PROD_STATE_KEYS = ["push_digest_state", "instagram_alert_state", "cron_runs"];
 export const REAL_PREFIX = ["category_text:", "category_media:"];
 export const isRealKey = (k) => REAL_EXACT.includes(k) || REAL_PREFIX.some((p) => k.startsWith(p));
 

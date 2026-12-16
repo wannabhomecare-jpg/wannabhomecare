@@ -5,6 +5,8 @@ import { useState } from "react";
 import { useSaving } from "@/components/admin/useSaving";
 import { Copy, ExternalLink, Play } from "@/components/icons";
 import { InstagramGlyph } from "@/components/icons/BrandLogos";
+import type { AutoSync } from "@/lib/cron/run";
+import { autoSyncText } from "./auto-sync-text";
 import type { AttemptLine } from "@/lib/instagram/attempts";
 import type { AdminState } from "@/lib/instagram/service";
 import { formatDateTimeYMDHM } from "@/lib/time";
@@ -42,6 +44,8 @@ const ERROR_KIND: Record<string, string> = {
   network: "메타에 연결하지 못했습니다",
   invalid: "메타 응답이 다릅니다",
   key: "암호화 열쇠가 맞지 않습니다",
+  run: "가져오는 중 오류가 났습니다",
+  check: "연결 상태 확인만 못 했습니다(가져오기는 됐습니다)",
 };
 
 /** 'token:190/463' → '접근 권한이 끝났습니다(메타 코드 190/463)' */
@@ -87,7 +91,7 @@ function Attempts({ attempts }: { attempts: AttemptsView }) {
   );
 }
 
-export function InstagramPanel({ initial, attempts }: { initial: AdminState; attempts: AttemptsView }) {
+export function InstagramPanel({ initial, attempts, auto }: { initial: AdminState; attempts: AttemptsView; auto: AutoSync | null }) {
   const [state, setState] = useState<AdminState>(initial);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [refreshing, runRefresh] = useSaving();
@@ -171,6 +175,10 @@ export function InstagramPanel({ initial, attempts }: { initial: AdminState; att
             <dt className="text-slate-600">마지막으로 가져온 때</dt>
             <dd className="text-slate-900" data-instagram-synced>
               {state.syncedAt ? formatDateTimeYMDHM(state.syncedAt) : "아직 없음"}
+            </dd>
+            <dt className="text-slate-600">마지막 자동 가져오기</dt>
+            <dd className={auto && !auto.ok ? "font-bold text-live" : "text-slate-900"} data-instagram-auto={auto?.result ?? "none"}>
+              {auto ? `${formatDateTimeYMDHM(auto.at)} · ${autoSyncText(auto.result, auto.ok)}` : "아직 기록이 없습니다(매일 오전 9시대에 합니다)"}
             </dd>
             {state.expiresAt && (
               <>
