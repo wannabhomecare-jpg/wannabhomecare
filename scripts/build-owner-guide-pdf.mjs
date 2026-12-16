@@ -1,18 +1,30 @@
 #!/usr/bin/env node
 /**
- * 대표님용 관리자 안내서 PDF 만들기(Phase 4i).
- * docs/handover/owner-guide.md 를 통째로 HTML 로 바꿔 Chromium 으로 A4 세로 PDF 로 인쇄한다.
+ * 대표님용 안내서 PDF 만들기(Phase 4i 관리자 사용 안내, Phase 7a 계정 · 로그인 안내).
+ * docs/handover/ 의 마크다운을 통째로 HTML 로 바꿔 Chromium 으로 A4 세로 PDF 로 인쇄한다.
  * 글꼴은 한글 전체가 든 오픈 라이선스 Noto Sans CJK KR(OFL)을 쓰고, 인쇄할 때 PDF 에 넣는다(embedded).
- * 사용: node scripts/build-owner-guide-pdf.mjs
+ * 사용: node scripts/build-owner-guide-pdf.mjs [owner|account]   (기본 owner)
  */
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
 
+const DOCS = {
+  owner: { md: "owner-guide.md", pdf: "워너비홈케어-관리자-사용-안내.pdf", title: "워너비홈케어 관리자 사용 안내" },
+  // 계정 안내는 2쪽 안: 표가 쪽을 넘어가도 되게(줄은 끊지 않음) 하고 칸 너비를 정한다
+  account: {
+    md: "account-guide.md", pdf: "워너비홈케어-계정-안내.pdf", title: "워너비홈케어 계정 · 로그인 안내",
+    css: "table { break-inside: auto; table-layout: fixed; } tr { break-inside: avoid; } th:nth-child(1) { width: 26%; } th:nth-child(2) { width: 28%; } th:nth-child(3) { width: 22%; } th:nth-child(4) { width: 24%; } td code { overflow-wrap: anywhere; }",
+  },
+};
+const which = process.argv[2] ?? "owner";
+const doc = DOCS[which];
+if (!doc) throw new Error(`알 수 없는 문서: ${which} (owner | account)`);
+
 const root = path.resolve(import.meta.dirname, "..");
-const MD = path.join(root, "docs/handover/owner-guide.md");
-const OUT = path.join(root, "docs/handover/워너비홈케어-관리자-사용-안내.pdf");
+const MD = path.join(root, "docs/handover", doc.md);
+const OUT = path.join(root, "docs/handover", doc.pdf);
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 function inline(s) {
@@ -91,7 +103,7 @@ a { color: #356BA7; }
 `;
 
 const dir = mkdtempSync(path.join(tmpdir(), "owner-guide-"));
-const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>워너비홈케어 관리자 사용 안내</title><base href="file://${path.join(root, "docs/handover")}/"><style>${CSS}</style></head><body>${toHtml(readFileSync(MD, "utf8"))}</body></html>`;
+const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${doc.title}</title><base href="file://${path.join(root, "docs/handover")}/"><style>${CSS}${doc.css ?? ""}</style></head><body>${toHtml(readFileSync(MD, "utf8"))}</body></html>`;
 const file = path.join(dir, "guide.html");
 writeFileSync(file, html);
 const browser = await chromium.launch();
@@ -101,7 +113,7 @@ try {
   await page.evaluate(() => Promise.all([...document.images].map((im) => (im.complete ? 0 : new Promise((r) => (im.onload = im.onerror = r))))));
   await page.pdf({ path: OUT, format: "A4", printBackground: true, preferCSSPageSize: true, displayHeaderFooter: true,
     headerTemplate: "<span></span>",
-    footerTemplate: '<div style="font-size:8px;width:100%;text-align:center;color:#667">워너비홈케어 관리자 사용 안내 · <span class="pageNumber"></span> / <span class="totalPages"></span></div>' });
+    footerTemplate: `<div style="font-size:8px;width:100%;text-align:center;color:#667">${doc.title} · <span class="pageNumber"></span> / <span class="totalPages"></span></div>` });
   console.log("PDF:", path.relative(root, OUT));
 } finally {
   await browser.close();
