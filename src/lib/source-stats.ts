@@ -68,3 +68,17 @@ export function summarizeFunnel(rows: SourceStatRow[], from: string, to: string)
   const first = byStep.get("service") ?? 0;
   return { steps, submitted, first, enough: first >= FUNNEL_MIN };
 }
+
+/**
+ * '실제 문의 아님'(Phase 7c): 이 기간에 '어디서 오셨나'로 센 접수(stat_day) 가운데 실제 문의 아님으로 표시한 수를 견적 접수에서 뺀다.
+ * 들어온 곳은 견적 줄에 남기지 않아(Phase 4c) 들어온 곳마다 빼지 못한다 — 표에는 '실제 문의 아님' 한 줄로 따로 뺀다.
+ */
+export function withoutNotReal(funnel: Funnel, notReal: number): Funnel {
+  const n = Number.isInteger(notReal) && notReal > 0 ? notReal : 0;
+  return { ...funnel, submitted: Math.max(0, funnel.submitted - n) };
+}
+
+/** 표 아래 '실제 문의 아님' 줄의 견적 접수 칸 글자 */
+export function notRealCell(n: number): string {
+  return `-${n.toLocaleString("ko-KR")}`;
+}

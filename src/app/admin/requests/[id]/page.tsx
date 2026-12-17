@@ -17,6 +17,8 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { RequestStatusSelect } from "@/components/admin/RequestStatusSelect";
 import { BoardVisibilityToggle } from "@/components/admin/BoardVisibilityToggle";
 import { TestBadge } from "@/components/admin/TestBadge";
+import { NotRealBadge } from "@/components/admin/NotRealBadge";
+import { NotRealToggle } from "@/components/admin/NotRealToggle";
 import { isTestPhone } from "@/lib/quote";
 import { AdminMemoField } from "@/components/admin/AdminMemoField";
 import { ConfirmButton } from "@/components/admin/ConfirmButton";
@@ -74,6 +76,12 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
               시험 번호(010-0000-0000)로 들어온 접수입니다. 홈페이지 목록 · 통계 · 알림에서 빠집니다.
             </p>
           )}
+          {row.not_real && (
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-700" data-not-real-note>
+              <NotRealBadge />
+              홈페이지 숫자 · 목록 · 대시보드 숫자에서 빠집니다.
+            </p>
+          )}
           <p className="mt-1 text-sm text-slate-600">
             접수 {created.toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })} ({formatScrollTime(created)})
           </p>
@@ -124,8 +132,14 @@ export default async function AdminRequestDetailPage({ params }: { params: Promi
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-xs font-semibold text-slate-600">공개 목록 노출(가린 이름 · 시/구)</p>
           <div className="mt-2">
-            <BoardVisibilityToggle id={row.id} initial={row.visible_on_board} test={isTestPhone(row.phone)} />
+            <BoardVisibilityToggle id={row.id} initial={row.visible_on_board} test={isTestPhone(row.phone)} notReal={row.not_real} />
           </div>
+          {!isTestPhone(row.phone) && (
+            <div className="mt-4 border-t border-slate-100 pt-3" data-not-real-card>
+              <NotRealToggle id={row.id} initial={row.not_real} />
+              <p className="mt-2 text-xs text-slate-600">장난 · 잘못 누른 접수처럼 실제 문의가 아니면 켜 주세요. 홈페이지 숫자 · 목록 · 대시보드 숫자에서 빠집니다. 견적은 지우지 않습니다.</p>
+            </div>
+          )}
         </div>
       </section>
 

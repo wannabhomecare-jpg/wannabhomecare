@@ -1,8 +1,8 @@
 /**
  * 최근 견적 접수 현황(메인 첫 화면 오른쪽 목록)을 읽는 도우미(읽기만 한다).
  *
- * Phase 4j: 목록은 실제 접수(홈페이지 접수 + 직접 넣은 실제 문의)만 보인다 — 만든 줄 · 상태 자동 넘김 · 1초 타이머가 없다.
- * 줄이 하나도 없으면 목록 상자 대신 견적 시작 카드(FREE QUOTE)가 보인다.
+ * Phase 4j: 목록은 실제 접수만 보인다 — 만든 줄 · 상태 자동 넘김 · 1초 타이머가 없다.
+ * Phase 7c: 가장 새 실제 접수가 48시간 안이면 목록 + 숫자 한 줄, 아니면 숫자 카드, 홈페이지 견적이 0건이거나 스위치를 끄면 견적 시작 카드(FREE QUOTE).
  */
 export const ROW_SEL = "[data-row-id]";
 /** 실제 줄의 시각 글자: 방금 · N분 전 · N시간 전 · 어제 · N일 전 */
@@ -32,8 +32,18 @@ export async function readBoard(page) {
         };
       });
       const head = aside.querySelector("[data-board-head]");
+      const num = (sel, attr) => {
+        const el = aside.querySelector(sel);
+        return el ? Number(el.getAttribute(attr)) : null;
+      };
       return {
         rows,
+        // Phase 7c: 'list'(목록 + 숫자 한 줄) · 'count'(숫자 카드) · 'start'(견적 시작 카드) · null(스위치를 꺼서 부품이 없음)
+        mode: aside.querySelector("[data-board-mode]")?.getAttribute("data-board-mode") ?? null,
+        count: num("[data-board-count]", "data-board-count"),
+        countText: aside.querySelector("[data-board-count-text]")?.textContent.replace(/\s+/g, " ").trim() ?? "",
+        total: num("[data-board-total]", "data-board-total"),
+        totalText: aside.querySelector("[data-board-total]")?.textContent.replace(/\s+/g, " ").trim() ?? "",
         head: head?.getAttribute("data-board-head") ?? null,
         headText: head?.innerText.replace(/\s+/g, " ").trim() ?? "",
         label: aside.querySelector('[role="list"][aria-label]')?.getAttribute("aria-label") ?? null,

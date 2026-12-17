@@ -134,7 +134,10 @@ try {
     const { data: onView } = await sb.from("quote_request_board").select("id").eq("id", testRow.id);
     assert.equal(onView.length, 0, "공개 목록 뷰에 있음");
     const board = await (await fetch(`${BASE}/api/board?t=${Date.now()}`, { cache: "no-store" })).json();
-    assert.ok(!board.some((b) => b.id === testRow.id), "격리 목록(/api/board)에 있음");
+    assert.ok(!board.rows.some((b) => b.id === testRow.id), "격리 목록(/api/board)에 있음");
+    // Phase 7c: 시험 번호 접수는 숫자에도 없다(격리 서버의 숫자는 격리 시험 번호 접수만 센다)
+    const { count: e2eCount } = await sb.from("quote_requests").select("id", { count: "exact", head: true }).eq("phone", E2E_PHONE).eq("not_real", false);
+    assert.equal(board.total, e2eCount, `숫자 ${board.total} · 격리 시험 접수 ${e2eCount}`);
     assert.equal(await alertCount(), alerts0, "알림이 기록됨");
     assert.equal(await submitStats(), stats0, "'어디서 오셨나' 견적 접수 숫자가 오름");
     assert.ok(testRow.sync_attempts === 0 && !testRow.notified_at && !testRow.sheet_synced_at && !testRow.push_sent_at, "메일 · 시트 · 알림 기록이 있음");

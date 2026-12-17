@@ -105,6 +105,29 @@ export async function toggleBoardVisibility(
   return { ok: true };
 }
 
+/**
+ * '실제 문의 아님' 표시(Phase 7c). 켜면 홈페이지 숫자 · 공개 목록 · 대시보드 숫자 · '어디서 오셨나' · '견적 문의 어디까지 가나'에서 빠진다.
+ * 끄면 다시 들어간다. 견적 줄은 지우지 않는다. 시트 · 메일 · 알림에 이미 나간 것은 그대로 둔다.
+ */
+export async function toggleNotReal(id: string, notReal: boolean): Promise<ActionResult> {
+  await assertAdmin();
+  if (!idSchema.safeParse(id).success) return { ok: false, error: "잘못된 ID" };
+  if (typeof notReal !== "boolean") return { ok: false, error: "잘못된 값" };
+
+  const supabase = createSupabaseAdminClient();
+  const { data: row, error: readError } = await supabase.from("quote_requests").select("phone").eq("id", id).maybeSingle();
+  if (readError || !row) return { ok: false, error: "견적을 찾지 못했습니다" };
+  // 시험 번호(010-0000-0000)의 접수는 이미 숫자 · 목록 · 통계에서 빠진다(Phase 4h)
+  if (isTestPhone(row.phone)) return { ok: false, error: "시험 접수는 이미 숫자 · 목록에서 빠집니다" };
+  const { error } = await supabase.from("quote_requests").update({ not_real: notReal }).eq("id", id);
+  if (error) {
+    console.error("[admin/requests] not real:", error.message);
+    return { ok: false, error: "저장하지 못했습니다" };
+  }
+  revalidateAll(id);
+  return { ok: true };
+}
+
 export async function deleteRequest(id: string): Promise<ActionResult> {
   await assertAdmin();
   if (!idSchema.safeParse(id).success) return { ok: false, error: "잘못된 ID" };

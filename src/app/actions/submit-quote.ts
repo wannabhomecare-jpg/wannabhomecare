@@ -95,6 +95,21 @@ export async function submitQuote(_prev: SubmitQuoteState, formData: FormData): 
 
   // 시험 번호(Phase 4h): 저장은 하되 공개 목록 · 통계 · 휴대폰 알림 · 메일 · 시트에서 뺀다. 메타 Lead 는 브라우저가 그대로 보낸다
   const testRow = isTestPhone(p.phone);
+  // 들어온 곳별 '견적 접수' 숫자(Phase 4c 3단계). 폼이 보낸 묶음 이름 하나만 쓰고, 견적 요청 행에는 넣지 않는다.
+  // 세지 않는 조건은 방문 통계(/api/visit)와 같다: 단계 · Origin · 봇 · 관리자 쿠키. 격리 서버는 시험 날짜에만 센다. 시험 번호는 세지 않는다.
+  // 센 날(stat_day)만 견적 줄에 남긴다(Phase 7c) — '실제 문의 아님'을 켜면 그 날의 접수 수에서 뺀다. 들어온 곳은 남기지 않는다.
+  const source = normalizeSource(formData.get("src"));
+  const isolated = !!contentNamespace();
+  const skip = visitSkipReason({
+    isolated,
+    requestOrigin: isolated ? `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host") ?? ""}` : null,
+    stage: process.env.NEXT_PUBLIC_SITE_STAGE,
+    siteUrl: process.env.NEXT_PUBLIC_SITE_URL,
+    origin: h.get("origin"),
+    userAgent: h.get("user-agent"),
+    hasAdminCookie: new RegExp(`(?:^|;\\s*)${COOKIE_NAME}=`).test(h.get("cookie") ?? ""),
+  });
+  const statDay = !testRow && !skip ? statsDay(isolated) : null;
   const row: QuoteRequestInsert = {
     service: p.service,
     clean_type: p.cleanType ?? null,
@@ -119,6 +134,7 @@ export async function submitQuote(_prev: SubmitQuoteState, formData: FormData): 
     message: p.message || null,
     image_paths: paths,
     consent_at: new Date().toISOString(),
+    stat_day: statDay,
     // 격리된 로컬 e2e 서버의 접수와 시험 번호(010-0000-0000)의 접수는 공개 목록에 보이지 않게(Phase 4h)
     ...(contentNamespace() || testRow ? { visible_on_board: false } : {}),
   };
@@ -152,21 +168,9 @@ export async function submitQuote(_prev: SubmitQuoteState, formData: FormData): 
     }
   });
 
-  // 들어온 곳별 '견적 접수' 숫자(Phase 4c 3단계). 폼이 보낸 묶음 이름 하나만 쓰고, 견적 요청 행에는 넣지 않는다.
-  // 세지 않는 조건은 방문 통계(/api/visit)와 같다: 단계 · Origin · 봇 · 관리자 쿠키. 격리 서버는 시험 날짜에만 센다.
-  const source = normalizeSource(formData.get("src"));
-  const isolated = !!contentNamespace();
-  const skip = visitSkipReason({
-    isolated,
-    requestOrigin: isolated ? `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host") ?? ""}` : null,
-    stage: process.env.NEXT_PUBLIC_SITE_STAGE,
-    siteUrl: process.env.NEXT_PUBLIC_SITE_URL,
-    origin: h.get("origin"),
-    userAgent: h.get("user-agent"),
-    hasAdminCookie: new RegExp(`(?:^|;\\s*)${COOKIE_NAME}=`).test(h.get("cookie") ?? ""),
-  });
-  if (!skip) {
-    const day = statsDay(isolated);
+  // 들어온 곳별 '견적 접수' 숫자(Phase 4c 3단계) — 세는지 · 어느 날로 세는지는 저장 전에 정했다(statDay)
+  if (statDay) {
+    const day = statDay;
     after(async () => {
       try {
         await supabase.rpc("bump_source_stat", { day, source, kind: "submit" });

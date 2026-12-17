@@ -12,7 +12,7 @@ export const MAX_ATTEMPTS = 10;
 
 export type ChannelResult = "done" | "already" | "skipped" | "failed" | "busy";
 
-export type SyncRow = Omit<QuoteRequest, "updated_at" | "masked_name" | "admin_memo">;
+export type SyncRow = Omit<QuoteRequest, "updated_at" | "masked_name" | "admin_memo" | "not_real" | "stat_day">;
 
 export type SyncPatch = {
   sheet_synced_at?: string;

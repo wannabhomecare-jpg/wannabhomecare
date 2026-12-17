@@ -23,6 +23,8 @@ import { formatDateYMD } from "@/lib/time";
 import { isTestPhone, serviceAreaLine, TEST_QUOTE_PHONE } from "@/lib/quote";
 import { DetailLink, RequestSummary } from "@/components/admin/RequestSummary";
 import { TestBadge } from "@/components/admin/TestBadge";
+import { NotRealBadge } from "@/components/admin/NotRealBadge";
+import { NotRealToggle } from "@/components/admin/NotRealToggle";
 import { STATUS_ORDER, type RequestStatus } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -59,7 +61,7 @@ export default async function AdminRequestsPage({
   const supabase = createSupabaseAdminClient();
   let query = supabase
     .from("quote_requests")
-    .select("id, customer_name, phone, sido, sigungu, service, clean_type, area, preferred_date, status, visible_on_board, extra_services, aircon_units, image_paths, message, created_at, sheet_synced_at, notified_at, sync_attempts, last_sync_error, push_sent_at")
+    .select("id, customer_name, phone, sido, sigungu, service, clean_type, area, preferred_date, status, visible_on_board, not_real, extra_services, aircon_units, image_paths, message, created_at, sheet_synced_at, notified_at, sync_attempts, last_sync_error, push_sent_at")
     .order("created_at", { ascending: order === "oldest" })
     .limit(PER_PAGE);
   query = testOnly ? query.eq("phone", TEST_QUOTE_PHONE) : query.neq("phone", TEST_QUOTE_PHONE);
@@ -146,6 +148,11 @@ export default async function AdminRequestsPage({
                         <TestBadge />
                       </span>
                     )}
+                    {r.not_real && (
+                      <span className="ml-1.5">
+                        <NotRealBadge />
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-slate-700">{r.phone}</td>
                   <td className="px-4 py-3 text-slate-700">{r.sido} {r.sigungu}</td>
@@ -157,7 +164,10 @@ export default async function AdminRequestsPage({
                     <StatusBadge status={r.status as RequestStatus} />
                   </td>
                   <td className="px-4 py-3">
-                    <BoardVisibilityToggle id={r.id} initial={r.visible_on_board} test={isTestPhone(r.phone)} />
+                    <div className="flex flex-col items-start gap-1.5">
+                      <BoardVisibilityToggle id={r.id} initial={r.visible_on_board} test={isTestPhone(r.phone)} notReal={r.not_real} />
+                      <NotRealToggle id={r.id} initial={r.not_real} test={isTestPhone(r.phone)} />
+                    </div>
                   </td>
                   <td className="px-4 py-3">
                     <SyncCell r={r} sheets={!!cfg.sheets} mail={!!cfg.mail} push={push} />
@@ -189,6 +199,7 @@ export default async function AdminRequestsPage({
                   {r.customer_name}
                 </Link>
                 {isTestPhone(r.phone) && <TestBadge />}
+                {r.not_real && <NotRealBadge />}
                 <StatusBadge status={r.status as RequestStatus} />
               </div>
               <p className="mt-1 text-xs text-slate-600">
@@ -214,7 +225,10 @@ export default async function AdminRequestsPage({
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                 <SyncCell r={r} sheets={!!cfg.sheets} mail={!!cfg.mail} push={push} />
-                <BoardVisibilityToggle id={r.id} initial={r.visible_on_board} test={isTestPhone(r.phone)} />
+                <span className="flex flex-wrap items-center gap-2">
+                  <NotRealToggle id={r.id} initial={r.not_real} test={isTestPhone(r.phone)} />
+                  <BoardVisibilityToggle id={r.id} initial={r.visible_on_board} test={isTestPhone(r.phone)} notReal={r.not_real} />
+                </span>
               </div>
             </li>
           ))

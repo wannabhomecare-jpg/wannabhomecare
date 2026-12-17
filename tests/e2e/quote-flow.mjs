@@ -222,7 +222,11 @@ async function run() {
   assert.equal(onView.length, 0, "공개 목록 뷰에 시험 접수 없음");
   // 격리 서버의 /api/board 는 실제 접수 대신 시험 접수만 보여 준다(Phase 4e) — 실제 공개 목록(뷰)에는 위에서 0건을 확인했다.
   // 여기서는 시험 접수도 가린 이름 · 시/구 · 6개 열로만 나가는지 본다
-  const board = await (await fetch(`${BASE}/api/board`, { cache: "no-store" })).json();
+  // Phase 7c: /api/board 는 { rows, total } — 줄(가린 이름 · 시/구 · 6개 열)과 숫자 하나만
+  const api = await (await fetch(`${BASE}/api/board`, { cache: "no-store" })).json();
+  assert.deepEqual(Object.keys(api).sort(), ["rows", "total"]);
+  assert.ok(Number.isInteger(api.total), `숫자 ${api.total}`);
+  const board = api.rows;
   for (const b of board) assert.deepEqual(Object.keys(b).sort(), ["created_at", "id", "masked_name", "region", "service_label", "status"]);
   const mine = board.filter((b) => ids.includes(b.id));
   assert.ok(mine.every((b) => b.masked_name === "시○○" && !/시험/.test(JSON.stringify(b)) && !JSON.stringify(b).includes(TEST_PHONE)), "격리 목록에 이름 · 연락처가 그대로 나감");

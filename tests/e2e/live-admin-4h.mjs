@@ -1,7 +1,8 @@
 /**
  * Phase 4h 2 · 3단계 — 실제 주소 관리자 확인(읽기만). 로그인해서 화면을 열기만 한다: 저장 · 직접 넣기 · 숨김 바꾸기 없음.
  *  - 견적 신청: 기본 목록에 '시험' 줄 0 · [시험 접수 보기 N건] · ?test=1 은 시험 줄만(모두 '시험' 표시 · 잠긴 '숨김(시험)')
- *  - 실시간 현황판: 줄 수 안내가 공개 목록 수와 맞다 · 직접 넣기 안내 문장 · 칸 · 실제 주소의 직접 넣기 줄 0
+ *  - 실시간 현황판(Phase 7c): 메인 안내 한 줄이 공개 숫자 · 모양과 같다 · '직접 넣기'는 입력 칸 없이 안내 한 줄
+ *  - 대시보드: 손님이 보는 숫자 = 공개 숫자
  * 실행: BASE_URL=https://wannabhomecare.com node --env-file=.env.local tests/e2e/live-admin-4h.mjs
  */
 import assert from "node:assert/strict";
@@ -11,7 +12,7 @@ const BASE = (process.env.BASE_URL || "https://wannabhomecare.com").replace(/\/$
 const PW = process.env.ADMIN_PASSWORD;
 const supa = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const GUIDE = "전화 · 카카오톡 등으로 실제로 받은 문의만 넣어 주세요. 홈페이지 목록에 실제 접수로 보입니다.";
+const RETIRED = "이제 홈페이지 목록에는 홈페이지로 들어온 실제 견적만 보입니다. 따로 넣지 않으셔도 됩니다.";
 if (!PW || !supa || !anon) {
   console.error("ADMIN_PASSWORD · 공개 Supabase 값이 필요합니다(값은 출력하지 않음)");
   process.exit(2);
@@ -27,15 +28,19 @@ async function check(name, fn) {
   }
 }
 
-// 공개 목록 수(공개 키 · 읽기만): 홈페이지 접수 · 직접 넣은 실제 문의, 최근 60일
-const since = new Date(Date.now() - 60 * 86400e3).toISOString();
-const count = async (view) => {
-  const r = await fetch(`${supa}/rest/v1/${view}?select=id&created_at=gte.${encodeURIComponent(since)}`, { headers: { apikey: anon } });
-  assert.ok(r.ok, `${view} ${r.status}`);
-  return (await r.json()).length;
+// 공개 값(공개 키 · 읽기만): 홈페이지 견적 수 · 7일 안 목록(최신순 8) — 메인의 모양을 정한다(Phase 7c)
+const publicState = async () => {
+  const since = new Date(Date.now() - 7 * 86400e3).toISOString();
+  const r = await fetch(`${supa}/rest/v1/quote_request_board?select=created_at&created_at=gte.${encodeURIComponent(since)}&order=created_at.desc&limit=8`, { headers: { apikey: anon } });
+  assert.ok(r.ok, `quote_request_board ${r.status}`);
+  const list = await r.json();
+  const c = await fetch(`${supa}/rest/v1/quote_request_count?select=total`, { headers: { apikey: anon } });
+  assert.ok(c.ok, `quote_request_count ${c.status}`);
+  const total = (await c.json())[0]?.total ?? 0;
+  const fresh = list[0] && Date.now() - Date.parse(list[0].created_at) <= 48 * 3600e3;
+  return { total, rows: list.length, mode: fresh ? "list" : total > 0 ? "count" : "start" };
 };
-const site = await count("quote_request_board");
-const manual = await count("board_manual_board");
+const pub = await publicState();
 
 const browser = await chromium.launch();
 try {
@@ -74,24 +79,32 @@ try {
     return `시험 줄 ${n} · '시험' ${n} · 잠긴 단추 ${n}`;
   });
 
-  await check("실시간 현황판: 줄 수 안내가 공개 목록과 같다 · 직접 넣기 안내 · 실제 주소의 직접 넣기 줄 0", async () => {
+  await check("실시간 현황판: 메인 안내 = 공개 숫자 · 모양 · '직접 넣기'는 입력 칸 없이 안내 한 줄", async () => {
     await page.goto(`${BASE}/admin/live-board`, { waitUntil: "load" });
-    const counts = (await page.locator("[data-board-real-counts]").innerText()).trim();
-    const real = site + manual;
-    const head = `실제 접수 ${real}건(홈페이지 ${site} · 직접 넣은 ${manual})`;
-    assert.ok(counts.startsWith(head), `'${counts}' · 기대 '${head}'`);
-    // 메인이 지금 보이는 줄(최신순 최대 8): 홈페이지 접수 + 직접 넣은 실제 문의만. 만든 줄(티커)은 없다
-    const shown = Math.min(real, 8);
-    const shownLine = page.locator("[data-board-counts]");
-    const [ss, sm] = (await shownLine.getAttribute("data-board-counts")).split("/").map(Number);
-    assert.equal(ss + sm, shown, `보이는 줄 ${ss}+${sm} · 기대 ${shown}`);
-    const shownText = (await shownLine.innerText()).replace(/\s+/g, " ").trim();
-    assert.ok(shown === 0 ? shownText.startsWith("지금 보이는 줄이 없습니다") : shownText.startsWith(`지금 보이는 줄 ${shown}개(홈페이지 접수 ${ss} · 직접 넣은 ${sm})`), shownText);
+    const line = page.locator("[data-board-shown]");
+    const mode = await line.getAttribute("data-board-shown");
+    const text = (await line.innerText()).replace(/\s+/g, " ").trim();
+    const want =
+      pub.mode === "count"
+        ? `48시간 안 접수가 없어 메인에는 숫자 카드만 보입니다(${pub.total}건)`
+        : pub.mode === "list"
+          ? `메인에 목록 ${pub.rows}줄과 숫자(${pub.total}건)가 보입니다`
+          : "홈페이지 견적이 아직 없어 메인에는 견적 시작 카드가 보입니다";
+    // 스위치를 꺼 두었으면 'off'
+    assert.ok(mode === "off" || (mode === pub.mode && text === want), `'${text}' · 기대 '${want}'`);
+    assert.equal((await page.locator("[data-manual-retired]").innerText()).trim(), RETIRED);
+    assert.equal(await page.locator("#manual").locator("input, select, textarea, button").count(), 0, "직접 넣기 칸이 남음");
     assert.equal(await page.locator("[data-board-demo-link]").count(), 0, "시연 화면 링크가 남음");
-    await page.locator("[data-manual-guide]").getByText(GUIDE, { exact: true }).waitFor();
-    assert.equal(await page.locator("[data-manual-row]").count(), manual, "직접 넣기 줄 수");
-    const fields = await page.locator("[data-manual-form]").evaluate((f) => [...f.querySelectorAll("input, select, textarea")].length);
-    return `'${counts}' · '${shownText}' · 직접 넣기 줄 ${manual} · 입력 칸 ${fields}`;
+    return `'${text}' · 직접 넣기 안내 한 줄 · 입력 칸 0`;
+  });
+
+  await check("대시보드: 손님이 보는 숫자 = 공개 숫자", async () => {
+    await page.goto(`${BASE}/admin`, { waitUntil: "load" });
+    const el = page.locator('[data-dash="public-total"]');
+    const n = Number(await el.getAttribute("data-public-total"));
+    const now = await publicState();
+    assert.ok([pub.total, now.total].includes(n), `대시보드 ${n} · 공개 숫자 ${now.total}`);
+    return (await el.innerText()).replace(/\s+/g, " ").trim();
   });
 
   await check("화면 오류 0", async () => {
@@ -102,5 +115,5 @@ try {
 } finally {
   await browser.close();
 }
-console.log(`\n관리자 시험 번호 · 직접 넣기(실제 주소 읽기만 · ${BASE})\n| 무엇을 | 결과 | 값 |\n| --- | --- | --- |\n${rows.join("\n")}`);
+console.log(`\n관리자 시험 번호 · 견적 현황(실제 주소 읽기만 · ${BASE})\n| 무엇을 | 결과 | 값 |\n| --- | --- | --- |\n${rows.join("\n")}`);
 process.exit(failed ? 1 : 0);

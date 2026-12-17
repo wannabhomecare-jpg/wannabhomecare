@@ -1,7 +1,7 @@
 import { CopyTextButton } from "@/components/admin/CopyTextButton";
 import { contentNamespace } from "@/lib/content-ns";
 import { LIVE_SITE_URL, SOURCE_LABEL, TRACKING_LINKS, trackingUrl } from "@/lib/source";
-import { AREA_NOTE, FUNNEL_MIN, SOURCE_COLUMNS, summarizeFunnel, summarizeSources, type SourceStatRow } from "@/lib/source-stats";
+import { AREA_NOTE, FUNNEL_MIN, notRealCell, SOURCE_COLUMNS, summarizeFunnel, summarizeSources, withoutNotReal, type SourceStatRow } from "@/lib/source-stats";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { STAT_RANGES, rangeDays, statsDay, type StatRange } from "@/lib/visit-stats";
 
@@ -29,6 +29,18 @@ async function readSourceStats(from: string, to: string): Promise<SourceStatRow[
   return out;
 }
 
+/** 이 기간에 '어디서 오셨나'로 센 접수(stat_day) 가운데 '실제 문의 아님'으로 표시한 수(Phase 7c) */
+async function readNotReal(from: string, to: string): Promise<number> {
+  const { count, error } = await createSupabaseAdminClient()
+    .from("quote_requests")
+    .select("id", { count: "exact", head: true })
+    .eq("not_real", true)
+    .gte("stat_day", from)
+    .lte("stat_day", to);
+  if (error) console.warn("[source-stats] not real:", error.message);
+  return count ?? 0;
+}
+
 /**
  * 대시보드 '어디서 오셨나'(Phase 4c 3단계, 서버). 방문 통계와 같은 기간(?range=)을 쓴다.
  * 1) 묶음별 방문 · 전화 · 카톡 · 견적 버튼 · 견적 접수  2) 견적 문의 어디까지 가나  3) 정확히 세는 주소
@@ -37,9 +49,10 @@ async function readSourceStats(from: string, to: string): Promise<SourceStatRow[
 export async function SourceStatsCard({ range }: { range: StatRange }) {
   const today = statsDay(!!contentNamespace());
   const { from, to } = rangeDays(range, today);
-  const rows = await readSourceStats(from, to);
+  const [rows, notReal] = await Promise.all([readSourceStats(from, to), readNotReal(from, to)]);
   const lines = summarizeSources(rows, from, to);
-  const funnel = summarizeFunnel(rows, from, to);
+  // '실제 문의 아님'으로 표시한 견적은 견적 접수에서 뺀다(Phase 7c)
+  const funnel = withoutNotReal(summarizeFunnel(rows, from, to), notReal);
   const period = from === to ? from : `${from} ~ ${to}`;
   const maxFunnel = Math.max(1, funnel.first, ...funnel.steps.map((s) => s.count), funnel.submitted);
 
@@ -89,8 +102,25 @@ export async function SourceStatsCard({ range }: { range: StatRange }) {
                     ))}
                   </tr>
                 ))}
+                {notReal > 0 && (
+                  <tr data-source-row="not_real">
+                    <th scope="row" className="py-2 pr-2 text-left font-bold text-slate-600 sm:pr-3">
+                      실제 문의 아님
+                    </th>
+                    {SOURCE_COLUMNS.map((c) => (
+                      <td key={c.kind} className="px-1 py-2 text-right tabular-nums text-slate-600 sm:px-2" data-col={c.kind}>
+                        {c.kind === "submit" ? notRealCell(notReal) : ""}
+                      </td>
+                    ))}
+                  </tr>
+                )}
               </tbody>
             </table>
+            {notReal > 0 && (
+              <p className="mt-2 text-xs text-slate-600" data-source-not-real-note>
+                &lsquo;실제 문의 아님&rsquo;으로 표시한 견적 {notReal.toLocaleString("ko-KR")}건을 견적 접수에서 뺍니다. 들어온 곳은 견적마다 남기지 않아 따로 한 줄로 뺍니다.
+              </p>
+            )}
           </div>
         )}
       </section>

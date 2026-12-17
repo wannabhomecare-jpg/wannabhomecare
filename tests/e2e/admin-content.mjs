@@ -197,7 +197,7 @@ if (!PW || !service) {
       return `메뉴 ${expected} → 되돌림 ${before.join(",")}`;
     });
 
-    await check("실시간 목록 끄기 → 메인에 견적 시작 카드 → 다시 켜기(만든 줄 없음)", async () => {
+    await check("실시간 목록 끄기 → 메인에 견적 시작 카드(숫자 · 목록 없음) → 다시 켜기(만든 줄 없음)", async () => {
       await page.goto(`${BASE}/admin/live-board`, { waitUntil: "networkidle" });
       step("왼쪽 메뉴 '고객 관리 › 실시간 현황판'");
       if (SHOTS) await shot(page, "admin-live-board");
@@ -219,26 +219,27 @@ if (!PW || !service) {
         const state = {
           rows: await aside.locator("[data-row-id]").count(),
           start: await aside.getByText("FREE QUOTE").count(),
+          // Phase 7c: 48시간 안 접수가 없으면 숫자 카드
+          count: await aside.locator("[data-board-count]").count(),
         };
         await p.close();
         return state;
       };
       await until(async () => {
         const h = await home();
-        return h.rows === 0 && h.start > 0;
+        return h.rows === 0 && h.count === 0 && h.start > 0;
       });
       await sw.click();
       step("다시 눌러 켜기");
       await until(async () => (await readKey("live_board"))?.enabled === true);
-      // Phase 4j: 켜면 실제 줄만 보인다(만든 줄 없음). 격리 서버의 목록은 E2E_PHONE 시험 접수 · 시험 직접 넣기 줄만 읽는다(src/lib/board.ts).
-      // 보일 줄이 하나도 없으면 목록 상자 대신 견적 시작 카드(빈 상자 · 채우기 줄 없음)
+      // Phase 7c: 켜면 실제 줄 · 실제 숫자만(만든 줄 없음). 격리 서버는 E2E_PHONE 시험 접수만 읽는다(src/lib/board.ts).
+      // 48시간 안 접수가 있으면 목록 + 숫자, 없으면 숫자 카드, 홈페이지 견적이 0건이면 견적 시작 카드(빈 상자 · 채우기 줄 없음)
       const n = await until(async () => {
         const h = await home();
-        return h.rows > 0 || h.start > 0 ? h : false;
+        return h.rows > 0 || h.start > 0 || h.count > 0 ? h : false;
       });
       assert.ok(n.rows <= 8, `목록 ${n.rows}줄`);
-      assert.ok(n.rows > 0 || n.start > 0, "줄도 시작 카드도 없음(빈 상자)");
-      return `끔 → 목록 0줄 · 견적 시작 카드 · 켬 → ${n.rows}줄(보일 실제 줄이 없으면 견적 시작 카드 ${n.start})`;
+      return `끔 → 목록 0줄 · 숫자 카드 0 · 견적 시작 카드 · 켬 → 목록 ${n.rows}줄 · 숫자 카드 ${n.count} · 견적 시작 카드 ${n.start}`;
     });
 
     await check(

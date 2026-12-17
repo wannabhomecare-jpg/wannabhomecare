@@ -70,35 +70,50 @@ test("공개 목록 뷰에는 가린 이름·시/구·서비스·상태·시각�
   }
 });
 
-test("직접 넣기(board_manual_entries): 공개 키로 표를 읽거나 넣을 수 없고, 공개 뷰는 6개 열 · 시험 줄은 뷰에 없다(Phase 4h)", { skip }, async () => {
+test("직접 넣기(board_manual_entries): 공개 키로 표도 뷰도 읽거나 넣을 수 없다(Phase 4h · 7c)", { skip }, async () => {
   const exists = await admin.from("board_manual_entries").select("id").limit(1);
   assert.equal(exists.error, null, "표가 있어야 한다(마이그레이션 20261207000003)");
   const read = await anon.from("board_manual_entries").select("id, channel, surname").limit(1);
   assert.ok(read.error || (read.data ?? []).length === 0, "공개 키로 읽히면 안 된다");
   const ins = await anon.from("board_manual_entries").insert({ service: "grout", sido: "서울", sigungu: "중구", surname: "시", received_at: new Date().toISOString(), status: "pending", channel: "phone" });
   assert.ok(ins.error, "공개 키로 넣을 수 없어야 한다");
-  // 사이트가 열린 뒤라 넣는 줄은 시험 표시(is_test)로만 — 공개 뷰에 나오지 않는다
-  const { data: row, error } = await admin
-    .from("board_manual_entries")
-    .insert({ is_test: true, service: "grout", sido: "서울", sigungu: "중구", surname: "시", received_at: new Date().toISOString(), status: "pending", channel: "kakao" })
-    .select("id")
-    .single();
+  // Phase 7c: 직접 넣은 줄은 공개 화면에 보이지 않는다 — 공개 뷰도 공개 키로 읽을 수 없다(마이그레이션 20261217000001)
+  const view = await anon.from("board_manual_board").select("id").limit(1);
+  assert.ok(view.error, `공개 키로 직접 넣은 줄 뷰가 읽힘 (data=${JSON.stringify(view.data)})`);
+});
+
+test("홈페이지 견적 수 뷰(quote_request_count): 공개 키로 숫자 하나만 · 시험 번호 줄은 세지 않는다(Phase 7c)", { skip }, async () => {
+  const read = async () => {
+    const r = await anon.from("quote_request_count").select("*");
+    assert.ifError(r.error);
+    assert.equal(r.data.length, 1, "줄 하나");
+    assert.deepEqual(Object.keys(r.data[0]), ["total"], "열 하나(total)");
+    assert.ok(Number.isInteger(r.data[0].total) && r.data[0].total >= 0, `숫자: ${r.data[0].total}`);
+    return r.data[0].total;
+  };
+  for (const col of ["id", "phone", "customer_name", "created_at", "not_real"]) {
+    const r = await anon.from("quote_request_count").select(col).limit(1);
+    assert.ok(r.error, `숫자 뷰에 ${col} 열이 있음`);
+  }
+  // 같은 규칙을 서버 키로 센 수(시험 번호 2개 · 실제 문의 아님 제외)와 같아야 한다
+  const expected = async () =>
+    (await admin.from("quote_requests").select("id", { count: "exact", head: true }).eq("not_real", false).not("phone", "in", '("010-0000-0000","010-0000-0001")')).count;
+  // 사이트가 열린 뒤라 넣는 줄은 시험 번호로만 넣는다 — 실제 주소의 숫자는 바뀌지 않는다(이 번호는 세지 않는다)
+  const { data: row, error } = await admin.from("quote_requests").insert({ ...sample, consent_at: new Date().toISOString() }).select("id").single();
   assert.ifError(error);
   try {
-    const onView = await anon.from("board_manual_board").select("id").eq("id", row.id);
-    assert.ifError(onView.error);
-    assert.equal(onView.data.length, 0, "시험 줄이 공개 뷰에 있음");
+    const { count } = await admin.from("quote_requests").select("id", { count: "exact", head: true }).eq("id", row.id);
+    assert.equal(count, 1, "시험 줄이 들어가지 않음");
+    // 그사이 실제 접수가 들어오면 한 번 더 읽는다
+    let view = await read();
+    let want = await expected();
+    if (view !== want) [view, want] = [await read(), await expected()];
+    assert.equal(view, want, `숫자 뷰 ${view} · 같은 규칙으로 센 수 ${want}`);
+    const { data: onView } = await anon.from("quote_request_board").select("id").eq("id", row.id);
+    assert.equal(onView.length, 0, "시험 번호 줄이 공개 목록 뷰에 있음");
   } finally {
-    await admin.from("board_manual_entries").delete().eq("id", row.id);
+    await admin.from("quote_requests").delete().eq("id", row.id);
   }
-  const six = await anon.from("board_manual_board").select("id, masked_name, region, service_label, status, created_at").limit(1);
-  assert.ifError(six.error);
-  for (const col of ["channel", "surname", "is_test", "sido", "sigungu", "received_at", "updated_at"]) {
-    const r = await anon.from("board_manual_board").select(col).limit(1);
-    assert.ok(r.error, `공개 뷰에 ${col} 열이 있음`);
-  }
-  const bad = await admin.from("board_manual_entries").insert({ is_test: true, service: "grout", sido: "서울", sigungu: "중구", surname: "시험", received_at: new Date().toISOString(), status: "pending", channel: "phone" });
-  assert.ok(bad.error, "성 두 글자가 들어감(표의 확인 규칙)");
 });
 
 test("요청 사진은 로그인 없이 열리지 않는다", { skip }, async () => {

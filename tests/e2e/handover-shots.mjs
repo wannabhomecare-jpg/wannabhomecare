@@ -1,6 +1,7 @@
 /**
  * Phase 4h 7단계 — 대표님 사용 안내(docs/handover/owner-guide.md)의 휴대폰 화면 캡처. 격리 서버에서만 찍는다.
- * - 시험 줄만 보인다: 시험 견적 1건(010-0000-0001 · 성함 '시험고객') · 직접 넣기 시험 줄 2건(is_test)을 만들고, 찍은 뒤 지운다.
+ * - 시험 줄만 보인다: 시험 견적 1건(010-0000-0001 · 성함 '시험고객')을 만들고, 찍은 뒤 지운다.
+ *   Phase 7c: '직접 넣기'를 내려 직접 넣기 시험 줄 · 05 캡처는 만들지 않는다. 06 은 숫자 · 목록 미리보기가 있는 실시간 현황판.
  * - 같은 DB 의 실제 견적 줄은 찍기 전에 화면에서 빼낸다(관리자 목록 · 대시보드 · 실시간 현황판의 줄). 남는 것은 시험 줄뿐이다.
  * - 실제 관리자와 같게 찍으려고 운영 단계로 빌드한 격리 서버에서 찍는다(미리보기 띠가 보이면 멈춘다).
  *   격리 서버는 운영 단계로 빌드해도 알림 · 시트 · 메일 · 메타 픽셀을 보내지 않는다(SITE_CONTENT_NS · SYNC_DISABLED).
@@ -39,7 +40,6 @@ const shots = [];
 
 const browser = await chromium.launch();
 let quoteId = null;
-const manualIds = [];
 try {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: "reduce", userAgent: UA, extraHTTPHeaders: XFF });
   await ctx.route("**/api/visit", (r) => r.fulfill({ status: 204, body: "" }));
@@ -83,18 +83,6 @@ try {
     if (!quoteId) await page.waitForTimeout(250);
   }
   assert.ok(quoteId, "시험 견적이 저장되지 않음");
-
-  // 2. 직접 넣기 시험 줄 2건(시험 표시)
-  const now = Date.now();
-  const { data: manual, error } = await sb
-    .from("board_manual_entries")
-    .insert([
-      { is_test: true, service: "aircon", sido: "서울", sigungu: "강동구", surname: "김", received_at: new Date(now - 2 * 3600e3).toISOString(), status: "quote", channel: "phone" },
-      { is_test: true, service: "grout", sido: "경기", sigungu: "성남시", surname: "박", received_at: new Date(now - 26 * 3600e3).toISOString(), status: "done", channel: "kakao" },
-    ])
-    .select("id");
-  assert.ifError(error);
-  manualIds.push(...manual.map((m) => m.id));
 
   await login(page, BASE, PW);
   const mine = new Set([quoteId]);
@@ -143,7 +131,6 @@ try {
   await shot("02-alerts", "/admin/alerts");
   await shot("03-requests", "/admin/requests");
   await shot("04-request-detail", `/admin/requests/${quoteId}`);
-  await shot("05-manual-entry", "/admin/live-board", "#manual");
   await shot("06-board-switch", "/admin/live-board");
   await shot("07-instagram", "/admin/instagram", null, { keepInstagramBanner: true });
   await shot("08-pixel", "/admin/pixel");
@@ -154,14 +141,12 @@ try {
   rows.push(`| 캡처 | 실패 | ${String(e?.message ?? e).split("\n")[0].slice(0, 300)} |`);
 } finally {
   await browser.close();
-  if (manualIds.length) await sb.from("board_manual_entries").delete().in("id", manualIds).eq("is_test", true);
   const q = ((await sb.from("quote_requests").select("id").eq("phone", E2E_PHONE).eq("customer_name", NAME)).data ?? []).filter((r) => !KEEP.has(r.id));
   if (q.length) await sb.from("quote_requests").delete().in("id", q.map((r) => r.id));
-  const leftManual = (await sb.from("board_manual_entries").select("id", { count: "exact", head: true }).eq("is_test", true)).count;
   const leftQuotes = await newTestQuoteCount(sb, KEEP);
-  const ok = leftManual === 0 && leftQuotes === 0;
+  const ok = leftQuotes === 0;
   if (!ok) failed = true;
-  rows.push(`| 정리: 시험 견적 · 직접 넣기 시험 줄 | ${ok ? "통과" : "실패"} | 지운 견적 ${q.length} · 지운 직접 넣기 ${manualIds.length} · 남은 시험 줄 ${leftManual} · 남은 시험 견적 ${leftQuotes} |`);
+  rows.push(`| 정리: 시험 견적 | ${ok ? "통과" : "실패"} | 지운 견적 ${q.length} · 남은 시험 견적 ${leftQuotes} |`);
   console.log(`\n사용 안내 캡처(${BASE})\n| 무엇을 | 결과 | 값 |\n| --- | --- | --- |\n${rows.join("\n")}`);
   process.exit(failed ? 1 : 0);
 }

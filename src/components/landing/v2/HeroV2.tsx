@@ -7,23 +7,17 @@ import { kakaoAria } from "@/lib/contact";
 import { ContactAction } from "@/components/common/ContactAction";
 import { BUSINESS } from "@/lib/business";
 import { IS_PREVIEW } from "@/lib/env";
-import { getRecentBoardItems } from "@/lib/board";
-import { BOARD_ROWS, planBoard } from "@/lib/live-board";
+import { getBoardData } from "@/lib/board";
 import { getHeroSlides, getLiveBoardSettings, getServices } from "@/lib/site-content";
 
 /**
- * 첫 화면: 한 줄 띠 → [히어로 6장 | 실시간 접수 목록 + 전화 카드 + 카카오 버튼]
+ * 첫 화면: 한 줄 띠 → [히어로 6장 | 견적 현황(숫자 카드 또는 목록 + 숫자) + 전화 카드 + 카카오 버튼]
+ * 견적 현황은 관리자 '실시간 목록 보이기'를 켰을 때만. 끄면 숫자 카드와 목록이 모두 숨고 견적 시작 카드만(Phase 7c).
  */
 export async function HeroV2() {
-  const [slides, settings, real, services] = await Promise.all([
-    getHeroSlides(),
-    getLiveBoardSettings(),
-    getRecentBoardItems(BOARD_ROWS),
-    getServices(),
-  ]);
+  const [slides, settings, board, services] = await Promise.all([getHeroSlides(), getLiveBoardSettings(), getBoardData(), getServices()]);
 
   const now = new Date();
-  const plan = planBoard({ enabled: settings.enabled, real });
   const phone = BUSINESS.contact.phone;
   const kakao = BUSINESS.contact.kakao;
 
@@ -45,9 +39,9 @@ export async function HeroV2() {
 
         <aside aria-label="견적 접수 현황" className="flex flex-col overflow-hidden bg-white lg:min-h-0">
           <div className="min-h-0 flex-1 overflow-hidden">
-            {plan.mode === "list" ? (
+            {settings.enabled ? (
               <LiveStatusTableClient
-                initial={plan.rows}
+                initial={board}
                 serverNow={now.getTime()}
                 empty={<QuoteStartCard services={services.filter((s) => s.inQuoteFirst)} />}
               />

@@ -14,6 +14,8 @@ import { assertAdmin } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { boardServiceLabel, TEST_QUOTE_PHONE } from "@/lib/quote";
+import { getPublicQuoteTotal } from "@/lib/board";
+import { totalText } from "@/lib/live-board";
 import { formatScrollTime } from "@/lib/time";
 import { STATUS_LABEL, STATUS_ORDER, type RequestStatus } from "@/types/database";
 
@@ -47,35 +49,38 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
   after(() => syncPending().catch(() => undefined));
   const supabase = createSupabaseAdminClient();
   // 시험 번호(010-0000-0000)의 접수는 대시보드의 숫자 · 목록에서 모두 뺀다(Phase 4h). 견적 신청 › '시험 접수 보기'에서만 보인다
+  // '실제 문의 아님'으로 표시한 견적도 대시보드의 숫자 · 목록에서 뺀다(Phase 7c). 견적 신청 목록에는 표시와 함께 남는다
   const quotes = () => supabase.from("quote_requests");
   const [today, ...byStatus] = await Promise.all([
-    quotes().select("id", { count: "exact", head: true }).neq("phone", TEST_QUOTE_PHONE).gte("created_at", kstTodayStartIso()),
-    ...STATUS_ORDER.map((s) => quotes().select("id", { count: "exact", head: true }).neq("phone", TEST_QUOTE_PHONE).eq("status", s)),
+    quotes().select("id", { count: "exact", head: true }).neq("phone", TEST_QUOTE_PHONE).eq("not_real", false).gte("created_at", kstTodayStartIso()),
+    ...STATUS_ORDER.map((s) => quotes().select("id", { count: "exact", head: true }).neq("phone", TEST_QUOTE_PHONE).eq("not_real", false).eq("status", s)),
   ]);
   const since30 = daysAgoIso(30);
-  const [services, { templates }, ua, recentRes, waitingRes, contactedRes] = await Promise.all([
+  const [services, { templates }, ua, recentRes, waitingRes, contactedRes, publicTotal] = await Promise.all([
     getServices(),
     getReplyTemplates(),
     headers().then((h) => h.get("user-agent") ?? ""),
     quotes()
       .select("id, customer_name, sido, sigungu, service, clean_type, status, created_at")
-      .neq("phone", TEST_QUOTE_PHONE)
+      .neq("phone", TEST_QUOTE_PHONE).eq("not_real", false)
       .order("created_at", { ascending: false })
       .limit(8),
     // 연락 전(견적접수) — 오래된 것부터
     quotes()
       .select("id, customer_name, phone, sido, sigungu, service, clean_type, area, preferred_date, created_at")
-      .neq("phone", TEST_QUOTE_PHONE)
+      .neq("phone", TEST_QUOTE_PHONE).eq("not_real", false)
       .eq("status", "pending")
       .order("created_at", { ascending: true })
       .limit(FIRST_CONTACT_ROWS),
     // 최근 30일에 들어와 연락한 문의(첫 연락까지 걸린 시간)
     quotes()
       .select("created_at, first_contact_at")
-      .neq("phone", TEST_QUOTE_PHONE)
+      .neq("phone", TEST_QUOTE_PHONE).eq("not_real", false)
       .gte("created_at", since30)
       .not("first_contact_at", "is", null)
       .limit(1000),
+    // 손님이 메인에서 보는 숫자(Phase 7c) — 공개 화면과 같은 값
+    getPublicQuoteTotal(),
   ]);
   const recent = recentRes.data;
   const waiting = waitingRes.data ?? [];
@@ -100,6 +105,9 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
       <header>
         <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">대시보드</h1>
         <p className="mt-1 text-sm text-slate-600">견적 요청과 방문 숫자를 한눈에 봅니다.</p>
+        <p className="mt-2 text-sm font-bold text-slate-900" data-dash="public-total" data-public-total={publicTotal}>
+          손님이 메인에서 보는 숫자: {totalText(publicTotal)}
+        </p>
       </header>
 
 

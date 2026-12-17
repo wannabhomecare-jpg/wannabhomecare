@@ -65,6 +65,10 @@ export type QuoteRequest = {
   push_sent_at: string | null;
   /** Phase 4c — 접수 후 첫 연락 시각([전화 걸기] · [문자 보내기] 또는 상태를 견적접수 밖으로 바꿀 때, 비어 있을 때만) */
   first_contact_at: string | null;
+  /** Phase 7c — 관리자의 '실제 문의 아님' 표시. 켜면 공개 숫자 · 목록 · 대시보드 숫자 · 들어온 곳 숫자에서 빠진다 */
+  not_real: boolean;
+  /** Phase 7c — '어디서 오셨나'(source_stats submit)에 센 날(한국 날짜 YYYY-MM-DD). 세지 않았으면 null. 들어온 곳은 두지 않는다 */
+  stat_day: string | null;
 };
 
 export type QuoteRequestInsert = Omit<
@@ -87,12 +91,15 @@ export type QuoteRequestInsert = Omit<
   | "aircon_units"
   | "mail_claimed_at"
   | "mail_skipped_at"
+  | "not_real"
+  | "stat_day"
 > & {
   extra_services?: string[];
   image_paths?: string[];
   aircon_units?: QuoteRequest["aircon_units"];
   status?: RequestStatus;
   visible_on_board?: boolean;
+  stat_day?: string | null;
 };
 
 /** 공개 목록 뷰(quote_request_board)의 열. 성함 전체·연락처·나머지 주소·요청 내용·사진은 없다. */
@@ -395,7 +402,7 @@ export type Database = {
           Partial<
             Pick<
               QuoteRequest,
-              "status" | "admin_memo" | "visible_on_board" | "sheet_synced_at" | "notified_at" | "mail_claimed_at" | "mail_skipped_at" | "aircon_units" | "sync_attempts" | "last_sync_error" | "push_sent_at" | "first_contact_at"
+              "status" | "admin_memo" | "visible_on_board" | "sheet_synced_at" | "notified_at" | "mail_claimed_at" | "mail_skipped_at" | "aircon_units" | "sync_attempts" | "last_sync_error" | "push_sent_at" | "first_contact_at" | "not_real"
             >
           >;
         Relationships: [];
@@ -476,8 +483,10 @@ export type Database = {
     };
     Views: {
       quote_request_board: { Row: QuoteBoardItem; Relationships: [] };
-      /** 직접 넣은 실제 문의의 공개 줄(Phase 4h) — 6개 열만 */
+      /** 직접 넣은 실제 문의의 줄(Phase 4h) — Phase 7c 부터 공개 키로 읽을 수 없다(공개 화면에 보이지 않는다) */
       board_manual_board: { Row: QuoteBoardItem; Relationships: [] };
+      /** 홈페이지 견적 수(Phase 7c) — 줄 하나 · 열 하나. 시험 번호 2개 · 실제 문의 아님은 빼고 센다 */
+      quote_request_count: { Row: { total: number }; Relationships: [] };
     };
     Functions: {
       bump_page_stat: { Args: { day: string; path: string; kind: string }; Returns: undefined };
