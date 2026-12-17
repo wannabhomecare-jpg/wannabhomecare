@@ -31,6 +31,8 @@ export const ROW_MAX_AGE_MS = 7 * DAY;
 export const NEW_WINDOW_MS = 60 * MIN;
 /** 새 접수 · 숫자를 다시 읽는 간격 */
 export const REFRESH_MS = 60_000;
+/** 실시간 현황판이 1줄씩 위로 올라오는 간격 (1초) */
+export const TICK_MS = 1_000;
 
 /** 머리말 — '지금도 신청이 들어오고 있다'는 뜻의 문장은 쓰지 않는다 */
 export const BOARD_HEAD = "최근 견적 접수 현황";
