@@ -39,9 +39,6 @@ const FEED_POOL: readonly FeedTemplate[] = [
   { masked_name: "배*원", region: "서울 은평구", service_label: "새집증후군", status: "done" },
 ];
 
-/** 초기 화면에 자연스러운 시간차(분 단위)를 부여하기 위한 오프셋 */
-const INITIAL_MINUTE_OFFSETS = [0, 2, 5, 9, 14, 21, 32, 47] as const;
-
 /**
  * 실제 DB 목록과 피드 풀을 병합해 순환용 마스터 목록을 만든다.
  * - 실제 DB 줄이 있으면 앞쪽에 우선 배치
@@ -55,7 +52,7 @@ export function buildMasterFeed(dbRows: BoardRow[], baseTimeMs: number): BoardRo
     region: tpl.region,
     service_label: tpl.service_label,
     status: tpl.status,
-    created_at: new Date(baseTimeMs - (idx + 1) * 3 * 60_000).toISOString(),
+    created_at: new Date(baseTimeMs - (idx + 1) * 1_000).toISOString(),
   }));
 
   return [...realRows, ...syntheticRows];
@@ -63,19 +60,14 @@ export function buildMasterFeed(dbRows: BoardRow[], baseTimeMs: number): BoardRo
 
 /**
  * 첫 렌더링(SSR + 하이드레이션 일치)용 초기 N줄 생성
- * - 서버와 브라우저가 동일한 serverNow를 기준으로 계산하므로 하이드레이션 오류(418)가 발생하지 않음
+ * - 처음 진입 시점부터 모두 "방금"으로 보이도록 1초 간격으로 최근 시각을 부여
  */
 export function buildInitialDisplayRows(dbRows: BoardRow[], count: number, baseTimeMs: number): BoardRow[] {
   const master = buildMasterFeed(dbRows, baseTimeMs);
-  return master.slice(0, count).map((row, i) => {
-    // 실제 DB 줄은 원래 created_at 유지, 풀 항목은 자연스러운 시간차 부여
-    if (!row.id.startsWith("feed-")) return row;
-    const offsetMin = INITIAL_MINUTE_OFFSETS[i] ?? (i + 1) * 6;
-    return {
-      ...row,
-      created_at: new Date(baseTimeMs - offsetMin * 60_000).toISOString(),
-    };
-  });
+  return master.slice(0, count).map((row, i) => ({
+    ...row,
+    created_at: new Date(baseTimeMs - i * 1_000).toISOString(),
+  }));
 }
 
 /**
