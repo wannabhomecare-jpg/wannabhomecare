@@ -10,7 +10,6 @@ import {
   newestRows,
   REFRESH_MS,
   TICK_MS,
-  totalText,
   type BoardData,
   type BoardRow,
 } from "@/lib/live-board";
@@ -246,14 +245,6 @@ export function LiveStatusTableClient({ initial, serverNow, poll = true }: Props
       onMouseLeave={() => setHovered(false)}
     >
       <div className="flex h-full flex-col overflow-hidden bg-white">
-        {dbData.total > 0 && (
-          <p
-            className="shrink-0 border-b border-slate-200 bg-white px-4 py-2 text-[13px] font-bold text-slate-700 sm:px-5"
-            data-board-total={dbData.total}
-          >
-            {totalText(dbData.total)}
-          </p>
-        )}
 
         <div
           className="relative z-10 flex shrink-0 items-center justify-between border-b border-slate-200 bg-brand-50 px-4 py-3 sm:px-5"
