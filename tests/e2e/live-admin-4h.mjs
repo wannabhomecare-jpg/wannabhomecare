@@ -60,9 +60,10 @@ try {
     const chip = page.locator("[data-test-filter]");
     await chip.waitFor();
     const t = (await chip.innerText()).replace(/\s+/g, " ").trim();
-    const m = t.match(/^시험 접수 보기 (\d+)건$/);
+    // 시험 접수가 0건이면 숫자 없이 '시험 접수 보기'(src/components/admin/RequestFilters.tsx)
+    const m = t.match(/^시험 접수 보기(?: (\d+)건)?$/);
     assert.ok(m, `단추 '${t}'`);
-    testCount = Number(m[1]);
+    testCount = Number(m[1] ?? 0);
     assert.equal(await page.locator("[data-request-row] [data-test-badge]").count(), 0, "기본 목록에 시험 줄");
     const n = await page.locator("li[data-request-row]").count();
     return `보이는 줄 ${n} · 시험 줄 0 · '${t}'`;
