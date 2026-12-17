@@ -211,3 +211,26 @@ body {
     radial-gradient(circle at 70% 65%, rgb(255 255 255 / 0.4) 0.6px, transparent 1.3px);
   background-size: 7px 7px, 11px 11px;
 }
+
+@keyframes board-slide-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-12px);
+    background-color: color-mix(in srgb, var(--color-brand-50, #eff6ff) 85%, transparent);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(0);
+    background-color: color-mix(in srgb, var(--color-brand-50, #eff6ff) 65%, transparent);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    background-color: #ffffff;
+  }
+}
+
+.animate-board-slide-in {
+  animation: board-slide-in 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
